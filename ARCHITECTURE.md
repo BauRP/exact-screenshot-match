@@ -1,99 +1,252 @@
-1. Фундамент и Стек Технологий
+# ARCHITECTURE.md — Wave Notes
 
-Основа кроссплатформенного Offline-First приложения для работы в браузере и на Android.
+**Актуально на:** 2026-11-29  
+**Репозиторий:** BauRP/exact-screenshot-match  
+**Рабочая ветка:** chatgpt/super-notes-stability-20261025  
+**Последний подтверждённый код:** e09d0785c3c371276edb3149d7773c6318735648  
+**Последняя APK-сборка:** [№1126 — completed/success, 163/163 шагов](https://github.com/BauRP/exact-screenshot-match/actions/runs/45830605906)  
+**Текущая оценка 36 направлений:** **82,36%**. Это оценка готовности программного кода, не телефонная приёмка. Полная таблица: [docs/wave-notes-feature-progress.md](docs/wave-notes-feature-progress.md).
 
-    Ядро: React 19 + TypeScript.
+> Этот документ описывает фактическую архитектуру исходников, а не только первоначальный план. Актуальные открытые задачи, историю изменений, риски и точку передачи см. в начале корневого PROGRESS.md. Постоянные правила разработки — AGENTS2.md. Корневой AGENTS.md принадлежит Lovable и не должен переписываться.
 
-    Маршрутизация: TanStack Router (генерация роутов на основе файлов).
+## 1. Назначение и общая схема
 
-    Сборщик: Vite (настроен в vite.config.ts).
+Wave Notes — офлайн-блокнот с редактором богатого текста, страницами, папками, списками дел, напоминаниями, фото и аудио вложениями, PDF, OCR, импортом/экспортом и нативной Android-интеграцией.
 
-    Среда выполнения (Runtime) и пакеты: Bun (конфигурации в bunfig.toml, bun.lock, package.json).
+Главный принцип — **Offline First**:
+- основные заметки и пользовательская структура не требуют серверного аккаунта;
+- тело заметки/метаданные хранятся локально;
+- большие бинарные вложения размещаются в IndexedDB, а в документе хранятся ссылки/ID;
+- ZIP backup и .wnote exchange работают локально;
+- OCR модели упакованы для офлайн-обработки;
+- внешняя сеть нужна только для отдельных сервисов, например Telegram feedback и ad delivery/consent.
 
-    Дизайн и стили: Tailwind CSS (src/styles.css).
+Общий runtime:
 
-    Мобильная интеграция: Capacitor для доступа к API устройства и сборки APK. Связанные файлы: capacitor.config.json, src/capacitor-client.tsx, scripts/write-capacitor-index.mjs.
+    React UI + TanStack Router
+            |
+            +-- Tiptap / ProseMirror editor
+            +-- notes/folders stores
+            +-- localStorage note records
+            +-- IndexedDB Blob stores (image/audio/PDF)
+            +-- offline backup / .wnote / ZIP exchange
+            |
+            +-- Capacitor JavaScript bridge
+                    |
+                    +-- Android native plugins / Android overlay
+                    +-- Camera / OCR / Audio / Reminders / Share / PDF / Ads / System UI
 
-2. Маршрутизация и Экраны (src/routes/)
+## 2. Стек и версии
 
-Файловый роутинг генерирует логику в src/routeTree.gen.ts и запускается в src/router.tsx.
+### Web и frontend
+- React 19 + TypeScript 5.8.
+- TanStack Router/Start, file-based routes.
+- Tiptap 3 + ProseMirror для редактора и транзакций документа.
+- Vite 8 через Lovable TanStack config.
+- Tailwind CSS 4 и shadcn/ui/Radix components.
+- Bun и один фиксируемый lock-файл — bun.lock.
 
-    __root.tsx: Главная обертка приложения (Layout), содержит все провайдеры и глобальные элементы интерфейса.
+### Android
+- Capacitor 8.5.
+- Java 21 / Gradle; Kotlin 2.2.20 в native build.
+- android-overlay/variables.gradle: minSdk 24 (Android 7), compileSdk 36, targetSdk 36.
+- Capacitor app ID: app.lovable.supernotes; имя Wave Notes; web assets — dist/client.
+- Native Android source-of-truth — android-overlay/. Папка android/ создаётся и синхронизируется в CI; не исправлять её вручную как source project.
+- Сохранять старый WebView compatibility target, который задаётся Vite/Babel build config. Не добавлять недоказанные API, недоступные Chrome/WebView старых устройств.
 
-    index.tsx: Дашборд. Выводит структуру папок и превью сохраненных заметок.
+## 3. Маршруты и основные экраны
 
-    editor.$id.tsx: Динамический экран текстового редактора. Подтягивает конкретную заметку по идентификатору.
+File routing собирается через TanStack Router:
+- src/routes/__root.tsx — global layout, providers, fonts/theme, status/navigation and global overlays.
+- src/routes/index.tsx — главный экран, папки, список заметок, поиск/сортировка/выделение и пакетные действия.
+- src/routes/editor.$id.tsx — основной редактор конкретной заметки.
+- src/routes/pdf.$id.tsx — PDF viewer/editor, text overlays, ruler, selection and export-related UI.
+- src/routes/camera.tsx — камера/галерея и OCR handoff в новую заметку.
+- src/routes/settings.tsx — темы/языки, security, reminders, backups, feedback, ads/consent-related settings.
+- src/routes/privacy.tsx — встроенный экран privacy.
+- src/router.tsx, src/routeTree.gen.ts — router wiring/generated route tree.
 
-    camera.tsx: Интерфейс работы с камерой для создания быстрых фото и сканов.
+Общие UI-компоненты находятся в src/components/; локальные shadcn/Radix primitives — src/components/ui/. Важные элементы: AppHeader.tsx, BottomNav.tsx, NoteCard.tsx, AudioNode.tsx, WaveImage.tsx, WaveInkCanvas.tsx.
 
-    settings.tsx: Управление приложением (выбор темы, языка, настройка безопасности).
+## 4. Данные, хранилища и идентификаторы
 
-    privacy.tsx: Экран с политикой конфиденциальности.
+### 4.1 Заметки и папки
+- src/lib/notes-store.ts — типы заметок, CRUD, сохранение/гидратация, note identity, metadata, reminder and PDF metadata contracts.
+- src/lib/folders-store.ts — folder records and hierarchy.
+- src/lib/note-search.ts, folder navigation/pagination modules — локальные индексы, фильтры, sorting and navigation.
+- Записи заметок лёгкие; бинарные изображения/аудио/PDF не должны превращаться в большие base64 строки в localStorage.
+- У заметок есть стабильные IDs; при копировании создаются независимые ID и независимые вложения. Не менять IDs существующих медиа, пока на них ссылается заметка.
 
-3. Локальная База Данных (Offline-First)
+### 4.2 IndexedDB binary files
+- src/lib/image-files.ts — изображения как Blob.
+- src/lib/audio-files.ts — аудио как Blob; поддерживается чтение старых legacy data URLs.
+- src/lib/pdf-files.ts — импортированные PDF bytes, связанные с владельцем заметки.
+- src/lib/indexeddb-open.ts — shared lifecycle/open/reconnect handling для IDB.
+- В тексте/атрибутах заметки хранится media ID/reference, а не binary payload.
+- Cleanup выполняется после durable note save и после проверки references. При quota/abort/late response/stale tab нельзя удалять исходный файл.
 
-Полная отвязка от бэкенда для приватности и скорости. Хранение реализовано локально в src/lib/.
+### 4.3 Резервные копии и обмен
+- src/lib/backup.ts — offline self-contained ZIP backup.
+- src/lib/local-backup.ts — локальная private copy на Android, управляемая настройками и подтверждёнными сохранениями.
+- src/lib/backup-restore-plan.ts и связанные guard modules — validation/staged restore.
+- src/lib/note-transfer.ts — перенос одной редактируемой заметки в .wnote; импорт создаёт независимую копию и не перезаписывает существующие IDs.
+- Multi-note ZIP — контейнер отдельных .wnote. Текущая реализация умеет напрямую импортировать пакет 2–10 заметок одной атомарной операцией; это не облачная синхронизация и не объединение существующих версий.
+- Backup и transfer — разные форматы/сценарии. Не смешивать их контракты.
 
-    notes-store.ts: Полный цикл CRUD (создание, чтение, обновление, удаление) для управления заметками.
+### 4.4 Сохранность и транзакционные инварианты
+1. Проверить внешний ZIP и каждый .wnote/manifest/media file до первой записи.
+2. Зарегистрировать новые media IDs для rollback до асинхронной записи IDB.
+3. Сначала durable save всего набора; только после успеха публиковать новый UI state.
+4. При частичном сбое отменить/удалить только новые временные данные; оригиналы/существующие версии не менять.
+5. При конфликте версий не перезаписывать автоматически чужую/старую версию.
+6. Cleanup удаляет binary только если ссылка отсутствует в текущей сохранённой базе и нет более свежего изменения другого таба.
 
-    folders-store.ts: Управление иерархией, структурой и категоризацией папок.
+## 5. Редактор и модель документа
 
-4. Пользовательский Интерфейс и Компоненты (src/components/)
+### 5.1 Tiptap / ProseMirror
+src/routes/editor.$id.tsx связывает editor extensions, toolbar, note persistence, editor settings and page state. Extensions and reusable commands live in src/lib/editor-extensions.ts and related focused modules.
 
-    AppHeader.tsx: Верхняя навигационная панель.
+Групповые действия выполняются ProseMirror transactions:
+- одна пользовательская групповая операция должна образовывать один Undo step;
+- marks, inline styles, block attributes, media IDs и node identity должны сохраняться;
+- перенос/копирование не должен пересекать границу page divider или скрытое Tape;
+- не переписывать весь крупный editor route ради локального изменения.
 
-    BottomNav.tsx: Нижняя навигация для мобильных экранов.
+### 5.2 Страницы, Fold, slash and blocks
+- src/lib/wave-page-actions.ts — create/duplicate/reorder page actions. Копирование текущей страницы 2 или 3 раза выполняется единой транзакцией; существующие IDs вложений сохраняются по контракту текущей операции.
+- src/lib/wave-page-break.ts — page divider model.
+- src/lib/wave-slash-commands.ts — поиск/matching локальных slash commands.
+- src/lib/wave-fold.ts и editor extensions — сериализуемые collapsible nested sections; предел глубины вложения — 5.
+- Slash palette содержит команды для настоящих nested section creation и batch page insertion; нельзя подменять их неперсистентными UI-only элементами.
+- src/lib/wave-block-motion.ts и wave-block-transfer modules — перенос/копирование блоков с page boundary checks.
+- src/lib/wave-checklist.ts / wave-checklist-actions.ts — checklist transformations and bulk actions.
+- Tape скрывает private/answer text из preview/search/export flows, где это предусмотрено; не раскрывать Tape в новых сводках/ZIP preview.
 
-    NoteCard.tsx: Карточка-превью конкретной заметки для отображения в списках.
+### 5.3 Undo/Redo, paste and formatting
+- Undo/Redo должен соответствовать логическим пользовательским операциям.
+- Browser paste modules sanitise HTML, retain safe inline styles and multiline block semantics; do not introduce unsafe HTML or execute embedded markup.
+- Markdown quote/callout conversions map to existing WaveFold/WaveCallout structures; do not create parallel data formats.
+- Automatic direction, Cyrillic/RTL, link parsing and list continuation live in focused helper modules; inspect consumer paths before changing common rules.
 
-Библиотека shadcn/ui (src/components/ui/):
-Внедрен огромный набор готовых изолированных компонентов для единого дизайна. Полный список работающих элементов:
+## 6. Фото, векторное рисование и аннотации
 
-    accordion, alert, alert-dialog, aspect-ratio, avatar, badge, breadcrumb, button, calendar, card, carousel, chart, checkbox, collapsible, command, context-menu, dialog, drawer, dropdown-menu, form, hover-card, input, input-otp, label, menubar, navigation-menu, pagination, popover, progress, radio-group, resizable, scroll-area, select, separator, sheet, sidebar, skeleton, slider, sonner, switch, table, tabs, textarea, toggle, toggle-group, tooltip.
+### 6.1 Image nodes
+- src/components/editor/WaveImage.tsx — Tiptap atom for a photo; persists image ID, alignment, width, ink and safe alt/description.
+- The image Blob loads through loadImageFile(id); the UI can retry a missing image, align left/center/right, resize within a bounded width, change description and move/delete the block.
+- The drag/slider paths preview locally and commit one ProseMirror attribute update on completed gesture; cancelled/lost pointer capture must not save an unfinished resize.
 
-5. Уникальные Решения и Ядро (src/lib/ и src/components/editor/)
+### 6.2 Vector ink format and limits
+- src/lib/wave-ink.ts stores vector geometry as normalized JSON (coordinates 0–1000), not image binaries and not base64.
+- Supported stroke tools: pen, marker, line, arrow, rectangle, ellipse.
+- Hard bounds in parser/serializer: at most 120 strokes, 500 points per stroke and 120,000 JSON characters. Invalid tool/color/width/coordinates/shapes cause safe rejection.
+- Long freehand strokes are sampled/compacted without dropping the first or latest point.
+- Hit tests work on line segments and continuous eraser paths. Geometry bounds are cached with WeakMap for immutable stroke objects, with cache refresh when points change.
+- Export rendering uses paintInk and matches the SVG coordinate transform.
 
-    editor-extensions.ts: Тонкая настройка и кастомные расширения функционала текстового редактора.
+### 6.3 Shared WaveInkCanvas
+- src/components/editor/WaveInkCanvas.tsx is shared by inline note drawings and photo annotations in WaveImage.
+- Pointer capture is used for gestures. If pointer is cancelled, lost, the editor turns read-only, or annotation mode closes mid-gesture, restore the original stroke list and prior Undo/Redo history.
+- Tools: select, pen, marker, line, arrow, rectangle, ellipse and eraser.
+- With a stroke selected, commands apply to that stroke: flip/rotate, nudge, duplicate and delete. Without a selection, whole-drawing transform/move continues to work.
+- Transform data is prepared and fully serialized before mutating the current drawing/history. If the actual output exceeds the 120 KB cap, reject without touching the original drawing or Undo/Redo.
+- Parent onChange is called before toolbar edits consume Undo history. If parent save fails, preserve previous drawing and history.
+- Do not bypass selected-stroke behaviour or the no-data-loss invariant in later UI polish.
 
-    AudioNode.tsx: Уникальный компонент для записи, встраивания и прослушивания аудиофайлов прямо внутри текста.
+Latest selected-stroke feature and test changes are described in PROGRESS handoff. The shared component is used both for drawing notes and drawing over photographs; the photo file itself must never be modified by transforming ink.
 
-    app-lock.tsx: Модуль приватности (блокировка приложения по ПИН-коду или биометрии).
+## 7. PDF and document export
 
-    native-shell.ts: Защищенный мост, связывающий веб-интерфейс и нативные функции ОС.
+- src/routes/pdf.$id.tsx — viewer/editor route.
+- src/lib/pdf-files.ts — source PDF binary.
+- src/lib/pdf-runs.ts and note model types — character-level formatting runs; toolbar applies changes to selection or next typed text, not unrelated text.
+- src/lib/pdf-page-geometry.ts and related layout modules — page coordinates, rotation, ruler/overlay placement.
+- src/lib/note-copy.ts deep-copies PDF overlay/runs metadata using explicit object copies; do not reintroduce structuredClone into legacy WebView copy flow.
+- src/lib/note-export.ts plus DOCX/TXT/PDF helpers — offline export. Keep Cyrillic, RTL, list markers, embedded photos, annotations and Tape privacy guarantees.
+- Imported source PDF and text overlays are distinct: edits must not silently modify or discard the original binary.
 
-    ads.tsx: Изолированный модуль управления монетизацией и показом рекламы.  
+## 8. Camera and offline OCR
 
-    i18n.tsx: Система мультиязычности и переводов.  
+- src/routes/camera.tsx — camera/gallery capture and OCR screen.
+- src/lib/ocr-plan.ts, ocr-input.ts, ocr-hybrid.ts, ocr-geometry.ts, ocr-merge.ts, ocr-save-flow.ts — stages for input, engine choice, merge/layout and saving.
+- Android OCR native code and bundled ML Kit/Tesseract4Android resources are applied through android-overlay/.
+- OCR result is saved as a normal editable note before editor navigation; OCR is not a PDF text editor.
+- All inference required for offline OCR should use bundled model files. Do not use a fake OCR placeholder or send user's note/image to a remote service.
+- Historical camera-vs-gallery quality mismatch has not been confirmed as a current reproducible defect; compare same source bytes/EXIF/rotation/mirroring/crop before changing preprocessing.
 
-    error-capture.ts: Базовый перехватчик системных ошибок.  
+## 9. Audio, reminders, app lock and system integration
 
-    lovable-error-reporting.ts: Отправка отчетов об ошибках (репортинг).  
+- Audio nodes and native recording: AudioNode.tsx, src/lib/native-audio.ts, audio-files.ts, Android native recorder plugin. Binary payloads stay in IndexedDB; asynchronous permission/recording must support cancellation, timeout, late callbacks and cleanup.
+- Reminders: src/lib/native-reminders.ts, dashboard/recurrence helpers and Android NativeReminderPlugin. Keep schedule/time zone, repeat, reboot, snooze, dedup and cancellation semantics.
+- App lock: src/lib/app-lock.tsx, PIN/biometric modules. This is an access gate, **not data encryption**; never describe it as encryption-at-rest.
+- Native Android shell: Capacitor plugins for camera, filesystem, network, share, splash, status bar, biometric, OCR, audio, reminders, PDF print, ads and system UI.
+- Android insets/system UI: SystemUiInsets.java, MainActivity and CSS/root layout cooperate. Avoid adding a second status/nav/keyboard inset.
 
-    error-page.ts: Пользовательский экран-заглушка при падениях интерфейса.  
+## 10. Native ads, consent and privacy boundaries
 
-6. CI/CD и Мобильная Сборка (android-overlay/)
+- Current product requirement: **Native In-feed Ads only**, no banner ads. Placement uses shared note card geometry and has defined top/after-every-five-user-records behaviour.
+- Native AdMob overlay is rendered at Android content root with measured status-bar inset; UI/ads code in src/lib/native-ads.ts, root/dashboard/settings and Android NativeAdPlugin.
+- UMP consent is part of ad setup and must also handle withdrawal; don't show native ad after consent is withdrawn.
+- Build tests cover layout math, themes, placement contract and consent changes. They do not prove that a real ad fill is returned on a user's device.
+- Preserve app offline-first note storage; feedback/ads are separate network features and must not cause note content to be uploaded.
 
-Директория с переопределенными нативными ресурсами для Capacitor.
+## 11. Telegram feedback — critical release-security exception
 
-    Иконки: Вшиты кастомные ресурсы под любые плотности экранов (от mipmap-hdpi до mipmap-xxxhdpi, drawable).
+**Important correction to the earlier ARCHITECTURE wording:** it is **not true** that the repository contains no hard-coded credentials. Static inspection at the current branch confirmed that android-overlay/app/src/main/java/app/lovable/supernotes/TelegramFeedbackPlugin.java still contains a legacy direct Telegram Bot API path and an embedded bot credential. The literal value is deliberately not reproduced here.
 
-    Сплэш-скрин: Нативный загрузочный экран (splash.png).
+Current state:
+- src/lib/feedback-client.ts validates and passes feedback to the Android Capacitor plugin; it also stores local drafts and warns when delivery is uncertain.
+- TelegramFeedbackPlugin.java contains both relay-related support and the legacy direct Bot API implementation. The direct path remains a release risk; do not assume the relay has been activated.
+- feedback-relay/index.mjs is Worker source code. It reads TELEGRAM_BOT_TOKEN from the server environment, applies body/content-type/size/field validation and per-IP rate limiting through FEEDBACK_LIMITER, and forwards to Telegram. feedback-relay/wrangler.jsonc declares Worker/ratelimit configuration.
+- The actual Worker URL and deployment are **not confirmed**. The expected GitHub Actions variable WAVE_FEEDBACK_RELAY_URL and Worker secret TELEGRAM_BOT_TOKEN need to be set in the owner's accounts.
+- The old token already existed in Git history and previously built APKs. Removing the literal from the latest source is not enough: after safe migration, the owner must rotate the credential via BotFather.
+- Do not print/duplicate the credential in chat, PR comments, logs, test snapshots, docs or new commits. Never scan by echoing a matched line; use a boolean/hashed presence assertion that cannot reveal the value.
+- Preserve the user-facing feedback function during migration. Don't simply disable Telegram, and don't claim real delivery from static tests.
 
-    Стилизация ОС: Переопределение базовых цветов и стилей системы (colors.xml, styles.xml).
+Follow docs/wave-notes-telegram-feedback.md for migration steps. Deployment, Cloudflare secret entry, BotFather rotation and an end-to-end Telegram message require the owner's access/approval.
 
-    Автоматизация: Файл .github/workflows/android-build.yml обеспечивает автоматическую сборку готового APK через GitHub Actions.
+## 12. Build and release pipeline
 
-7. Политика Безопасности Секретов
+Source of truth: .github/workflows/android-build.yml.
+Typical workflow:
+1. Checkout the selected branch.
+2. Setup Node 22, Bun, Java 21 and Android SDK 36.
+3. Install dependencies from bun.lock.
+4. Run Vite/web build and bunx tsc --noEmit.
+5. Run the targeted and full offline regression scripts declared in the workflow.
+6. Create/sync Capacitor Android project.
+7. Apply native source/resources from android-overlay/.
+8. Compile Android APK with Gradle.
+9. Verify APK and publish/upload it to the configured GitHub Release.
 
-    Строгое правило: В коде нет хардкода API-ключей, токенов или ключей рекламы.
+Current proof:
+- APK workflow №1126, run 45830605906, code SHA e09d0785c3c371276edb3149d7773c6318735648, completed/success, 163/163 steps.
+- Download: [SuperNotes-debug.apk](https://github.com/BauRP/exact-screenshot-match/releases/download/super-notes-stability-test/SuperNotes-debug.apk).
+- This is an automated debug APK, not proof of Play Console signing, final release policy, live Telegram Worker deployment, ad fill or physical-device acceptance.
+- Separate workflows such as Android OCR/emulator matrix are independent of APK build. Do not describe an emulator matrix as successful for the current SHA unless a run for that SHA explicitly shows completed/success.
 
-    Реализация: Все секреты передаются исключительно через переменные окружения (.env) или скрытые "Secrets" на хостинге.
+Do not change package ID or overwrite release signing configuration casually. Only change android-overlay/ for native source/resources; generated android/ is recreated in CI.
 
-    Доступ в коде: Вызов осуществляется только через import.meta.env.
+## 13. Security and configuration warnings
 
-   import.meta.env.
+1. SEC-01 Telegram legacy credential/direct path is a P0 public-release blocker as described in Section 11.
+2. PIN/biometric is not encryption-at-rest.
+3. capacitor.config.json has server.androidScheme=https, server.cleartext=false, but android.allowMixedContent=true. This is a potential WebView hardening concern, not a proven vulnerability. Audit URL use first; don't toggle blindly.
+4. External privacy policy and Play Data Safety declarations must match actual local backup, OCR, ads/UMP and relay data flow. They were not certified by APK №1126.
+5. Never commit bot tokens, passwords, API secrets, signing keys, private IDs or user data. Use server secrets and owner-controlled deployment flows.
 
-  8. Логика работы с PDFОбработка и просмотр PDF-документов происходят на выделенном экране src/routes/pdf.$id.tsx.  Загрузка и управление файлами осуществляются через модуль src/lib/pdf-files.ts.  Для автономной работы без подключения к сети приложение использует локальные шрифты, хранящиеся в src/lib/pdf-fonts.ts.
-  9. Все операции CRUD (создание, чтение, обновление, удаление) выполняются полностью локально через src/lib/notes-store.ts.  Иерархия, структура и категоризация заметок по папкам контролируются модулем src/lib/folders-store.ts.  Ввод и форматирование текста происходят на динамическом экране src/routes/editor.$id.tsx, который загружает конкретную заметку по её идентификатору.  Редактор расширяется кастомными функциями и тонкой настройкой через src/lib/editor-extensions.ts.  Специальный компонент src/components/editor/AudioNode.tsx отвечает за запись, встраивание и воспроизведение аудиофайлов непосредственно внутри текста заметки.  Превью созданных заметок выводится в виде карточек компонентом src/components/NoteCard.tsx.
-  10. Модуль камеры и сканированияСпециализированный интерфейс работы с камерой реализован в src/routes/camera.tsx.  Данный модуль предназначен для быстрого создания фотографий и сканирования документов напрямую в приложение.
-  11. Настройки, локализация и безопасностьУправление глобальными параметрами приложения вынесено на экран src/routes/settings.tsx.  Система мультиязычности и переводов интерфейса обрабатывается в src/lib/i18n.tsx.  Управление темами оформления осуществляется через src/lib/theme.tsx.  Пользовательская приватность обеспечивается модулем src/lib/app-lock.tsx, который блокирует доступ к приложению с помощью ПИН-кода или биометрии.  Правила использования данных описаны на отдельном экране src/routes/privacy.tsx.  Строгая политика безопасности гарантирует отсутствие хардкода: любые токены, API-ключи и ключи монетизации передаются строго через переменные окружения (.env) и вызываются исключительно через import.meta.env. 
+## 14. Important invariants for all future work
+
+- Never touch main without explicit permission. Do not force-push/rebase/amend/squash published history; Lovable sync uses GitHub commits.
+- Do not rewrite the Lovable-managed AGENTS.md; follow it and this AGENTS2.md.
+- Before every change, verify current branch HEAD and expected SHA. Use fast-forward commits only; re-read modified docs.
+- Never turn a real function off just to silence a bug. No fake OCR/PDF/reminders, no hidden data loss, no infinite retries.
+- Durable save before UI success; preserve IDs/marks/media/source documents on undo/redo, transfer, backup and conflict resolution.
+- All 36 direction percentages are averages; only increase for implemented and verified source behaviour. Document-only commit gives 0%.
+- Every final progress report must show all 36 directions separately and include current percentage plus gain, including +0 for unchanged entries.
+- Inaccessible physical device/manual steps belong only under **«Отдельно для пользователя»**, not as unfinished software work and not deducted from code readiness.
+- After each Wave Notes request update PROGRESS.md; when percentages change, also update docs/wave-notes-feature-progress.md. After a substantial code package run one full APK workflow; don't repeat unnecessary checks.
+
+## 15. Immediate handoff
+
+For the exact current stop point, prioritized open list, three-question transfer check and first prompt for a new account/browser, read AGENTS2.md Section 8 and the opening **«Снимок передачи проекта новому ChatGPT — 2026-11-29»** in PROGRESS.md.
+
