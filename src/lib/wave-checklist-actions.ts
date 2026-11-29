@@ -1,7 +1,7 @@
 import type {Editor} from "@tiptap/react";
 import {Fragment,type Node as PMNode} from "@tiptap/pm/model";
-import {selectedWaveBlockPos,selectedWaveSiblingRange,waveChildOffset} from "./wave-block-motion";
-import {TextSelection} from "@tiptap/pm/state";
+import {waveChildOffset} from "./wave-block-motion";
+import {TextSelection,NodeSelection} from "@tiptap/pm/state";
 import {canSplit} from "@tiptap/pm/transform";
 import type {CheckShape} from "./wave-checklist";
 import {topLevelPageRanges} from "./wave-page-actions";
@@ -261,7 +261,7 @@ function selectedChecklistSection(editor:Editor):{node:PMNode;pos:number}|undefi
  for(let depth=$from.depth;depth>0;depth--){
   const node=$from.node(depth);
   if(node.type.name!=="waveFold")continue;
-  if(!selection.empty&&($to.depth<depth||$to.node(depth)!==node))
+  if(!selection.empty&&($to.depth<depth||$to.node(depth)!==node||$from.start(depth)!==$to.start(depth)))
    return undefined;
   return {node,pos:$from.before(depth)};
  }
@@ -353,23 +353,30 @@ export function setCurrentPageTasksDone(editor:Editor,done:boolean):number{
 export function convertSelectedChecklistBlocks(
  editor:Editor,mode:"tasks"|"paragraphs",shape:CheckShape="square"
 ):number{
- if(!editor.isEditable||editor.isDestroyed)return 0;
+ if(!editor.isEditable||editor.isDestroyed||(mode!=="tasks"&&mode!=="paragraphs"))return 0;
  const {state}=editor;
  const selection=state.selection;
- const range=selectedWaveSiblingRange(editor);
- let parent:PMNode,first:number,last:number,from:number,to:number;
- if(range){
-  if(range.depth!==0&&selection.$from.node(range.depth).type.name!=="waveFold")return 0;
-  parent=selection.$from.node(range.depth);
-  first=range.start;last=range.end;from=range.from;to=range.to;
- }else{
-  const pos=selectedWaveBlockPos(editor);
-  if(pos===undefined)return 0;
-  const resolved=state.doc.resolve(pos);
-  parent=resolved.parent;first=resolved.index();last=first+1;
-  if(first>=parent.childCount)return 0;
-  from=pos;to=pos+parent.child(first).nodeSize;
+ // Conversion is narrower than general block movement: only direct
+ // paragraph/task siblings inside a single explicitly supported container.
+ // A selection crossing containers or pages is rejected in full.
+ const {$from,$to}=selection;
+ const allowed=new Set(["doc","waveFold","waveCallout","blockquote"]);
+ let parent:PMNode|undefined,first=-1,last=-1,from=0,to=0;
+ for(let depth=Math.min($from.depth,$to.depth);depth>=0;depth--){
+  const candidate=$from.node(depth);
+  if(candidate!==$to.node(depth)||$from.start(depth)!==$to.start(depth)||!allowed.has(candidate.type.name))continue;
+  const base=$from.start(depth);
+  let offset=base;
+  for(let index=0;index<candidate.childCount;index++){
+   const child=candidate.child(index),end=offset+child.nodeSize;
+   const selected=selection.empty?selection.from>=offset&&selection.from<end:selection.from<end&&selection.to>offset;
+   if(selected){if(first<0){first=index;from=offset;}last=index+1;to=end;}
+   offset=end;
+  }
+  parent=candidate;
+  break;
  }
+ if(!parent)return 0;
  if(first>=last||first<0||last>parent.childCount)return 0;
  const fromType=mode==="tasks"?"paragraph":"waveChecklistItem";
  const toType=mode==="tasks"?state.schema.nodes.waveChecklistItem:state.schema.nodes.paragraph;
@@ -390,6 +397,9 @@ export function convertSelectedChecklistBlocks(
  if(!parent.canReplace(first,last,replacement))return 0;
  const tr=state.tr.replaceWith(from,to,replacement).scrollIntoView();
  if(!tr.doc.type.validContent(tr.doc.content))return 0;
+ // Identical content and node sizes allow the exact original caret/range.
+ if(selection instanceof TextSelection)tr.setSelection(TextSelection.create(tr.doc,selection.anchor,selection.head));
+ else if(selection instanceof NodeSelection){const node=tr.doc.nodeAt(selection.from);if(node&&NodeSelection.isSelectable(node))tr.setSelection(NodeSelection.create(tr.doc,selection.from));}
  editor.view.dispatch(tr);
  return replacements.length;
 }

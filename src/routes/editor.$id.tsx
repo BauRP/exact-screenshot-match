@@ -1691,17 +1691,21 @@ function EditorPage() {
         </div>}
         {outlineOpen&&<div className="mt-2 max-h-48 overflow-y-auto rounded-xl border border-border bg-card p-2"
           role="navigation" aria-label="Оглавление заметки">
-          {editor&&countFoldSections(editor)>0&&<div className="mb-2 flex gap-2 px-2">
-            <button type="button" onClick={()=>setAllFoldSections(editor,false)}
+          {editor&&countFoldSections(editor)>0&&<div className="mb-2 flex flex-wrap gap-2 px-2">
+            <button type="button" onMouseDown={event=>event.preventDefault()} onClick={()=>setAllFoldSections(editor,false)}
               className="rounded-md border px-2 py-1.5 text-xs">Раскрыть все</button>
-            <button type="button" onClick={()=>setAllFoldSections(editor,true)}
+            <button type="button" onMouseDown={event=>event.preventDefault()} onClick={()=>setAllFoldSections(editor,true)}
               className="rounded-md border px-2 py-1.5 text-xs">Свернуть все</button>
-            <button type="button" onClick={()=>setFoldSectionsToDepth(editor,1)}
+            <button type="button" onMouseDown={event=>event.preventDefault()} onClick={()=>setFoldSectionsToDepth(editor,1)}
               className="rounded-md border px-2 py-1.5 text-xs">Уровень 1</button>
-            <button type="button" onClick={()=>setFoldSectionsToDepth(editor,2)}
+            <button type="button" onMouseDown={event=>event.preventDefault()} onClick={()=>setFoldSectionsToDepth(editor,2)}
               className="rounded-md border px-2 py-1.5 text-xs">Уровень 2</button>
-            <button type="button" onClick={()=>setFoldSectionsToDepth(editor,3)}
+            <button type="button" onMouseDown={event=>event.preventDefault()} onClick={()=>setFoldSectionsToDepth(editor,3)}
               className="rounded-md border px-2 py-1.5 text-xs">Уровень 3</button>
+            <button type="button" onMouseDown={event=>event.preventDefault()} onClick={()=>setFoldSectionsToDepth(editor,4)}
+              className="rounded-md border px-2 py-1.5 text-xs">Уровень 4</button>
+            <button type="button" onMouseDown={event=>event.preventDefault()} onClick={()=>setFoldSectionsToDepth(editor,5)}
+              className="rounded-md border px-2 py-1.5 text-xs">Уровень 5</button>
             <button type="button" onMouseDown={event=>event.preventDefault()}
               aria-label="Раскрыть вложенные подразделы выбранного раздела"
               onClick={()=>{if(!setSelectedFoldSubsections(editor,false))toast("Нет свёрнутых подразделов");}}

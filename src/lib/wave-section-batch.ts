@@ -1,5 +1,56 @@
 import type {Editor} from "@tiptap/react";
 import {topLevelPageRanges} from "./wave-page-actions";
+import {NodeSelection,TextSelection,type Transaction} from "@tiptap/pm/state";
+import type {Node as PMNode} from "@tiptap/pm/model";
+/** Keep keyboard input outside newly hidden content. The outermost closed
+ * section becomes the selection; expanding never changes visible selection. */
+function keepFoldSelectionVisible(tr:Transaction):void{
+ for(const resolved of [tr.selection.$from,tr.selection.$to]){
+  for(let depth=1;depth<=resolved.depth;depth++){
+   const node=resolved.node(depth);
+   if(node.type.name==="waveFold"&&node.attrs.collapsed===true&&NodeSelection.isSelectable(node)){
+    tr.setSelection(NodeSelection.create(tr.doc,resolved.before(depth)));return;
+   }
+  }
+ }
+}
+function dispatchFoldChange(editor:Editor,tr:Transaction):void{
+ keepFoldSelectionVisible(tr);
+ editor.view.dispatch(tr.scrollIntoView());
+}
+/** Validate live section identity before a NodeView action. */
+export function setLiveFoldAttributes(editor:Editor,pos:number,expected:PMNode,patch:{title?:string;collapsed?:boolean}):boolean{
+ if(!editor.isEditable||editor.isDestroyed||!Number.isSafeInteger(pos)||pos<0||pos>=editor.state.doc.content.size)return false;
+ const current=editor.state.doc.nodeAt(pos);
+ if(current!==expected||current.type.name!=="waveFold")return false;
+ const attrs={...current.attrs};
+ if(typeof patch.title==="string"){const title=patch.title.trim().slice(0,100);if(!title)return false;attrs.title=title;}
+ if(typeof patch.collapsed==="boolean")attrs.collapsed=patch.collapsed;
+ if(attrs.title===current.attrs.title&&attrs.collapsed===current.attrs.collapsed)return false;
+ dispatchFoldChange(editor,editor.state.tr.setNodeMarkup(pos,undefined,attrs));
+ return true;
+}
+/** Creating and opening a nested section is a single undoable action.
+ * Use the real schema and reject a stale position or sixth fold level. */
+export function appendLiveFoldChild(editor:Editor,pos:number,expected:PMNode):boolean{
+ if(!editor.isEditable||editor.isDestroyed||!Number.isSafeInteger(pos)||pos<0||pos>=editor.state.doc.content.size)return false;
+ const {state}=editor,current=state.doc.nodeAt(pos);
+ if(current!==expected||current.type.name!=="waveFold")return false;
+ const $at=state.doc.resolve(pos);
+ let ancestors=0;
+ for(let depth=1;depth<=$at.depth;depth++)if($at.node(depth).type.name==="waveFold")ancestors++;
+ if(ancestors>=4)return false;
+ const paragraph=state.schema.nodes.paragraph,fold=state.schema.nodes.waveFold;
+ if(!paragraph||!fold||!current.canReplaceWith(current.childCount,current.childCount,fold))return false;
+ const child=fold.createAndFill({title:"Вложенный раздел",collapsed:false},paragraph.create());
+ if(!child)return false;
+ const at=pos+current.nodeSize-1;
+ const tr=state.tr.insert(at,child);
+ if(current.attrs.collapsed)tr.setNodeMarkup(pos,undefined,{...current.attrs,collapsed:false});
+ tr.setSelection(TextSelection.create(tr.doc,at+2));
+ dispatchFoldChange(editor,tr);
+ return true;
+}
 /** Expand/collapse all sections as a single undoable document transaction. */
 export function setAllFoldSections(editor:Editor,collapsed:boolean):number {
  if(!editor.isEditable||editor.isDestroyed)return 0;
@@ -11,7 +62,7 @@ export function setAllFoldSections(editor:Editor,collapsed:boolean):number {
    changed++;
   }
  });
- if(changed)editor.view.dispatch(tr);
+ if(changed)dispatchFoldChange(editor,tr);
  return changed;
 }
 export function countFoldSections(editor:Editor):number{
@@ -24,7 +75,7 @@ export function countFoldSections(editor:Editor):number{
  * Ranges spanning multiple pages are rejected; one action is one Undo. */
 export function setCurrentPageFoldSections(editor:Editor,collapsed:boolean):number{
  if(!editor.isEditable||editor.isDestroyed)return 0;
- const {state,view}=editor,{doc,selection}=state,pages=topLevelPageRanges(doc);
+ const {state}=editor,{doc,selection}=state,pages=topLevelPageRanges(doc);
  const pageAt=(pos:number)=>{
   let index=0;
   for(let i=1;i<pages.length;i++)if(pos>=pages[i].start)index=i;
@@ -40,7 +91,7 @@ export function setCurrentPageFoldSections(editor:Editor,collapsed:boolean):numb
    count++;
   }
  });
- if(count)view.dispatch(tr.scrollIntoView());
+ if(count)dispatchFoldChange(editor,tr);
  return count;
 }
 /** Show sections through the requested nesting depth in a single undoable
@@ -63,7 +114,7 @@ export function setFoldSectionsToDepth(editor:Editor,visibleDepth:number):number
    changed++;
   }
  });
- if(changed)editor.view.dispatch(tr.scrollIntoView());
+ if(changed)dispatchFoldChange(editor,tr);
  return changed;
 }
 
@@ -71,11 +122,11 @@ export function setFoldSectionsToDepth(editor:Editor,visibleDepth:number):number
  * Leave the selected section itself and other branches unchanged. One Undo. */
 export function setSelectedFoldSubsections(editor:Editor,collapsed:boolean):number{
  if(!editor.isEditable||editor.isDestroyed)return 0;
- const {state,view}=editor,{selection}=state,{$from,$to}=selection;
+ const {state}=editor,{selection}=state,{$from,$to}=selection;
  for(let depth=$from.depth;depth>0;depth--){
   const section=$from.node(depth);
   if(section.type.name!=="waveFold")continue;
-  if(!selection.empty&&($to.depth<depth||$to.node(depth)!==section))return 0;
+  if(!selection.empty&&($to.depth<depth||$to.node(depth)!==section||$from.start(depth)!==$to.start(depth)))return 0;
   const start=$from.before(depth)+1;
   const changes:{pos:number;attrs:Record<string,unknown>}[]=[];
   section.descendants((node,offset)=>{
@@ -86,7 +137,7 @@ export function setSelectedFoldSubsections(editor:Editor,collapsed:boolean):numb
   let tr=state.tr;
   for(const item of changes)tr=tr.setNodeMarkup(item.pos,undefined,item.attrs);
   if(!tr.doc.type.validContent(tr.doc.content))return 0;
-  view.dispatch(tr.scrollIntoView());
+  dispatchFoldChange(editor,tr);
   return changes.length;
  }
  return 0;

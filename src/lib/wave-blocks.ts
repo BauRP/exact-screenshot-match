@@ -1,5 +1,6 @@
 import { Node, Mark, mergeAttributes } from "@tiptap/core";
 import { Plugin } from "@tiptap/pm/state";
+import {appendLiveFoldChild,setLiveFoldAttributes} from "./wave-section-batch";
 
 export type CalloutKind = "important" | "tip" | "warning" | "info";
 const KINDS:CalloutKind[]=["important","tip","warning","info"];
@@ -66,10 +67,10 @@ export const WaveFold=Node.create({
    heading.append(toggle,title,rename,child,input);
    root.append(heading,body);
    const position=()=>typeof getPos==="function"?getPos():undefined;
-   const updateAttrs=(patch:Record<string,unknown>)=>{
+   const updateAttrs=(patch:{title?:string;collapsed?:boolean})=>{
     const pos=position();
-    if(typeof pos!=="number"||!editor.isEditable)return;
-    editor.view.dispatch(editor.view.state.tr.setNodeMarkup(pos,undefined,{...current.attrs,...patch}));
+    if(typeof pos!=="number")return;
+    setLiveFoldAttributes(editor,pos,current,patch);
    };
    const paint=()=>{
      const collapsed=!!current.attrs.collapsed;
@@ -117,18 +118,7 @@ export const WaveFold=Node.create({
      e.preventDefault();e.stopPropagation();
      const pos=position();
      if(typeof pos!=="number"||!editor.isEditable||editor.isDestroyed)return;
-     // Match the five-level nesting limit of the section move commands.
-     const $at=editor.state.doc.resolve(pos);
-     let ancestors=0;
-     for(let depth=1;depth<=$at.depth;depth++){
-       if($at.node(depth).type.name==="waveFold")ancestors++;
-     }
-     if(ancestors>=4)return;
-     const insertAt=pos+current.nodeSize-1;
-     const section={type:"waveFold",attrs:{title:"Вложенный раздел",collapsed:false},
-       content:[{type:"paragraph"}]};
-     editor.chain().insertContentAt(insertAt,section).run();
-     if(current.attrs.collapsed)updateAttrs({collapsed:false});
+     appendLiveFoldChild(editor,pos,current);
    });
    paint();
    return {

@@ -6,6 +6,7 @@ import {readFileSync} from "node:fs";
 const schema=new Schema({nodes:{
  doc:{content:"block+"},paragraph:{group:"block",content:"inline*",attrs:{textDirection:{default:"ltr"}}},
  waveChecklistItem:{group:"block",content:"inline*",attrs:{shape:{default:"square"},done:{default:false},textDirection:{default:"ltr"}}},
+ waveCallout:{group:"block",content:"block+"},blockquote:{group:"block",content:"block+"},
  wavePageBreak:{group:"block",atom:true},
  waveImage:{group:"block",atom:true,attrs:{imageId:{default:""}}},
  text:{group:"inline"}
@@ -52,3 +53,29 @@ assert.ok(ui.includes('convertSelectedChecklistBlocks(editor,"tasks",checkShape)
 assert.ok(ui.includes('convertSelectedChecklistBlocks(editor,"paragraphs")'));
 assert.ok(ui.includes('aria-label="Превратить выделенные абзацы в задачи"'));
 console.log("Atomic checklist conversion preserves marks, RTL, pages, content and undo boundaries");
+
+state=EditorState.create({schema,doc:schema.nodes.doc.create(null,[
+ schema.nodes.waveCallout.create(null,[paragraph("первый"),paragraph("مرحبا","rtl")]),
+ schema.nodes.blockquote.create(null,[paragraph("цитата"),paragraph("вторая")]),
+ paragraph("outside")
+])});
+function findText(value:string){let at=-1;state.doc.descendants((node,pos)=>{if(node.isTextblock&&node.textContent===value)at=pos+1;});assert.ok(at>0);return at;}
+select(findText("مرحبا")+2,findText("первый")+1);
+const anchor=state.selection.anchor,head=state.selection.head,oldEdits=edits;
+assert.equal(convertSelectedChecklistBlocks(mock,"tasks","circle"),2);
+assert.equal(edits,oldEdits+1);
+assert.equal(state.selection.anchor,anchor);
+assert.equal(state.selection.head,head);
+assert.equal(state.doc.child(0).child(1).attrs.textDirection,"rtl");
+assert.equal(state.doc.child(0).child(1).firstChild?.marks[0].type.name,"strong");
+assert.equal(convertSelectedChecklistBlocks(mock,"paragraphs"),2);
+assert.equal(state.selection.anchor,anchor);
+select(findText("цитата"),findText("вторая")+2);
+assert.equal(convertSelectedChecklistBlocks(mock,"tasks"),2);
+assert.equal(state.doc.child(1).child(0).type.name,"waveChecklistItem");
+select(findText("первый"),findText("outside")+1);
+const before=state.doc.toJSON(),writes=edits;
+assert.equal(convertSelectedChecklistBlocks(mock,"tasks"),0);
+assert.equal(edits,writes);
+assert.deepEqual(state.doc.toJSON(),before);
+assert.equal(state.doc.check(),undefined);
