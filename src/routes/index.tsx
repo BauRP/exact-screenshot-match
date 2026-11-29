@@ -61,6 +61,7 @@ import {
   setActiveFolder,
   useActiveFolder,
   useFolders,
+  folderExists,
   type Folder,
   descendantFolderIds,
   folderParent,
@@ -98,10 +99,10 @@ import {
 import { useT } from "@/lib/i18n";
 import { pickPdfFile, savePdfFile } from "@/lib/pdf-files";
 import { toast } from "sonner";
-import {inspectWaveFile,receiveWaveNote,shareWaveNote,shareWaveNotes,inspectWaveNotesBundle,receiveWaveNotesBundle} from "@/lib/note-transfer";
+import {inspectWaveFile,receiveWaveNote,shareWaveNote,shareWaveNotes,inspectWaveNotesBundle,receiveWaveNotesBundle,type WaveBundleEntry} from "@/lib/note-transfer";
 import {rewriteNoteAttachmentIds} from "@/lib/note-attachment-refs";
 import {copyPdfMetadata} from "@/lib/note-copy";
-import {findReturnedOriginal,returnedNoteComparison} from "@/lib/wave-note-conflicts";
+import {findReturnedOriginal,returnedNoteComparison,returnedNoteCandidates} from "@/lib/wave-note-conflicts";
 import {noteMatchesSearch,type NoteSearchFilter} from "@/lib/note-search";
 import {shareNoteExport,type NoteExportFormat} from "@/lib/note-export";
 import {snoozeReminderTime,reminderLabel,type ReminderSnooze} from "@/lib/note-reminders";
@@ -176,8 +177,12 @@ function Index() {
   },[]);
   const [copyBusy,setCopyBusy]=useState(false);
   const [transferBusy,setTransferBusy]=useState(false);
+  const transferLock=useRef(false);
+  const [receiveFolder,setReceiveFolder]=useState("all");
+  const [bundleSelection,setBundleSelection]=useState<Set<number>>(new Set());
+  const [returnTarget,setReturnTarget]=useState("");
   const [incomingWave,setIncomingWave]=useState<{file:File;title:string;originId:string;kind:"note"|"pdf";preview:string;comparisonText:string;visibleLength:number;audioCount:number;imageCount:number;modifiedAt:number|null}|null>(null);
-  const [incomingBundle,setIncomingBundle]=useState<{file:File;titles:string[];originIds:string[]}|null>(null);
+  const [incomingBundle,setIncomingBundle]=useState<{file:File;titles:string[];originIds:string[];entries:WaveBundleEntry[]}|null>(null);
   const [folderDialog, setFolderDialog] = useState<FolderDialogState>(null);
   const [folderParentSearch,setFolderParentSearch]=useState("");
   const [drawerOpen,setDrawerOpen]=useState(false);
@@ -347,44 +352,54 @@ function Index() {
   };
   
   const importWave=()=>{
+    if(transferLock.current)return;
     const picker=document.createElement("input");picker.type="file";
     picker.accept=".wnote,.zip,application/octet-stream,application/zip";picker.style.display="none";
     picker.addEventListener("change",()=>{
       const file=picker.files?.[0];picker.remove();
-      if(!file)return;
+      if(!file||transferLock.current)return;
+      transferLock.current=true;setTransferBusy(true);
+      setReceiveFolder(activeFolder);setReturnTarget("");
       if(file.name.toLowerCase().endsWith(".zip")){
         void inspectWaveNotesBundle(file)
-          .then(info=>setIncomingBundle({file,titles:info.titles,originIds:info.originIds}))
-          .catch(error=>toast.error(error instanceof Error?error.message:"Архив Wave Notes повреждён"));
+          .then(info=>{setIncomingWave(null);setBundleSelection(new Set(info.entries.map((_,i)=>i)));setIncomingBundle({file,titles:info.titles,originIds:info.originIds,entries:info.entries});})
+          .catch(error=>toast.error(error instanceof Error?error.message:"Архив Wave Notes повреждён"))
+          .finally(()=>{transferLock.current=false;setTransferBusy(false);});
       }else{
-        void inspectWaveFile(file).then(info=>setIncomingWave({file,title:info.title,originId:info.originId,kind:info.kind,preview:info.preview,comparisonText:info.comparisonText,visibleLength:info.visibleLength,audioCount:info.audioCount,imageCount:info.imageCount,modifiedAt:info.modifiedAt}))
-          .catch(error=>toast.error(error instanceof Error?error.message:"Файл Wave Notes повреждён"));
+        void inspectWaveFile(file).then(info=>{setIncomingBundle(null);setIncomingWave({file,title:info.title,originId:info.originId,kind:info.kind,preview:info.preview,comparisonText:info.comparisonText,visibleLength:info.visibleLength,audioCount:info.audioCount,imageCount:info.imageCount,modifiedAt:info.modifiedAt});})
+          .catch(error=>toast.error(error instanceof Error?error.message:"Файл Wave Notes повреждён"))
+          .finally(()=>{transferLock.current=false;setTransferBusy(false);});
       }
     });
     document.body.appendChild(picker);picker.click();
   };
   const doImportBundle=async()=>{
-    if(!incomingBundle||transferBusy)return;
-    setTransferBusy(true);
+    if(!incomingBundle||transferLock.current||!bundleSelection.size)return;
+    transferLock.current=true;setTransferBusy(true);
     try{
-      const imported=await receiveWaveNotesBundle(incomingBundle.file,activeFolder==="all"?"all":activeFolder);
+      if(!folderExists(receiveFolder))throw Error("Папка больше не существует. Выберите другую.");
+      const imported=await receiveWaveNotesBundle(incomingBundle.file,receiveFolder,[...bundleSelection]);
       setIncomingBundle(null);
       toast.success("Получено заметок: "+imported.length);
     }catch(error){toast.error(error instanceof Error?error.message:"Не удалось получить архив заметок");}
-    finally{setTransferBusy(false);}
+    finally{transferLock.current=false;setTransferBusy(false);}
   };
-  const returnedOriginal=incomingWave?findReturnedOriginal(notes,incomingWave.originId,incomingWave.kind):undefined;
+  const returnCandidates=incomingWave?returnedNoteCandidates(notes,incomingWave.originId,incomingWave.kind):[];
+  const returnedOriginal=returnTarget?returnCandidates.find(note=>note.id===returnTarget):incomingWave?findReturnedOriginal(notes,incomingWave.originId,incomingWave.kind):undefined;
   const doImportWave=async(mode:"copy"|"replace"|"combine"="copy")=>{
-    if(!incomingWave||transferBusy)return;
-    const original=findReturnedOriginal(notes,incomingWave.originId,incomingWave.kind);
+    if(!incomingWave||transferLock.current)return;
+    const original=returnedOriginal;
     if(mode!=="copy"&&(!original||original.kind==="pdf"||incomingWave.kind==="pdf")){
       toast.error("Для PDF или без исходной заметки можно сохранить отдельную копию");return;
     }
-    setTransferBusy(true);
+    transferLock.current=true;setTransferBusy(true);
+    let copySaved=false;
     try{
       // Import to a fresh ID first. Original remains intact if attachment
       // extraction, storage or archive validation fails.
-      const incoming=await receiveWaveNote(incomingWave.file,activeFolder==="all"?"all":activeFolder);
+      if(!folderExists(receiveFolder))throw Error("Папка больше не существует. Выберите другую.");
+      const incoming=await receiveWaveNote(incomingWave.file,receiveFolder);
+      copySaved=true;
       if(mode==="copy"){
         toast.success("Заметка получена как отдельная копия");
       }else if(original){
@@ -394,29 +409,32 @@ function Index() {
           :"Обе версии объединены, предыдущая версия сохранена");
       }
       setIncomingWave(null);
-    }catch(error){toast.error(error instanceof Error?error.message:"Не удалось получить заметку");}
-    finally{setTransferBusy(false);}
+    }catch(error){
+      if(copySaved){setIncomingWave(null);toast.error("Полученная копия сохранена. Замена исходной версии не выполнена. "+(error instanceof Error?error.message:""));}
+      else toast.error(error instanceof Error?error.message:"Не удалось получить заметку");
+    }
+    finally{transferLock.current=false;setTransferBusy(false);}
   };
   const doExportSelected=async(format:NoteExportFormat)=>{
-    if(transferBusy||selectedNotes.length!==1)return;
-    setTransferBusy(true);
+    if(transferLock.current||selectedNotes.length!==1)return;
+    transferLock.current=true;setTransferBusy(true);
     try{
       await shareNoteExport(selectedNotes[0],format);
       setExportDialog(false);
       toast.success("Файл подготовлен для экспорта");
     }catch(error){toast.error(error instanceof Error?error.message:"Ошибка экспорта");}
-    finally{setTransferBusy(false);}
+    finally{transferLock.current=false;setTransferBusy(false);}
   };
   const doShareSelected=async()=>{
-    if(!selectedNotes.length||transferBusy)return;
-    setTransferBusy(true);
+    if(!selectedNotes.length||transferLock.current)return;
+    transferLock.current=true;setTransferBusy(true);
     try{
       if(selectedNotes.length===1)await shareWaveNote(selectedNotes[0]);
       else await shareWaveNotes(selectedNotes);
       setSelected(new Set());
     }
     catch(error){toast.error(error instanceof Error?error.message:"Ошибка передачи файла");}
-    finally{setTransferBusy(false);}
+    finally{transferLock.current=false;setTransferBusy(false);}
   };
   
   const importPdf = async () => {
@@ -792,18 +810,33 @@ function Index() {
       <Dialog open={Boolean(incomingBundle)} onOpenChange={open=>{if(!open&&!transferBusy)setIncomingBundle(null)}}>
         <DialogContent className="max-w-sm rounded-2xl">
           <DialogHeader><DialogTitle>Получить несколько заметок Wave Notes</DialogTitle></DialogHeader>
-          <p className="text-xs text-muted-foreground">Архив предварительно проверен. Все заметки будут сохранены отдельными копиями за одно действие. Исходные версии не заменяются.</p>
+          <p className="text-xs text-muted-foreground">Архив проверен. Выбранные заметки будут сохранены отдельными копиями за одно действие. Исходные версии не заменяются.</p>
+          <label className="grid gap-1 text-xs">Папка для полученных копий
+            <select aria-label="Папка для полученных копий" disabled={transferBusy} value={receiveFolder} onChange={event=>setReceiveFolder(event.target.value)} className="w-full rounded-lg border border-border bg-background px-2 py-2 text-sm">
+              {!folders.some(item=>item.id===receiveFolder)&&<option value={receiveFolder} disabled>Папка недоступна</option>}
+              {folderNavigationRows(folders).map(({folder,path})=><option key={folder.id} value={folder.id}>{folder.id==="all"?localizedFolderName(folder):path}</option>)}
+            </select>
+          </label>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span aria-live="polite">Выбрано: {bundleSelection.size} из {incomingBundle?.entries.length??0}</span>
+            <button type="button" disabled={transferBusy} onClick={()=>setBundleSelection(new Set(incomingBundle?.entries.map((_,i)=>i)??[]))}>Выбрать все</button>
+            <button type="button" disabled={transferBusy} onClick={()=>setBundleSelection(new Set())}>Снять выбор</button>
+          </div>
           <div className="max-h-48 overflow-y-auto rounded-xl border border-border p-3 text-sm">
-            {incomingBundle?.titles.map((title,index)=>
-              <p key={index} className="break-words py-1">{index+1}. {title}
-                {notes.some(note=>note.id===incomingBundle.originIds[index]||note.originId===incomingBundle.originIds[index])&&
-                  <span className="ml-2 text-xs text-muted-foreground">(уже есть версия, оригинал сохранится)</span>}
-              </p>)}
+            {incomingBundle?.entries.map((entry,index)=>
+              <label key={index} className="flex items-start gap-2 break-words py-2">
+                <input type="checkbox" disabled={transferBusy} checked={bundleSelection.has(index)}
+                  onChange={event=>{const checked=event.target.checked;setBundleSelection(current=>{const next=new Set(current);if(checked)next.add(index);else next.delete(index);return next;});}}/>
+                <span className="min-w-0">{index+1}. {entry.title}
+                  <span className="block text-xs text-muted-foreground">{entry.kind==="pdf"?"PDF":"Заметка"} · фото {entry.imageCount} · аудио {entry.audioCount}</span>
+                  {notes.some(note=>note.id===entry.originId||note.originId===entry.originId)&&<span className="block text-xs text-muted-foreground">Уже есть версия, оригинал сохранится</span>}
+                </span>
+              </label>)}
           </div>
           <p className="text-xs text-muted-foreground">Скрытые ответы Tape не выводятся в просмотре. При ошибке импорта ни одна новая заметка не будет записана.</p>
           <DialogFooter>
             <Button variant="outline" disabled={transferBusy} onClick={()=>setIncomingBundle(null)}>Отмена</Button>
-            <Button disabled={transferBusy} onClick={()=>void doImportBundle()}>Получить все заметки</Button>
+            <Button disabled={transferBusy||!bundleSelection.size} onClick={()=>void doImportBundle()}>{bundleSelection.size===incomingBundle?.entries.length?"Получить все заметки":"Получить выбранные"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -811,6 +844,18 @@ function Index() {
         <DialogContent className="max-w-sm rounded-2xl">
           <DialogHeader><DialogTitle>Получить заметку Wave Notes</DialogTitle></DialogHeader>
           <p className="text-sm">{incomingWave?.title}</p>
+          <label className="grid gap-1 text-xs">Папка для полученных копий
+            <select aria-label="Папка для полученных копий" disabled={transferBusy} value={receiveFolder} onChange={event=>setReceiveFolder(event.target.value)} className="w-full rounded-lg border border-border bg-background px-2 py-2 text-sm">
+              {!folders.some(item=>item.id===receiveFolder)&&<option value={receiveFolder} disabled>Папка недоступна</option>}
+              {folderNavigationRows(folders).map(({folder,path})=><option key={folder.id} value={folder.id}>{folder.id==="all"?localizedFolderName(folder):path}</option>)}
+            </select>
+          </label>
+          {returnCandidates.length>1&&incomingWave?.kind!=="pdf"&&<label className="grid gap-1 text-xs">С какой сохранённой версией сравнить
+            <select aria-label="Выбрать исходную версию" disabled={transferBusy} value={returnedOriginal?.id??""} onChange={event=>setReturnTarget(event.target.value)} className="w-full rounded-lg border border-border bg-background px-2 py-2 text-sm">
+              <option value="" disabled>Выберите версию</option>
+              {returnCandidates.map(note=><option key={note.id} value={note.id}>{note.title} · {folderDisplayPath(folders,note.folderId??"all")} · {new Date(note.updatedAt).toLocaleString()}</option>)}
+            </select>
+          </label>}
           {incomingWave&&<div className="rounded-xl border border-border bg-secondary/40 p-3 text-xs">
             <p className="font-medium">Предварительный просмотр файла</p>
             {incomingWave.preview&&<p className="mt-1 whitespace-pre-wrap break-words text-muted-foreground">{incomingWave.preview}</p>}
@@ -822,7 +867,7 @@ function Index() {
             <p className="mt-1 text-muted-foreground">Скрытые Tape-ответы не показываются в предварительном просмотре.</p>
           </div>}
           <p className="text-xs text-muted-foreground">
-            {returnedOriginal ? "Найдена исходная заметка. Можно сохранить копию, объединить обе версии или заменить исходную с созданием резервной копии." : "Исходная заметка не найдена. Полученный файл будет сохранён отдельно; другие заметки не изменятся."}
+            {returnedOriginal ? "Найдена исходная заметка. Можно сохранить копию, объединить обе версии или заменить исходную с созданием резервной копии." : returnCandidates.length>1?"Найдено несколько версий. Выберите нужную для сравнения или сохраните отдельную копию.":"Исходная заметка не найдена. Полученный файл будет сохранён отдельно; другие заметки не изменятся."}
           </p>
           <DialogFooter>
             <Button variant="outline" disabled={transferBusy} onClick={()=>setIncomingWave(null)}>Отмена</Button>

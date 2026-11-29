@@ -30,18 +30,20 @@ export function transferAudioMime(bytes:Uint8Array,declared?:string):string{
 async function pack(files:Record<string,Uint8Array>):Promise<Uint8Array>{
  return new Promise((resolve,reject)=>zip(files,{level:0},(err,output)=>err?reject(err):resolve(output)));
 }
-async function unpack(blob:Blob):Promise<Record<string,Uint8Array>>{
+async function unpack(blob:Blob,expandedLimit=LIMIT):Promise<Record<string,Uint8Array>>{
  if(blob.size>LIMIT)throw Error("Файл заметки больше 80 МБ");
  let sum=0;let count=0;let blocked=false;
+ const seen=new Set<string>();
 
  const bytes=new Uint8Array(await blob.arrayBuffer());
  return new Promise((resolve,reject)=>{
   unzip(bytes,{filter(entry){
    count+=1;sum+=entry.originalSize;
-   if(count>150||entry.originalSize>LIMIT||sum>LIMIT){blocked=true;return false;}
+   if(seen.has(entry.name)||count>150||entry.originalSize>expandedLimit||sum>expandedLimit){blocked=true;return false;}
+   seen.add(entry.name);
    return true;
   }},(err,files)=>{
-   if(blocked)reject(Error("Содержимое архива превышает безопасный размер"));
+   if(blocked)reject(Error("Содержимое архива превышает безопасный размер или содержит повторяющиеся файлы"));
    else if(err)reject(err);
    else resolve(files);
   });
@@ -55,7 +57,7 @@ function parseManifest(files:Record<string,Uint8Array>):Envelope{
  if(!obj||typeof obj!=="object")throw Error("Неправильный формат заметки");
  const p=obj as Partial<Envelope>;
  const n=p.note;
- if(p.format!=="wave-notes-single"||p.version!==1||!n||!ID.test(p.originId||"")||!ID.test(n.id)||
+ if(p.format!=="wave-notes-single"||p.version!==1||!n||typeof p.originId!=="string"||!ID.test(p.originId)||typeof n.id!=="string"||!ID.test(n.id)||
     typeof n.title!=="string"||n.title.length>250||typeof n.body!=="string"||n.body.length>2_000_000||
     !Array.isArray(p.audioIds)||p.audioIds.length>50||typeof p.hasPdf!=="boolean"||
     (n.kind!==undefined&&n.kind!=="note"&&n.kind!=="pdf")||
@@ -210,21 +212,33 @@ async function unpackWaveNotesBundle(file:Blob):Promise<Array<{files:Record<stri
  const names=Object.keys(outer).sort();
  if(names.length<2||names.length>10)throw Error("Архив должен содержать от 2 до 10 заметок");
  const prepared:Array<{files:Record<string,Uint8Array>;manifest:Envelope}>=[];
+ let remaining=LIMIT;
  for(let i=0;i<names.length;i++){
   const expected="WaveNotes-"+String(i+1).padStart(2,"0")+".wnote";
   if(names[i]!==expected)throw Error("Неожиданное имя файла в архиве заметок");
   const bytes=outer[names[i]];
   if(!bytes?.byteLength)throw Error("Пустая заметка внутри архива");
-  const files=await unpack(new Blob([bytes.slice().buffer],{type:"application/octet-stream"}));
+  const files=await unpack(new Blob([bytes.slice().buffer],{type:"application/octet-stream"}),remaining);
+  remaining-=Object.values(files).reduce((sum,entry)=>sum+entry.byteLength,0);
+  if(remaining<0)throw Error("Распакованные заметки превышают общий предел 80 МБ");
   prepared.push({files,manifest:parseManifest(files)});
  }
  return prepared;
 }
-/** A preview shows titles only; private Tape text is never disclosed. */
-export async function inspectWaveNotesBundle(file:File):Promise<{titles:string[];originIds:string[];count:number}>{
+/** Preview metadata only; concealed Tape bodies are not disclosed. */
+export type WaveBundleEntry={title:string;originId:string;kind:"note"|"pdf";audioCount:number;imageCount:number};
+export async function inspectWaveNotesBundle(file:File):Promise<{titles:string[];originIds:string[];count:number;entries:WaveBundleEntry[]}>{
  const all=await unpackWaveNotesBundle(file);
- return {titles:all.map(entry=>entry.manifest.note.title),
-  originIds:all.map(entry=>entry.manifest.originId),count:all.length};
+ const entries=all.map(({manifest:p}):WaveBundleEntry=>({title:p.note.title,originId:p.originId,kind:p.hasPdf?"pdf":"note",audioCount:p.audioIds.length,imageCount:p.imageIds?.length??0}));
+ return {titles:entries.map(entry=>entry.title),originIds:entries.map(entry=>entry.originId),count:entries.length,entries};
+}
+/** Preserve archive order and reject ambiguous/invalid selections. */
+export function selectedWaveBundleIndices(count:number,indices?:readonly number[]):number[]{
+ if(!Number.isSafeInteger(count)||count<2||count>10)throw Error("Некорректный архив заметок");
+ if(indices===undefined)return Array.from({length:count},(_,i)=>i);
+ if(!indices.length||indices.length>count||new Set(indices).size!==indices.length||
+    indices.some(i=>!Number.isSafeInteger(i)||i<0||i>=count))throw Error("Выберите заметки из архива");
+ return [...indices].sort((a,b)=>a-b);
 }
 type StagedIds={audio:string[];images:string[];pdf:string[]};
 async function cleanupStagedNotes(created:StagedIds):Promise<void>{
@@ -264,12 +278,13 @@ async function stageReceivedNote(
 /** Import all 2–10 editable .wnote entries with ONE durable note-list write.
  * If any stage or the final write fails, originals stay untouched, and
  * staged images/audio/PDFs are reclaimed. No conflict is auto-merged. */
-export async function receiveWaveNotesBundle(file:File,folderId:string):Promise<Note[]>{
+export async function receiveWaveNotesBundle(file:File,folderId:string,indices?:readonly number[]):Promise<Note[]>{
  const all=await unpackWaveNotesBundle(file);
+ const chosen=selectedWaveBundleIndices(all.length,indices);
  const created:StagedIds={audio:[],images:[],pdf:[]};
  try{
   const notes:Note[]=[];
-  for(const item of all)notes.push(await stageReceivedNote(item.files,item.manifest,folderId,created));
+  for(const index of chosen){const item=all[index];notes.push(await stageReceivedNote(item.files,item.manifest,folderId,created));}
   return createNotesBatch(notes);
  }catch(error){
   await cleanupStagedNotes(created);

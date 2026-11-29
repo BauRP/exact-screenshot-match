@@ -1,6 +1,6 @@
 import {strict as assert} from "node:assert";
 import {zipSync,strToU8} from "fflate";
-import {inspectWaveFile,makeWaveNote,transferAudioMime} from "../src/lib/note-transfer";
+import {inspectWaveFile,makeWaveNote,transferAudioMime,inspectWaveNotesBundle,selectedWaveBundleIndices} from "../src/lib/note-transfer";
 import type {Note} from "../src/lib/notes-store";
 
 const base={
@@ -53,3 +53,21 @@ assert.ok(importer.includes("created.audio.map(id=>deleteAudioFile(id))"));
 assert.ok(importer.includes("created.images.map(id=>deleteImageFile(id))"));
 assert.ok(importer.includes("created.pdf.map(id=>deletePdfFile(id))"));
 assert.ok(importer.includes("await cleanupStagedNotes(created);"),"Both import modes reclaim staged media on failure");
+
+await rejected({originId:123},{},"Reject numeric origin ID");
+await rejected({note:{...base.note,id:123}},{},"Reject numeric note ID");
+assert.deepEqual(selectedWaveBundleIndices(3),[0,1,2]);
+assert.deepEqual(selectedWaveBundleIndices(3,[2,0]),[0,2]);
+assert.deepEqual(selectedWaveBundleIndices(2,[1]),[1]);
+for(const invalid of [[],[1,1],[-1],[3],[0.5],[NaN]])assert.throws(()=>selectedWaveBundleIndices(3,invalid),/Выберите/);
+const bundle=new File([zipSync({
+ "WaveNotes-01.wnote":new Uint8Array(await make({}).arrayBuffer()),
+ "WaveNotes-02.wnote":new Uint8Array(await make({note:{...base.note,title:"Second"}}).arrayBuffer())
+})],"notes.zip");
+const info=await inspectWaveNotesBundle(bundle);
+assert.equal(info.count,2);
+assert.deepEqual(info.entries.map(x=>x.title),["Заметка","Second"]);
+assert.ok(info.entries.every(x=>x.kind==="note"&&x.audioCount===0&&x.imageCount===0));
+assert.ok(info.entries.every(x=>!("body" in x)&&!("preview" in x)));
+assert.ok(importer.includes("),remaining);"));
+assert.ok(importer.includes("selectedWaveBundleIndices(all.length,indices)"));

@@ -6,12 +6,18 @@ import {readableText} from "./note-search";
  * Exact original ID has priority over older received copies.
  * Never guess a match from titles: they are editable and non-unique.
  */
+export function returnedNoteCandidates(
+ notes: readonly Note[], originId: string, kind: "note" | "pdf",
+): Note[] {
+ if(!/^[\w-]{1,128}$/.test(originId))return [];
+ return notes.filter(n=>(n.kind??"note")===kind&&(n.id===originId||n.originId===originId))
+  .sort((a,b)=>Number(b.id===originId)-Number(a.id===originId)||b.updatedAt-a.updatedAt||a.id.localeCompare(b.id));
+}
 export function findReturnedOriginal(
  notes: readonly Note[], originId: string, kind: "note" | "pdf",
 ): Note | undefined {
- if(!/^[\w-]{1,128}$/.test(originId))return undefined;
- return notes.find(n=>n.id===originId&& (n.kind??"note")===kind) ??
-  notes.find(n=>n.originId===originId&& (n.kind??"note")===kind);
+ const candidates=returnedNoteCandidates(notes,originId,kind);
+ return candidates.find(n=>n.id===originId)??(candidates.length===1?candidates[0]:undefined);
 }
 
 /**

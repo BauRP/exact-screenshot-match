@@ -14,3 +14,14 @@ assert.ok(transfer.includes('kind:envelope.note.kind==="pdf"?"pdf":"note"'));
 assert.ok(native.includes('if(System.currentTimeMillis()-started<300){clean();'));
 assert.ok(readFileSync("src/lib/notes-store.ts","utf8").includes("export function acceptReturnedNote"),"Atomic accept function must exist");
 console.log("Safe note-return choices, audio release and version preservation verified");
+
+import {findReturnedOriginal,returnedNoteCandidates} from "../src/lib/wave-note-conflicts";
+import type {Note} from "../src/lib/notes-store";
+const version=(id:string,updatedAt:number,originId?:string,kind:"note"|"pdf"="note"):Note=>({id,originId,title:id,body:"",createdAt:1,updatedAt,kind});
+const copies=[version("older",2,"origin"),version("newer",3,"origin"),version("pdf",4,"origin","pdf")];
+assert.deepEqual(returnedNoteCandidates(copies,"origin","note").map(n=>n.id),["newer","older"]);
+assert.equal(findReturnedOriginal(copies,"origin","note"),undefined);
+assert.equal(findReturnedOriginal([copies[0]],"origin","note")?.id,"older");
+assert.equal(findReturnedOriginal([...copies,version("origin",1)],"origin","note")?.id,"origin");
+assert.ok(home.includes('aria-label="Выбрать исходную версию"'));
+assert.ok(home.includes("if(copySaved){setIncomingWave(null)"));
