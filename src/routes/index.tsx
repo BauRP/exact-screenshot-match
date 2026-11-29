@@ -103,7 +103,7 @@ import {inspectWaveFile,receiveWaveNote,shareWaveNote,shareWaveNotes,inspectWave
 import {rewriteNoteAttachmentIds} from "@/lib/note-attachment-refs";
 import {copyPdfMetadata} from "@/lib/note-copy";
 import {findReturnedOriginal,returnedNoteComparison,returnedNoteCandidates} from "@/lib/wave-note-conflicts";
-import {noteMatchesSearch,type NoteSearchFilter} from "@/lib/note-search";
+import {noteMatchesSearch,parseNoteQuery,type NoteSearchFilter} from "@/lib/note-search";
 import {shareNoteExport,shareNoteExportBundle,type NoteExportFormat} from "@/lib/note-export";
 import {snoozeReminderTime,reminderLabel,type ReminderSnooze} from "@/lib/note-reminders";
 import {reminderHomePreview} from "@/lib/reminder-dashboard";
@@ -648,9 +648,9 @@ function Index() {
           </div>
           <div className="no-scrollbar mt-2 flex gap-2 overflow-x-auto pb-1">
             {([["all","Все"],["todo","Задачи"],["images","Фото"],["reminders","Напоминания"],["overdue","Просрочены"],["upcoming","Ближайшие 7 дней"],["pending","Незавершённые"],["audio","Аудио"],["drawings","Рисунки"],["pages","Страницы"],["pinned","Закреплённые"],["locked","Защищённые"]] as const).map(([value,label])=>
-              <button key={value} type="button" aria-pressed={searchFilter===value}
-                onClick={()=>setSearchFilter(value)}
-                className={`min-h-9 shrink-0 rounded-full border px-3 text-xs ${searchFilter===value?"border-primary bg-primary text-primary-foreground":"border-border bg-background"}`}>{label}</button>
+              <button key={value} type="button" aria-pressed={parseNoteQuery(searchTerm,searchFilter).filter===value}
+                onClick={()=>{const parsed=parseNoteQuery(searchTerm,searchFilter);setSearchTerm(parsed.query);setSearchFilter(value);}}
+                className={`min-h-9 shrink-0 rounded-full border px-3 text-xs ${parseNoteQuery(searchTerm,searchFilter).filter===value?"border-primary bg-primary text-primary-foreground":"border-border bg-background"}`}>{label}</button>
             )}
             {activeFolder!=="all"&&<button type="button" aria-pressed={searchAllFolders}
               onClick={()=>setSearchAllFolders(value=>!value)}
@@ -658,7 +658,7 @@ function Index() {
               {searchAllFolders?"По всем папкам":"Только эта папка"}
             </button>}
           </div>
-          {searchFilter==="locked"&&<p className="px-1 text-xs text-muted-foreground">Защита отдельных заметок пока не добавлена.</p>}
+          {parseNoteQuery(searchTerm,searchFilter).filter==="locked"&&<p className="px-1 text-xs text-muted-foreground">Защита отдельных заметок пока не добавлена.</p>}
         </div>}
 
       </div>

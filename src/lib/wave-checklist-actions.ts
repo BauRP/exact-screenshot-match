@@ -38,23 +38,38 @@ export function setDocumentTasksDone(editor:Editor,done:boolean):number{
  * Do not accidentally touch tasks beyond the selection or cross page breaks.
  * A caret inside a task remains a one-item operation. */
 function selectedChecklistRows(editor:Editor):{pos:number;node:PMNode}[]{
- const {state}=editor;
- if(!state.selection.empty){
-  const range=selectedWaveSiblingRange(editor);
-  if(!range)return [];
-  const parent=state.selection.$from.node(range.depth);
+ const {selection}=editor.state,{$from,$to}=selection;
+ if(selection.empty){
+  return $from.parent.type.name==="waveChecklistItem"&&$from.depth>0
+   ?[{pos:$from.before(),node:$from.parent}]:[];
+ }
+ // Tasks also exist in information blocks and quotes. Restrict the edit
+ // to direct siblings of ONE parent, never guess a first row across containers.
+ for(let depth=Math.min($from.depth,$to.depth);depth>=0;depth--){
+  if($from.node(depth)!==$to.node(depth))continue;
+  const parent=$from.node(depth),base=$from.start(depth);
+  if(parent.isTextblock)continue;
   const rows:{pos:number;node:PMNode}[]=[];
-  let pos=range.from;
-  for(let i=range.start;i<range.end;i++){
-   const node=parent.child(i);
-   if(node.type.name!=="waveChecklistItem")return [];
-   rows.push({pos,node});
-   pos+=node.nodeSize;
+  let pos=base;
+  for(let i=0;i<parent.childCount;i++){
+   const node=parent.child(i),end=pos+node.nodeSize;
+   if(selection.from<end&&selection.to>pos){
+    if(node.type.name!=="waveChecklistItem")return [];
+    rows.push({pos,node});
+   }
+   pos=end;
   }
   return rows;
  }
- const pos=selectedWaveBlockPos(editor),node=typeof pos==="number"?state.doc.nodeAt(pos):null;
- return node?.type.name==="waveChecklistItem"&&typeof pos==="number"?[{pos,node}]:[];
+ return [];
+}
+/** Keyboard toggle mirrors the explicit selection actions: complete mixed
+ * selected tasks, or reset them if every selected task is complete. */
+export function toggleSelectedChecklistItems(editor:Editor):boolean{
+ if(!editor.isEditable||editor.isDestroyed)return false;
+ const rows=selectedChecklistRows(editor);
+ if(!rows.length)return false;
+ return setSelectedTasksDone(editor,rows.some(({node})=>node.attrs.done!==true))>0;
 }
 
 /** Change the saved marker of one or more selected tasks as ONE undoable edit.

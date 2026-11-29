@@ -1,5 +1,5 @@
 import { Node, mergeAttributes } from "@tiptap/core";
-import {continueSelectedChecklistItem,insertUncheckedChecklistAfter,toggleWaveChecklistAtPosition} from "./wave-checklist-actions";
+import {continueSelectedChecklistItem,insertUncheckedChecklistAfter,toggleWaveChecklistAtPosition,toggleSelectedChecklistItems} from "./wave-checklist-actions";
 export type CheckShape="square"|"circle"|"diamond"|"check";
 const valid=(shape:string):shape is CheckShape=>["square","circle","diamond","check"].includes(shape);
 /** The checkbox is real saved document data. The DOM marker is only its UI.
@@ -10,13 +10,7 @@ export const WaveChecklistItem=Node.create({
  priority:1100,
  addKeyboardShortcuts(){
   return {"Mod-Shift-Enter":()=>insertUncheckedChecklistAfter(this.editor),
-   "Mod-Enter":()=>{
-    const {selection}=this.editor.state,{$from,$to}=selection;
-    if($from.parent.type.name!=="waveChecklistItem"||
-       $to.parent.type.name!=="waveChecklistItem"||
-       $from.before()!==$to.before())return false;
-    return toggleWaveChecklistAtPosition(this.editor,$from.before());
-   },Enter:()=>{
+   "Mod-Enter":()=>toggleSelectedChecklistItems(this.editor),Enter:()=>{
     const {$from}=this.editor.state.selection;
     if($from.parent.type.name!=="waveChecklistItem")return false;
     // Use the same single-transaction command for the keyboard and the
@@ -56,7 +50,8 @@ export const WaveChecklistItem=Node.create({
    button.addEventListener("click",e=>{
      e.preventDefault();e.stopPropagation();
      const pos=typeof getPos==="function"?getPos():undefined;
-     if(typeof pos!=="number")return;
+     if(typeof pos!=="number"||!editor.isEditable||editor.isDestroyed)return;
+     if(!Number.isSafeInteger(pos)||pos<0||pos>=editor.state.doc.content.size||editor.state.doc.nodeAt(pos)!==current)return;
      toggleWaveChecklistAtPosition(editor,pos);
    });
    return {

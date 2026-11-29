@@ -17,3 +17,5 @@ const quoted='<div title="a > b" data-type="wave-check-item" data-done="true">Do
 assert.deepEqual(checklistSummary(quoted),{total:2,done:1,pending:1},
  "Actual tag attributes determine task counts, not text inside titles");
 assert.equal(checklistSummary('<li data-type=taskItem data-checked=true>ok</li>').done,1);
+
+assert.deepEqual(checklistSummary('<!-- <div data-type="wave-check-item">fake</div> --><p title=\'fake <div data-type="wave-check-item">\'>visible</p>'),{total:0,done:0,pending:0});

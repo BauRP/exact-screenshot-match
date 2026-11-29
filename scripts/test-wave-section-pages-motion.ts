@@ -14,5 +14,5 @@ assert.equal(collectNoteOutline(doc).filter(item=>item.type==="page").length,2);
 const movement=readFileSync("src/lib/wave-block-motion.ts","utf8");
 for(const term of ["selectedWaveBlockPos","moveSelectedWaveBlock","liftWaveBlock","parent.canReplace","validContent"])assert.ok(movement.includes(term),term);
 const editor=readFileSync("src/routes/editor.$id.tsx","utf8");
-for(const term of ["Страница {currentPage}/{pagePositions.length}","moveSelectedWaveBlock(editor","liftWaveBlock(editor","Следующая страница"])assert.ok(editor.includes(term),term);
+for(const term of ["Страница {currentPage}/{pagePositions.length}","moveSelectedWaveBlock(editor","liftSelectedWaveBlocks(editor","Следующая страница"])assert.ok(editor.includes(term),term);
 console.log("Page boundaries and navigation tested; move/outdent editor integration present");

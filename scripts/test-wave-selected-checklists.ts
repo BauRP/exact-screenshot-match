@@ -1,12 +1,13 @@
 import {strict as assert} from "node:assert";
 import {Schema} from "@tiptap/pm/model";
 import {EditorState,TextSelection} from "@tiptap/pm/state";
-import {setSelectedChecklistShape,setSelectedTasksDone,continueSelectedChecklistRows} from "../src/lib/wave-checklist-actions";
+import {setSelectedChecklistShape,setSelectedTasksDone,continueSelectedChecklistRows,toggleSelectedChecklistItems} from "../src/lib/wave-checklist-actions";
 import {readFileSync} from "node:fs";
 const schema=new Schema({nodes:{
  doc:{content:"block+"},waveChecklistItem:{group:"block",content:"inline*",attrs:{
  shape:{default:"square"},done:{default:false},textDirection:{default:"ltr"}}},
  paragraph:{group:"block",content:"inline*"},
+ waveCallout:{group:"block",content:"block+"},
  wavePageBreak:{group:"block",atom:true},
  text:{group:"inline"}
 },marks:{strong:{}}});
@@ -85,3 +86,28 @@ assert.equal(JSON.stringify(extended.doc.toJSON()),savedState);
 const uiTasks=readFileSync("src/routes/editor.$id.tsx","utf8");
 assert.ok(uiTasks.includes("continueSelectedChecklistRows(editor)"));
 assert.ok(uiTasks.includes('aria-label="Продолжить каждую выделенную задачу новым пунктом"'));
+
+state=EditorState.create({schema,doc:schema.nodes.doc.create(null,[
+ schema.nodes.waveCallout.create(null,[task("inside one"),task("inside two",true)]),task("outside")
+])});
+const rows:number[]=[];
+state.doc.descendants((node,pos)=>{if(node.type.name==="waveChecklistItem")rows.push(pos+1);});
+select(rows[0],rows[1]+2);
+const beforeToggle=dispatched;
+assert.equal(toggleSelectedChecklistItems(mock),true);
+assert.equal(dispatched,beforeToggle+1);
+assert.equal(state.doc.child(0).child(0).attrs.done,true);
+assert.equal(state.doc.child(0).child(1).attrs.done,true);
+assert.equal(state.doc.child(1).attrs.done,false);
+assert.equal(setSelectedChecklistShape(mock,"circle"),true);
+assert.equal(state.doc.child(0).child(1).attrs.shape,"circle");
+assert.equal(toggleSelectedChecklistItems(mock),true);
+assert.equal(state.doc.child(0).child(0).attrs.done,false);
+assert.equal(state.doc.child(0).child(1).attrs.done,false);
+assert.equal(state.doc.child(0).child(0).firstChild?.marks[0].type.name,"strong");
+select(rows[0],rows[2]+1);
+const unchanged=state.doc.toJSON(),beforeCross=dispatched;
+assert.equal(toggleSelectedChecklistItems(mock),false);
+assert.equal(dispatched,beforeCross);
+assert.deepEqual(state.doc.toJSON(),unchanged);
+assert.equal(state.doc.check(),undefined);

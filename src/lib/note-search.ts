@@ -1,6 +1,7 @@
 import type {Note} from "./notes-store";
 import {validReminderTime,reminderIsDue,reminderIsUpcoming} from "./note-reminders";
 import {checklistSummary} from "./note-checklist-summary";
+import {noteMarkupTokens,noteTagAttributes,openingNoteTags} from "./note-html-scan";
 
 /**
  * Offline searches do not open the editor or alter saved notes.
@@ -19,34 +20,48 @@ export function parseNoteQuery(input:string, selected:NoteSearchFilter="all"):Pa
  * A single regex would stop at the first inner </span> and reveal the rest.
  * This scanner is pure and also runs in the Node-based CI tests. */
 export function concealTapeHtml(html:string):string{
- const tag=/<\/?span\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi;
  let out="",last=0,hiddenDepth=0;
  const spans:boolean[]=[];
- for(const match of html.matchAll(tag)){
-  const at=match.index,token=match[0];
+ for(const match of noteMarkupTokens(html)){
+  const at=match.index??0,token=match[0];
   if(hiddenDepth===0)out+=html.slice(last,at);
-  if(/^<\/span/i.test(token)){
-   const hidden=spans.pop()===true;
-   if(hidden)hiddenDepth=Math.max(0,hiddenDepth-1);
-   else if(hiddenDepth===0)out+=token;
-  }else{
-   const hidden=hiddenDepth>0||/\bdata-wave-tape(?:\s|=|>)/i.test(token);
-   if(hidden&&hiddenDepth===0)out+=" [Скрытый ответ] ";
-   spans.push(hidden);
-   if(hidden)hiddenDepth++;
-   else out+=token;
-  }
+  if(match[1]?.toLowerCase()==="span"){
+   if(token.startsWith("</")){
+    const hidden=spans.pop()===true;
+    if(hidden)hiddenDepth=Math.max(0,hiddenDepth-1);
+    else if(hiddenDepth===0)out+=token;
+   }else{
+    const hidden=hiddenDepth>0||noteTagAttributes(match[2]).has("data-wave-tape");
+    if(hidden&&hiddenDepth===0)out+=" [Скрытый ответ] ";
+    spans.push(hidden);
+    if(hidden)hiddenDepth++;
+    else out+=token;
+   }
+  }else if(hiddenDepth===0&&match[1])out+=token;
   last=at+token.length;
  }
  if(hiddenDepth===0)out+=html.slice(last);
  return out;
 }
+const TEXT_BOUNDARIES=new Set(["p","div","h1","h2","h3","h4","h5","h6","br","hr","li","ul","ol","blockquote","pre","section","aside","table","tr","td","th","img","audio","video"]);
+const HTML_ENTITIES:Record<string,string>={nbsp:" ",amp:"&",lt:"<",gt:">",quot:'"',apos:"'"};
 export function readableText(html:string):string {
-  // Do not reveal deliberately concealed Tape answers in list previews/search.
-  return concealTapeHtml(html)
-    .replace(/<[^>]+>/g," ").replace(/&(?:nbsp|#160);/gi," ")
-    .replace(/&amp;/gi,"&").replace(/&lt;/gi,"<").replace(/&gt;/gi,">")
-    .replace(/&quot;/gi,'"').replace(/&#39;/gi,"'").replace(/\s+/g," ");
+ // Inline formatting is not a word boundary. Real paragraphs and media are.
+ const visible=concealTapeHtml(html);
+ let out="",last=0;
+ for(const match of noteMarkupTokens(visible)){
+  const at=match.index??0;
+  out+=visible.slice(last,at);
+  if(TEXT_BOUNDARIES.has((match[1]||"").toLowerCase()))out+=" ";
+  last=at+match[0].length;
+ }
+ out+=visible.slice(last);
+ return out.replace(/&(#x[0-9a-f]+|#\d+|nbsp|amp|lt|gt|quot|apos);/gi,(entity,key:string)=>{
+  const value=key.toLowerCase();
+  if(value[0]!=="#")return HTML_ENTITIES[value]??entity;
+  const code=value.startsWith("#x")?parseInt(value.slice(2),16):Number(value.slice(1));
+  return Number.isInteger(code)&&code>0&&code<=0x10ffff&&!(code>=0xd800&&code<=0xdfff)?String.fromCodePoint(code):entity;
+ }).replace(/\s+/g," ");
 }
 /** Script-friendly Russian/Kazakh lookup. Do not modify saved note spelling. */
 export function normalizeSearchText(value:string):string {
@@ -91,15 +106,24 @@ export function noteMatchesSearch(note:Note,input:string,selected:NoteSearchFilt
   const body=note.body||"";
   if(filter==="locked")return false; // Lock flags do not exist yet.
   if(filter==="pinned"&&!note.pinned)return false;
-  if(filter==="audio"&&!/(?:data-audio-note|audiodb:)/i.test(body))return false;
-  if(filter==="drawings"&&!/(?:data-wave-drawing|data-ink=["'][^"']{5,})/i.test(body))return false;
-  if(filter==="pages"&&!/data-wave-page-break/i.test(body))return false;
+  if(filter==="audio"||filter==="drawings"||filter==="pages"||filter==="images"){
+   let found=false;
+   for(const {name,attrs} of openingNoteTags(concealTapeHtml(body))){
+    const type=(attrs.get("data-type")||"").toLowerCase();
+    if(filter==="audio")found=attrs.has("data-audio-note")||[attrs.get("data-audio"),attrs.get("src"),attrs.get("data-src")].some(value=>value?.startsWith("audiodb:"));
+    if(filter==="drawings")found=attrs.has("data-wave-drawing")||(attrs.get("data-ink")?.length??0)>=5;
+    if(filter==="pages")found=attrs.has("data-wave-page-break");
+    if(filter==="images")found=name==="img"||type==="image"||attrs.has("data-wave-image");
+    if(found)break;
+   }
+   if(!found)return false;
+  }
   if(filter==="reminders"&&validReminderTime(note.reminderAt)===undefined)return false;
   if(filter==="overdue"&&!reminderIsDue(note.reminderAt))return false;
   if(filter==="upcoming"&&!reminderIsUpcoming(note.reminderAt))return false;
-  if(filter==="images"&&!/<img\b|data-type=["']image|data-wave-image/i.test(body))return false;
   if(filter==="pending"&&checklistSummary(body).pending===0)return false;
-  if(filter==="todo"&&!/data-type=["']wave-check-item|<ul\b[^>]*data-type=["']taskList|data-type=["']taskItem/i.test(body))return false;
+  if(filter==="todo"&&checklistSummary(body).total===0&&
+     ![...openingNoteTags(concealTapeHtml(body))].some(({name,attrs})=>name==="ul"&&attrs.get("data-type")?.toLowerCase()==="tasklist"))return false;
   if(!query)return true;
   const haystack=normalizeSearchText(note.title+" "+readableText(body));
   const tokens=normalizeSearchText(query).split(" ").filter(Boolean);
