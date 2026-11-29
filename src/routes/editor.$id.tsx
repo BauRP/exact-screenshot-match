@@ -71,7 +71,7 @@ import { WaveImage } from "@/components/editor/WaveImage";
 import { WaveDrawing } from "@/components/editor/WaveDrawing";
 import {WavePageBreak} from "@/lib/wave-page-break";
 import {WaveTextDirection,setWaveTextDirection} from "@/lib/wave-text-direction";
-import {collectNoteOutline,filterNoteOutline,type OutlineFilter,notePagePositions,noteCurrentPage,renameCurrentPage,pageDisplayNames} from "@/lib/note-outline";
+import {collectNoteOutline,filterNoteOutline,outlineOnPage,type OutlineFilter,notePagePositions,noteCurrentPage,renameCurrentPage,pageDisplayNames} from "@/lib/note-outline";
 import {moveSelectedWaveBlock,moveWaveBlocksToAdjacentPage,moveWaveBlocksToPage,copyWaveBlocksToPage,moveWaveBlocksToPageEdge,liftWaveBlock,selectedWaveBlockPos,nestSelectedWaveBlock,duplicateSelectedWaveBlock,setSelectedCalloutKind,moveContainingWaveSection,duplicateContainingWaveSection,moveWaveBlocksToSectionEdge} from "@/lib/wave-block-motion";
 import {navigateWavePage,duplicateCurrentPage,duplicateCurrentPageMultiple,moveCurrentPage,moveCurrentPageToEdge,moveCurrentPageToIndex,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithPrevious,mergeCurrentPageWithNext,removeAllEmptyPages,removeEmptyCurrentPage,splitPageAtCaret} from "@/lib/wave-page-actions";
 import {revealOutlinePosition} from "@/lib/wave-outline-navigation";
@@ -177,6 +177,7 @@ function EditorPage() {
   const [outlineOpen,setOutlineOpen]=useState(false);
   const [outlineQuery,setOutlineQuery]=useState("");
   const [outlineFilter,setOutlineFilter]=useState<OutlineFilter>("all");
+  const [outlineCurrentPage,setOutlineCurrentPage]=useState(false);
   const [findQuery,setFindQuery]=useState("");
   const [findReplacement,setFindReplacement]=useState("");
   const [findActive,setFindActive]=useState(0);
@@ -450,9 +451,10 @@ function EditorPage() {
 
   const handleCanvasBg = (c: string) => {setCanvasBg(c);setPaperMood("solid");};
   const hits=findOpen&&editor?findWords(editor.state.doc,findQuery,prefs.caseSensitive):[];
-  const outline=outlineOpen&&editor?filterNoteOutline(collectNoteOutline(editor.state.doc),outlineQuery,outlineFilter):[];
+  const allOutline=outlineOpen&&editor?filterNoteOutline(collectNoteOutline(editor.state.doc),outlineQuery,outlineFilter):[];
   const pagePositions=editor?notePagePositions(editor.state.doc):[0];
   const currentPage=editor?noteCurrentPage(editor.state.doc,editor.state.selection.from):1;
+  const outline=editor&&outlineCurrentPage?outlineOnPage(allOutline,editor.state.doc,currentPage):allOutline;
   const setSearchDecoration=(query:string,active:number)=>{
     if(editor)editor.view.dispatch(editor.state.tr.setMeta(noteSearchKey,{query,active,caseSensitive:prefs.caseSensitive}));
   };
@@ -1699,14 +1701,20 @@ function EditorPage() {
               <option value="fold">Разделы</option><option value="page">Страницы</option>
             </select>
           </div>
-          <p className="px-2 pb-1 text-xs text-muted-foreground">Заголовки и разделы</p>
-          {outline.length===0?<p className="px-2 py-3 text-xs text-muted-foreground">Добавьте заголовок или сворачиваемый раздел.</p>:
+          <div className="flex items-center justify-between gap-2 px-2 pb-1 text-xs text-muted-foreground">
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={outlineCurrentPage} onChange={event=>setOutlineCurrentPage(event.target.checked)}/>
+              Только текущая страница
+            </label>
+            <span aria-live="polite">Найдено: {outline.length}</span>
+          </div>
+          {outline.length===0?<p className="px-2 py-3 text-xs text-muted-foreground">{outlineQuery||outlineCurrentPage||outlineFilter!=="all"?"Нет совпадений":"Добавьте заголовок или сворачиваемый раздел."}</p>:
             outline.map(item=><button key={item.pos} type="button"
               className="block w-full truncate rounded-lg px-3 py-2 text-left text-xs hover:bg-secondary"
               style={{paddingLeft:Math.min(item.depth,5)*8+8}}
               onClick={()=>{
                 if(!editor)return;
-                revealOutlinePosition(editor,Math.min(editor.state.doc.content.size,item.pos+(item.type==="page"?0:1)));
+                if(!revealOutlinePosition(editor,Math.min(editor.state.doc.content.size,item.pos+(item.type==="page"?0:1))))return;
                 const targetPos=Math.min(editor.state.doc.content.size,item.pos+(item.type==="page"?0:1));
                 try{const dom=editor.view.domAtPos(targetPos).node;const el=dom instanceof Element?dom:dom.parentElement;el?.scrollIntoView({block:"nearest",behavior:"smooth"});}catch{/* the editor still moved the selection */}
               }}>

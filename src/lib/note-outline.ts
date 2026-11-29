@@ -1,4 +1,5 @@
 import type {Node as PMNode} from "@tiptap/pm/model";
+import {topLevelPageRanges} from "./wave-page-actions";
 export type OutlineItem={pos:number;depth:number;title:string;type:"heading"|"fold"|"page"};
 /** Tape answers are private. An outline heading must only expose its
  * visible text, never the raw ProseMirror textContent of a concealed mark. */
@@ -100,4 +101,12 @@ export function pageDisplayNames(doc:PMNode):string[]{
   names.push(String(node.attrs.label||"").trim().slice(0,80)||"Страница "+page);
  });
  return names;
+}
+
+/** Limit the existing Tape-safe outline to a single logical page. A divider
+ * is part of the page it introduces, not of its predecessor. */
+export function outlineOnPage(items:readonly OutlineItem[],doc:PMNode,pageNumber:number):OutlineItem[]{
+ if(!Number.isSafeInteger(pageNumber)||pageNumber<1)return [];
+ const page=topLevelPageRanges(doc)[pageNumber-1];
+ return page?items.filter(item=>item.pos>=page.start&&item.pos<page.end):[];
 }

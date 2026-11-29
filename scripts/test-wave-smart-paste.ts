@@ -1,5 +1,5 @@
 import {strict as assert} from "node:assert";import {readFileSync} from "node:fs";
-import {safeClipboardColor,safeMarkdownInline} from "../src/lib/wave-smart-paste";
+import {clipboardDirection,safeClipboardColor,safeMarkdownInline} from "../src/lib/wave-smart-paste";
 const paste=readFileSync("src/lib/wave-smart-paste.ts","utf8");
 const editor=readFileSync("src/routes/editor.$id.tsx","utf8");
 for(const name of ["safeBrowserClipboardHtml","SCRIPT","IFRAME","PICTURE","normalizedSafeNoteLink","MAX_PASTE_HTML"])assert.ok(paste.includes(name),name);
@@ -43,8 +43,16 @@ assert.ok(paste.includes("if(ink)out.style.color=ink"));
 assert.ok(paste.includes("if(highlight)out.style.backgroundColor=highlight"));
 
 assert.ok(paste.includes('if(href)out.setAttribute("href",href)'));
-assert.equal(paste.split('getAttribute("dir")?.trim().toLowerCase()==="rtl"').length-1,2,
- "Copied rich text and checklist rows must preserve case-insensitive RTL");
+assert.equal(paste.split('if(direction)out.setAttribute("dir",direction);').length-1,2,
+ "Copied rich text and checklist rows must preserve resolved direction");
+assert.equal(clipboardDirection(" RTL ","",null,"English"),"rtl");
+assert.equal(clipboardDirection(null,"","rtl","English"),"rtl");
+assert.equal(clipboardDirection("ltr","","rtl","שלום"),"ltr");
+assert.equal(clipboardDirection("auto","",null,"123 שלום"),"rtl");
+assert.equal(clipboardDirection("auto","",null,"123 Қазақша"),"ltr");
+assert.equal(clipboardDirection("rtl","ltr",null,"שלום"),"ltr");
+assert.equal(clipboardDirection("invalid","url(x)",null,"text"),null);
+assert.ok(paste.includes("clean(child,direction)"));
 
 assert.equal(safeMarkdownInline("[Почта](mailto:notes@example.kz)"),
  '<a href="mailto:notes@example.kz">Почта</a>');

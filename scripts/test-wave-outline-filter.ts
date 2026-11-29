@@ -1,5 +1,5 @@
 import {strict as assert} from "node:assert";
-import {filterNoteOutline,type OutlineItem} from "../src/lib/note-outline";
+import {filterNoteOutline,outlineOnPage,type OutlineItem} from "../src/lib/note-outline";
 import {readFileSync} from "node:fs";
 const items:OutlineItem[]=[
  {pos:0,depth:1,title:"Рабочий план",type:"heading"},
@@ -25,3 +25,14 @@ assert.deepEqual(filterNoteOutline([
 assert.deepEqual(filterNoteOutline(items,"  план   рабочий  ","heading").map(x=>x.pos),[0]);
 assert.deepEqual(filterNoteOutline(items,"страница 2","page").map(x=>x.pos),[20]);
 assert.equal(filterNoteOutline(items,"неизвестный термин").length,0);
+
+import {Schema} from "@tiptap/pm/model";
+const schema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},wavePageBreak:{group:"block",atom:true},text:{group:"inline"}}});
+const paragraph=schema.nodes.paragraph.create(null,schema.text("abc"));
+const doc=schema.nodes.doc.create(null,[paragraph,schema.nodes.wavePageBreak.create(),paragraph]);
+const divider=paragraph.nodeSize;
+const pageItems:OutlineItem[]=[{pos:0,depth:1,title:"First",type:"heading"},{pos:divider,depth:1,title:"Second",type:"page"},{pos:divider+1,depth:1,title:"Second heading",type:"heading"}];
+assert.deepEqual(outlineOnPage(pageItems,doc,1).map(x=>x.pos),[0]);
+assert.deepEqual(outlineOnPage(pageItems,doc,2).map(x=>x.pos),[divider,divider+1]);
+assert.deepEqual(outlineOnPage(pageItems,doc,3),[]);
+assert.ok(ui.includes("Только текущая страница"));

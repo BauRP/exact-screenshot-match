@@ -1,18 +1,18 @@
 import {strict as assert} from "node:assert";
 import {Schema} from "@tiptap/pm/model";
-import {EditorState} from "@tiptap/pm/state";
+import {EditorState,NodeSelection} from "@tiptap/pm/state";
 import {revealOutlinePosition} from "../src/lib/wave-outline-navigation";
 const schema=new Schema({nodes:{
  doc:{content:"block+"},paragraph:{group:"block",content:"text*"},
  waveFold:{group:"block",content:"block+",attrs:{collapsed:{default:false},title:{default:""}}},
- text:{group:"inline"}},marks:{}});
+ wavePageBreak:{group:"block",atom:true},text:{group:"inline"}},marks:{}});
 const p=(t:string)=>schema.nodes.paragraph.create(null,schema.text(t));
 let state=EditorState.create({schema,doc:schema.nodes.doc.create(null,[
  schema.nodes.waveFold.create({collapsed:true,title:"outer"},[
   schema.nodes.waveFold.create({collapsed:true,title:"inner"},[p("hidden")])])])});
-const editor={isDestroyed:false,get state(){return state;},
- view:{dispatch(tr:any){state=state.apply(tr);}},
- chain(){return {focus(){return this;},setTextSelection(_pos:number){return this;},run(){return true;}}}
+let writes=0;
+const editor={isDestroyed:false,isEditable:true,get state(){return state;},
+ view:{focus(){},dispatch(tr:any){writes++;state=state.apply(tr);}}
 } as any;
 assert.equal(revealOutlinePosition(editor,4),true);
 assert.equal(state.doc.firstChild?.attrs.collapsed,false);
@@ -20,3 +20,17 @@ assert.equal(state.doc.firstChild?.firstChild?.attrs.collapsed,false);
 assert.equal(state.doc.textContent,"hidden");
 assert.equal(revealOutlinePosition(editor,-1),false);
 console.log("Nested folded-section outline navigation reveals children");
+
+assert.equal(writes,1);
+assert.equal(state.selection.$from.parent.textContent,"hidden");
+state=EditorState.create({schema,doc:schema.nodes.doc.create(null,[p("first"),schema.nodes.wavePageBreak.create(),p("next")])});
+const at=state.doc.child(0).nodeSize;
+assert.equal(revealOutlinePosition(editor,at),true);
+assert.ok(state.selection instanceof NodeSelection);
+assert.equal(state.selection.from,at);
+assert.equal(writes,2);
+state=EditorState.create({schema,doc:schema.nodes.doc.create(null,[schema.nodes.waveFold.create({collapsed:true},[p("private")])])});
+editor.isEditable=false;
+assert.equal(revealOutlinePosition(editor,2),false);
+assert.equal(state.doc.firstChild?.attrs.collapsed,true);
+assert.equal(writes,2);

@@ -48,22 +48,33 @@ export function safeClipboardColor(value:string):string{
 }
 
 
+/** Resolve only the standard dir values and explicit CSS direction. A
+ * copied wrapper or list can carry direction inherited by its paragraphs. */
+export function clipboardDirection(attribute:string|null,css:string,inherited:"ltr"|"rtl"|null,text:string):"ltr"|"rtl"|null{
+ const style=css.trim().toLowerCase();
+ if(style==="ltr"||style==="rtl")return style;
+ const dir=attribute?.trim().toLowerCase();
+ if(dir==="ltr"||dir==="rtl")return dir;
+ if(dir==="auto")return directionForText(text);
+ return inherited;
+}
 export function safeBrowserClipboardHtml(html:string):string{
  if(typeof html!=="string"||!html.trim()||html.length>MAX_PASTE_HTML)return "";
  const source=new DOMParser().parseFromString(html,"text/html");
  if(!clipboardTreeWithinBudget(source.body))return "";
  const target=document.implementation.createHTMLDocument("Wave Notes clipboard");
- const clean=(node:Node):Node=>{
+ const clean=(node:Node,inherited:"ltr"|"rtl"|null=null):Node=>{
   if(node.nodeType===Node.TEXT_NODE)return target.createTextNode(node.textContent||"");
   if(node.nodeType!==Node.ELEMENT_NODE)return target.createDocumentFragment();
   const element=node as HTMLElement,tag=element.tagName;
   if(forbidden.has(tag))return target.createDocumentFragment();
+  const direction=clipboardDirection(element.getAttribute("dir"),element.style.direction,inherited,element.textContent||"");
   if(tag==="IMG" || tag==="PICTURE" || tag==="SOURCE"){
    return target.createTextNode(tag==="IMG"?"[Внешнее изображение не вставлено]":"");
   }
   if(!allowed.has(tag)){
    const group=target.createDocumentFragment();
-   Array.from(element.childNodes).forEach(child=>group.appendChild(clean(child)));
+   Array.from(element.childNodes).forEach(child=>group.appendChild(clean(child,direction)));
    return group;
   }
   const out=target.createElement(tag.toLowerCase());
@@ -80,7 +91,7 @@ export function safeBrowserClipboardHtml(html:string):string{
    out.setAttribute("data-done",element.getAttribute("data-done")==="true"?"true":"false");
    const shape=element.getAttribute("data-shape")||"";
    out.setAttribute("data-shape",["square","circle","diamond","check"].includes(shape)?shape:"square");
-   if(element.getAttribute("dir")?.trim().toLowerCase()==="rtl")out.setAttribute("dir","rtl");
+   if(direction)out.setAttribute("dir",direction);
   }
   if(tag==="SECTION"&&element.hasAttribute("data-wave-fold")){
    out.setAttribute("data-wave-fold","true");
@@ -104,7 +115,7 @@ export function safeBrowserClipboardHtml(html:string):string{
   if(textBlock.has(tag)){
    const align=element.style.textAlign;
    if(["left","right","center","justify"].includes(align))out.style.textAlign=align;
-   if(element.getAttribute("dir")?.trim().toLowerCase()==="rtl")out.setAttribute("dir","rtl");
+   if(direction)out.setAttribute("dir",direction);
   }
   if(tag==="OL"&&/^\d{1,5}$/.test(element.getAttribute("start")||""))out.setAttribute("start",element.getAttribute("start")!);
  if(tag==="TH"||tag==="TD"){
@@ -125,11 +136,12 @@ export function safeBrowserClipboardHtml(html:string):string{
    if(line==="underline"||line==="line-through"||line==="underline line-through")
      out.style.textDecorationLine=line;
   }
-  Array.from(element.childNodes).forEach(child=>out.appendChild(clean(child)));
+  Array.from(element.childNodes).forEach(child=>out.appendChild(clean(child,direction)));
   return out;
  };
  const root=target.createElement("div");
- Array.from(source.body.childNodes).forEach(child=>root.appendChild(clean(child)));
+ const bodyDirection=clipboardDirection(source.body.getAttribute("dir"),source.body.style.direction,null,source.body.textContent||"");
+ Array.from(source.body.childNodes).forEach(child=>root.appendChild(clean(child,bodyDirection)));
  return root.innerHTML;
 }
 
