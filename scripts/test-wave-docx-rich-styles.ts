@@ -15,3 +15,15 @@ for(const code of ['if(["S","DEL","STRIKE"].includes(tag))next.strike=true;',
  'el.style.getPropertyValue("background-color")',
  'next.fontSize=Number.parseInt(size,10)'])assert.ok(source.includes(code),code);
 console.log("Word rich text style, safe formatting attributes and XML escaping passed");
+
+import {exportColorHex,xmlSafeExportText,exportWordAlignment} from "../src/lib/wave-export-content";
+assert.equal(exportColorHex("#aBc"),"AABBCC");
+assert.equal(exportColorHex("rgb(225, 29, 72)"),"E11D48");
+assert.equal(exportColorHex("rgb(256, 0, 0)"),undefined);
+assert.equal(exportColorHex("rgba(0,0,0,0)"),undefined);
+assert.equal(exportColorHex("url(x)"),undefined);
+assert.equal(xmlSafeExportText("A\u0000Б\uD800🙂\n"),"A�Б�🙂\n");
+assert.equal(exportWordAlignment("justify",false),"both");
+assert.equal(exportWordAlignment("left",true),"left");
+assert.equal(exportWordAlignment("center",false),"center");
+assert.ok(!docxRun("A\u0000B").includes("\u0000"));

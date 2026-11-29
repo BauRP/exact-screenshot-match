@@ -39,3 +39,15 @@ assert.ok(exp.includes('docxRun(label,{bold:true})'));
 assert.ok(exp.includes('items.push({kind:"text",text:label,heading:true})'));
 assert.ok(exp.includes('const inner=(label?label+"\\n":"")'));
 assert.ok(exp.includes('out.setAttribute("start",String(start))'));
+
+import {splitExportContent} from "../src/lib/wave-export-content";
+const nested=[{type:"text",value:"before"},{type:"inline",value:"bold"},{type:"photo",value:"id"},{type:"list",value:"nested"},{type:"text",value:"after"}];
+assert.deepEqual(splitExportContent(nested,n=>n.type==="photo"||n.type==="list"),[
+ {kind:"inline",nodes:nested.slice(0,2)},{kind:"block",node:nested[2]},{kind:"block",node:nested[3]},{kind:"inline",nodes:nested.slice(4)}
+]);
+assert.deepEqual(splitExportContent([],()=>false),[]);
+assert.ok(exp.includes('const parts=directExportParts(el)'));
+assert.ok(exp.includes('traverse(part.node,pending)'));
+assert.ok(exp.includes('visit(part.node,pending)'));
+assert.ok(exp.includes('const hex=exportColorHex(v)'));
+assert.ok(exp.includes('xmlSafeExportText(s)'));

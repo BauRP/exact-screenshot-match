@@ -23,3 +23,7 @@ for(const marker of ['loadImageFile(id)','paintInk(ctx,node.getAttribute','canva
 console.log("DOCX photo, ink and drawing media packaging and XML validation passed");
 
 assert.ok(renderer.includes("fitExportPhoto(image!.naturalWidth,image!.naturalHeight,width,1500)"));
+
+assert.ok(wordImageParagraph("rId1",1,960,600,"left").includes('<w:jc w:val="left"/>'));
+assert.ok(wordImageParagraph("rId1",1,960,600,"right").includes('<w:jc w:val="right"/>'));
+assert.ok(wordImageParagraph("rId1",1,960,600,'invalid').includes('<w:jc w:val="center"/>'));

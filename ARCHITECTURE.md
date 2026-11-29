@@ -161,7 +161,7 @@ Latest selected-stroke feature and test changes are described in PROGRESS handof
 - src/lib/pdf-runs.ts and note model types — character-level formatting runs; toolbar applies changes to selection or next typed text, not unrelated text.
 - src/lib/pdf-page-geometry.ts and related layout modules — page coordinates, rotation, ruler/overlay placement.
 - src/lib/note-copy.ts deep-copies PDF overlay/runs metadata using explicit object copies; do not reintroduce structuredClone into legacy WebView copy flow.
-- src/lib/note-export.ts plus DOCX/TXT/PDF helpers — offline export. Keep Cyrillic, RTL, list markers, embedded photos, annotations and Tape privacy guarantees. `src/lib/wave-export-layout.ts` is the pure layout helper for whole-row A4 raster pages, explicit page breaks, proportional media and RTL alignment. PNG remains a bounded single image; DOCX reuses proportional sizing. No note-storage or source-PDF changes.
+- src/lib/note-export.ts plus DOCX/TXT/PDF helpers — offline export. Keep Cyrillic, RTL, list markers, embedded photos, annotations and Tape privacy guarantees. `src/lib/wave-export-layout.ts` is the pure layout helper for whole-row A4 raster pages, explicit page breaks, proportional media and RTL alignment. PNG remains a bounded single image; DOCX reuses proportional sizing. `wave-export-content.ts` preserves nested export block order, safe opaque CSS colors and valid XML text; Word paragraph/photo alignment is preserved. No note-storage or source-PDF changes.
 - Imported source PDF and text overlays are distinct: edits must not silently modify or discard the original binary.
 
 ## 8. Camera and offline OCR

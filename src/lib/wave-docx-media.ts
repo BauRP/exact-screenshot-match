@@ -6,13 +6,14 @@ import {fitExportPhoto} from "./wave-export-layout";
 
 export type WordMedia={bytes:Uint8Array;width:number;height:number};
 
-export function wordImageParagraph(relation:string,index:number,width:number,height:number):string{
+export function wordImageParagraph(relation:string,index:number,width:number,height:number,align="center"):string{
  if(!/^rId[1-9]\d*$/.test(relation)||!Number.isInteger(index)||index<1||
     !Number.isFinite(width)||!Number.isFinite(height)||width<=0||height<=0)
    throw Error("Некорректная фотография Word");
  const factor=Math.min(1,5400000/(width*9525),7400000/(height*9525));
  const cx=Math.max(9525,Math.round(width*9525*factor)),cy=Math.max(9525,Math.round(height*9525*factor));
- return '<w:p><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">'+
+ const justification=align==="left"||align==="right"?align:"center";
+ return '<w:p><w:pPr><w:jc w:val="'+justification+'"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">'+
   '<wp:extent cx="'+cx+'" cy="'+cy+'"/><wp:docPr id="'+index+'" name="Wave Notes image '+index+'"/>'+
   '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'+
   '<pic:pic><pic:nvPicPr><pic:cNvPr id="'+index+'" name="image'+index+'.png"/><pic:cNvPicPr/></pic:nvPicPr>'+

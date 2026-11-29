@@ -8,6 +8,7 @@ import type {Note} from "./notes-store";
 import {loadImageFile} from "./image-files";
 import {paintInk} from "./wave-ink";
 import {directionForText} from "./wave-text-direction";
+import {exportColorHex,xmlSafeExportText,splitExportContent,exportWordAlignment} from "./wave-export-content";
 import {fitExportPhoto,paginateExportRows,rasterHorizontalOffset,wrapExportText,type ExportAlign,type ExportDirection,type ExportLayoutRow} from "./wave-export-layout";
 import {renderWordMedia,wordImageParagraph,wordMediaRelationships,type WordMedia} from "./wave-docx-media";
 
@@ -15,7 +16,7 @@ export type NoteExportFormat="txt"|"html"|"docx"|"png"|"pdf";
 type Exported={blob:Blob;name:string;mime:string};
 
 const escapeHtml=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
-const escapeXml=(s:string)=>escapeHtml(s).replace(/'/g,"&apos;");
+const escapeXml=(s:string)=>escapeHtml(xmlSafeExportText(s)).replace(/'/g,"&apos;");
 const blocks=new Set(["P","DIV","H1","H2","H3","H4","H5","H6","LI","UL","OL","PRE","SECTION","ASIDE","BLOCKQUOTE","TABLE","TR"]);
 const keep=new Set(["P","BR","DIV","H1","H2","H3","H4","H5","H6","STRONG","B","EM","I","U","S","DEL","SPAN","A","OL","UL","LI","BLOCKQUOTE","PRE","CODE","HR","TABLE","THEAD","TBODY","TR","TH","TD","SECTION","ASIDE"]);
 const isColor=(s:string)=>/^#[0-9a-f]{3,8}$/i.test(s.trim());
@@ -26,7 +27,17 @@ function parseBody(note:Note):HTMLElement {
   body.querySelectorAll("[data-wave-tape]").forEach(node=>{
     node.replaceWith(body.ownerDocument.createTextNode("[Скрытый ответ]"));
   });
+  body.querySelectorAll("script,style,iframe,object,embed,form,meta,link,svg,template").forEach(node=>node.remove());
   return body;
+}
+function isExportBlock(node:Node):boolean{
+ if(node.nodeType!==1)return false;
+ const el=node as Element;
+ return blocks.has(el.tagName)||["HR","IMG","AUDIO","VIDEO","THEAD","TBODY","TD","TH"].includes(el.tagName)||
+  ["data-wave-image","data-wave-drawing","data-audio-note","data-wave-page-break","data-wave-fold","data-wave-callout"].some(attr=>el.hasAttribute(attr));
+}
+function directExportParts(el:Element){
+ return splitExportContent(Array.from(el.childNodes),isExportBlock);
 }
 /** Section titles and callout kinds are stored as attributes, not child text.
  * Export them as ordinary escaped text; never copy arbitrary HTML attributes. */
@@ -99,7 +110,9 @@ function sanitizedBody(note:Note):string{
     const styles:string[]=[];
     for(const property of ["color","background-color"]){
       const v=el.style.getPropertyValue(property).trim();
-      if(isColor(v))styles.push(property+":"+v);
+      const hex=exportColorHex(v);
+      if(hex)styles.push(property+":#"+hex);
+      else if(isColor(v))styles.push(property+":"+v);
     }
     const size=el.style.getPropertyValue("font-size").trim();
     if(/^(?:[8-9]|[1-6][0-9]|7[0-2])px$/.test(size))styles.push("font-size:"+size);
@@ -170,27 +183,28 @@ function inlineWord(node:Node,style:RunStyle={}):string {
   if(decoration.includes("line-through"))next.strike=true;
   // Direction is paragraph-level in Word, inherited by nested spans.
   const ink=el.style.getPropertyValue("color").trim();
-  if(/^#[0-9a-fA-F]{6}$/.test(ink))next.color=ink.slice(1).toUpperCase();
+  const inkHex=exportColorHex(ink);if(inkHex)next.color=inkHex;
   const paper=el.style.getPropertyValue("background-color").trim();
-  if(/^#[0-9a-fA-F]{6}$/.test(paper))next.highlight=paper.slice(1).toUpperCase();
+  const paperHex=exportColorHex(paper);if(paperHex)next.highlight=paperHex;
   const size=el.style.getPropertyValue("font-size").trim();
   if(/^(?:[8-9]|[1-6][0-9]|7[0-2])px$/.test(size))next.fontSize=Number.parseInt(size,10);
   return Array.from(node.childNodes).map(child=>inlineWord(child,next)).join("");
 }
 /** WordprocessingML needs explicit bidi paragraphs to preserve RTL text
  * on devices and desktop Word, not only an HTML dir attribute. */
-export function wordParagraph(content:string,heading=false,rtl=false):string{
+export function wordParagraph(content:string,heading=false,rtl=false,align=""):string{
+  const justification=exportWordAlignment(align,rtl);
   const properties=(heading?'<w:pStyle w:val="Heading1"/>':"")+
-    (rtl?'<w:bidi w:val="1"/><w:jc w:val="right"/>':"");
+    (rtl?'<w:bidi w:val="1"/>':"")+(justification?'<w:jc w:val="'+justification+'"/>':"");
   return "<w:p>"+(properties?"<w:pPr>"+properties+"</w:pPr>":"")+
     (content||docxRun(" "))+"</w:p>";
 }
 function wordBody(note:Note,root=parseBody(note),media=new Map<Element,{relation:string;index:number;width:number;height:number}>()):string{
   const paragraphs=[wordParagraph(docxRun(note.title,{bold:true}),true)];
-  const traverse=(node:Node):void=>{
+  const traverse=(node:Node,leading=""):void=>{
     if(node.nodeType===3){
       const t=(node.textContent||"").trim();
-      if(t)paragraphs.push(wordParagraph(docxRun(t)));
+      if(t||leading)paragraphs.push(wordParagraph(docxRun(leading+t)));
       return;
     }
     if(node.nodeType!==1)return;
@@ -199,12 +213,13 @@ function wordBody(note:Note,root=parseBody(note),media=new Map<Element,{relation
     if(el.hasAttribute("data-wave-image")||el.hasAttribute("data-wave-drawing")){
       const item=media.get(el);
       if(!item)throw Error("Не подготовлено изображение для Word");
-      paragraphs.push(wordImageParagraph(item.relation,item.index,item.width,item.height));
+      if(leading)paragraphs.push(wordParagraph(docxRun(leading)));
+      paragraphs.push(wordImageParagraph(item.relation,item.index,item.width,item.height,el.getAttribute("data-align")||"center"));
       return;
     }
     if(el.hasAttribute("data-audio-note")){paragraphs.push(wordParagraph(docxRun("[Аудиозапись доступна в .wnote]")));return;}
     const label=exportedBlockLabel(el);
-    if(label){paragraphs.push(wordParagraph(docxRun(label,{bold:true}),true,el.closest('[dir="rtl"]')!==null));Array.from(el.childNodes).forEach(traverse);return;}
+    if(label){paragraphs.push(wordParagraph(docxRun(label,{bold:true}),true,el.closest('[dir="rtl"]')!==null));Array.from(el.childNodes).forEach(child=>traverse(child));return;}
     if(["P","H1","H2","H3","H4","H5","H6","LI","BLOCKQUOTE","PRE"].includes(tag)||el.getAttribute("data-type")==="wave-check-item"){
       const prefix=el.getAttribute("data-type")==="wave-check-item"?(el.getAttribute("data-done")==="true"?"[x] ":"[ ] "):tag==="LI"?"• ":"";
       // Preserve ordered list starts and gaps in exported Word text. The
@@ -213,16 +228,36 @@ function wordBody(note:Note,root=parseBody(note),media=new Map<Element,{relation
       const isOrdered=tag==="LI"&&parent?.tagName==="OL";
       const ordinal=isOrdered?Number(parent.getAttribute("start")||1)+Array.from(parent.children).indexOf(el):0;
       const listPrefix=isOrdered&&Number.isSafeInteger(ordinal)&&ordinal>0?ordinal+". ":prefix;
-      const rtl=el.closest('[dir="rtl"]')!==null;
-      paragraphs.push(wordParagraph(docxRun(listPrefix)+inlineWord(node),/^H[1-6]$/.test(tag),rtl));
+      const rtl=el.closest("[dir]")?.getAttribute("dir")==="rtl";
+      const align=(el as HTMLElement).style.textAlign;
+      const parts=directExportParts(el);
+      if((tag==="LI"||tag==="BLOCKQUOTE")&&parts.some(part=>part.kind==="block")){
+        let pending=leading+listPrefix;
+        for(const part of parts){
+          if(part.kind==="inline"){
+            const content=part.nodes.map(child=>inlineWord(child)).join("");
+            if(content){paragraphs.push(wordParagraph(docxRun(pending)+content,false,rtl,align));pending="";}
+          }else{
+            const child=part.node as Element;
+            if(pending&&!["P","H1","H2","H3","H4","H5","H6","PRE"].includes(child.tagName)){
+              paragraphs.push(wordParagraph(docxRun(pending),false,rtl,align));pending="";
+            }
+            traverse(part.node,pending);pending="";
+          }
+        }
+        if(pending)paragraphs.push(wordParagraph(docxRun(pending),false,rtl,align));
+        return;
+      }
+      paragraphs.push(wordParagraph(docxRun(listPrefix)+inlineWord(node),/^H[1-6]$/.test(tag),rtl,align));
+      if(leading)paragraphs[paragraphs.length-1]=wordParagraph(docxRun(leading+listPrefix)+inlineWord(node),/^H[1-6]$/.test(tag),rtl,align);
       return;
     }
     const children=Array.from(node.childNodes);
     if(children.every(c=>c.nodeType===3||c.nodeType===1&&!blocks.has((c as Element).tagName))){
       const rendered=inlineWord(node);if(rendered)paragraphs.push(wordParagraph(rendered,false,el.closest('[dir="rtl"]')!==null));
-    }else children.forEach(traverse);
+    }else children.forEach(child=>traverse(child));
   };
-  Array.from(root.childNodes).forEach(traverse);
+  Array.from(root.childNodes).forEach(child=>traverse(child));
   return paragraphs.join("");
 }
 async function docxBlob(note:Note):Promise<Blob>{
@@ -272,10 +307,10 @@ function rasterInlineText(el:Element):string{
 }
 function exportItems(note:Note):ExportItem[]{
  const body=parseBody(note),items:ExportItem[]=[];
- const visit=(node:Node):void=>{
+ const visit=(node:Node,leading=""):void=>{
   if(node.nodeType===3){
    const value=(node.textContent||"").trim();
-   if(value)items.push({kind:"text",text:value,heading:false});
+   if(value||leading)items.push({kind:"text",text:leading+value,heading:false});
    return;
   }
   if(node.nodeType!==1)return;
@@ -283,7 +318,7 @@ function exportItems(note:Note):ExportItem[]{
   const label=exportedBlockLabel(el);
   if(label){
    items.push({kind:"text",text:label,heading:true});
-   Array.from(el.childNodes).forEach(visit);
+   Array.from(el.childNodes).forEach(child=>visit(child));
    return;
   }
   if(el.hasAttribute("data-wave-image")){
@@ -304,6 +339,7 @@ function exportItems(note:Note):ExportItem[]{
   if(["H1","H2","H3","H4","H5","H6","P","LI","BLOCKQUOTE","PRE"].includes(tag)||
       el.getAttribute("data-type")==="wave-check-item"){
    let value=rasterInlineText(el);
+   const originalValue=value;
    if(el.getAttribute("data-type")==="wave-check-item")
      value=(el.getAttribute("data-done")==="true"?"☑ ":"☐ ")+value;
    else if(tag==="LI"){
@@ -314,16 +350,34 @@ function exportItems(note:Note):ExportItem[]{
        value=(Number.isSafeInteger(start)&&start>=1&&index>=0?(start+index)+". ":"• ")+value;
      }else value="• "+value;
    }
-   if(value.trim())items.push({kind:"text",text:value.trim(),heading:/^H[1-6]$/.test(tag),...rasterTextStyle(el)});
+   const parts=directExportParts(el);
+   if((tag==="LI"||tag==="BLOCKQUOTE")&&parts.some(part=>part.kind==="block")){
+    let pending=leading+value.slice(0,value.length-originalValue.length);
+    for(const part of parts){
+     if(part.kind==="inline"){
+      const text=part.nodes.map(child=>child.nodeType===3?child.textContent||"":child.nodeType===1?(child as Element).tagName==="BR"?"\n":rasterInlineText(child as Element):"").join("");
+      if(text.trim()){items.push({kind:"text",text:pending+text,heading:false,...rasterTextStyle(el)});pending="";}
+     }else{
+      const child=part.node as Element;
+      if(pending&&!["P","H1","H2","H3","H4","H5","H6","PRE"].includes(child.tagName)){
+       items.push({kind:"text",text:pending,heading:false,...rasterTextStyle(el)});pending="";
+      }
+      visit(part.node,pending);pending="";
+     }
+    }
+    if(pending)items.push({kind:"text",text:pending,heading:false,...rasterTextStyle(el)});
+    return;
+   }
+   if((leading+value).trim())items.push({kind:"text",text:(leading+value).trim(),heading:/^H[1-6]$/.test(tag),...rasterTextStyle(el)});
    return;
   }
   if(tag==="BR"){items.push({kind:"text",text:"",heading:false});return;}
   if(el.hasAttribute("data-audio-note")){
    items.push({kind:"text",text:"[Аудиозапись сохранена внутри .wnote]",heading:false});return;
   }
-  Array.from(el.childNodes).forEach(visit);
+  Array.from(el.childNodes).forEach(child=>visit(child));
  };
- Array.from(body.childNodes).forEach(visit);
+ Array.from(body.childNodes).forEach(child=>visit(child));
  return items;
 }
 async function loadExportImage(id:string):Promise<{image:HTMLImageElement;release:()=>void}>{
