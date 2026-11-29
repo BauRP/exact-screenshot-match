@@ -18,7 +18,10 @@ const make=(id:string,title:string):Note=>({
 const original=db.createNote({id:"original",title:"Original",body:"<p>unmodified</p>",folderId:"all"});
 const blob=await makeWaveNotesBundle([make("a","Первая"),make("b","Вторая")]);
 const file=new File([blob],"notes.zip",{type:"application/zip"});
-assert.deepEqual(await inspectWaveNotesBundle(file),{titles:["Первая","Вторая"],originIds:["a","b"],count:2});
+assert.deepEqual(await inspectWaveNotesBundle(file),{titles:["Первая","Вторая"],originIds:["a","b"],count:2,entries:[
+ {title:"Первая",originId:"a",kind:"note",audioCount:0,imageCount:0},
+ {title:"Вторая",originId:"b",kind:"note",audioCount:0,imageCount:0},
+]});
 const before=writes,received=await receiveWaveNotesBundle(file,"work");
 assert.equal(received.length,2);assert.equal(writes,before+1,"One atomic DB write");
 assert.equal(received[0].originId,"a");assert.equal(received[1].originId,"b");
@@ -26,7 +29,19 @@ assert.equal(received[0].folderId,"work");assert.equal(received[1].folderId,"wor
 assert.equal(db.getNote(original.id)?.body,"<p>unmodified</p>");
 assert.equal(new Set(received.map(note=>note.id)).size,2);
 assert.ok(received.every(note=>note.id!=="a"&&note.id!=="b"&&note.title.endsWith(" — получено")));
+const selectiveBefore=writes;
+const selective=await receiveWaveNotesBundle(file,"chosen",[1]);
+assert.equal(selective.length,1);
+assert.equal(selective[0].originId,"b");
+assert.equal(selective[0].folderId,"chosen");
+assert.equal(writes,selectiveBefore+1);
+assert.equal(db.getNote(original.id)?.body,"<p>unmodified</p>");
 const rawBefore=memory.get("sn.notes.v1"),wBefore=writes;
+for(const invalid of [[],[0,0],[2],[-1]]){
+ await assert.rejects(receiveWaveNotesBundle(file,"all",invalid),/Выберите/);
+}
+assert.equal(writes,wBefore);
+assert.equal(memory.get("sn.notes.v1"),rawBefore);
 const zip=unzipSync(new Uint8Array(await blob.arrayBuffer()));
 const unsafe=new File([zipSync({...zip,"../escape.txt":strToU8("BAD")})],"unsafe.zip");
 await assert.rejects(receiveWaveNotesBundle(unsafe,"all"),/Неожиданное имя/);
@@ -36,10 +51,13 @@ const corrupted=new File([zipSync({"WaveNotes-01.wnote":zip["WaveNotes-01.wnote"
 await assert.rejects(receiveWaveNotesBundle(corrupted,"all"));
 assert.equal(writes,wBefore);
 assert.equal(memory.get("sn.notes.v1"),rawBefore);
+await assert.rejects(receiveWaveNotesBundle(file,"work",[0],()=>{throw Error("folder removed");}),/folder removed/);
+assert.equal(writes,wBefore);
+assert.equal(memory.get("sn.notes.v1"),rawBefore);
 failWrite=true;
 await assert.rejects(receiveWaveNotesBundle(file,"all"),/Unable to save notes/);
 assert.equal(memory.get("sn.notes.v1"),rawBefore);
-assert.equal(db.parseStoredNotes(rawBefore??null).length,3);
+assert.equal(db.parseStoredNotes(rawBefore??null).length,4);
 const ui=readFileSync("src/routes/index.tsx","utf8");
 assert.ok(ui.includes("inspectWaveNotesBundle(file)"));
 assert.ok(ui.includes("receiveWaveNotesBundle(incomingBundle.file"));

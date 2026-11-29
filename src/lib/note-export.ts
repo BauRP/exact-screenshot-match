@@ -401,8 +401,41 @@ export async function buildNoteExport(note:Note,format:NoteExportFormat):Promise
     format==="html"?new Blob([noteHtmlDocument(note)],{type:mime}):format==="png"?await pngBlob(note):format==="pdf"?await pdfBlob(note):await docxBlob(note);
   return {blob,mime,name:filename(note.title,format)};
 }
+const EXPORT_BUNDLE_LIMIT=80*1024*1024;
+/** Prefix each safe export filename with its ordinal to preserve every file,
+ * even when several notes have identical titles. No directory traversal. */
+export function noteExportBundleEntryName(index:number,title:string,format:NoteExportFormat):string{
+ if(!Number.isSafeInteger(index)||index<0||index>=10)throw Error("Недопустимый номер файла");
+ return String(index+1).padStart(2,"0")+"-"+filename(title,format);
+}
+export function validateNoteExportBundle(notes:readonly Note[]):void{
+ if(notes.length<2||notes.length>10)throw Error("Для экспорта выберите от 2 до 10 заметок");
+ if(notes.some(note=>note.kind==="pdf"))throw Error("Для исходных PDF используйте .wnote");
+ if(new Set(notes.map(note=>note.id)).size!==notes.length)throw Error("Заметки для экспорта повторяются");
+}
+/** Each note retains its existing format-specific export rules, including
+ * concealed Tape handling. Prepare everything before opening Share. */
+export async function buildNoteExportBundle(notes:readonly Note[],format:NoteExportFormat):Promise<Exported>{
+ validateNoteExportBundle(notes);
+ const files:Record<string,Uint8Array>={};
+ let total=0;
+ for(let i=0;i<notes.length;i++){
+  const item=await buildNoteExport(notes[i],format);
+  if(item.blob.size>EXPORT_BUNDLE_LIMIT-total)throw Error("Архив экспорта превышает 80 МБ");
+  total+=item.blob.size;
+  files[noteExportBundleEntryName(i,notes[i].title,format)]=new Uint8Array(await item.blob.arrayBuffer());
+ }
+ const packed=await new Promise<Uint8Array>((resolve,reject)=>zip(files,{level:0},(error,data)=>error?reject(error):resolve(data)));
+ if(packed.byteLength>EXPORT_BUNDLE_LIMIT)throw Error("Архив экспорта превышает 80 МБ");
+ return {blob:new Blob([packed.slice().buffer],{type:"application/zip"}),mime:"application/zip",name:"WaveNotes-"+Date.now()+".zip"};
+}
+export async function shareNoteExportBundle(notes:readonly Note[],format:NoteExportFormat):Promise<void>{
+ await shareExported(await buildNoteExportBundle(notes,format),"Заметки Wave Notes");
+}
 export async function shareNoteExport(note:Note,format:NoteExportFormat):Promise<void>{
-  const {blob,name,mime}=await buildNoteExport(note,format);
+ await shareExported(await buildNoteExport(note,format),note.title);
+}
+async function shareExported({blob,name,mime}:Exported,title:string):Promise<void>{
   const {Capacitor}=await import("@capacitor/core");
   if(Capacitor.isNativePlatform()&&Capacitor.getPlatform()==="android"){
     const [{Filesystem,Directory},{Share}]=await Promise.all([
@@ -415,7 +448,7 @@ export async function shareNoteExport(note:Note,format:NoteExportFormat):Promise
       reader.readAsDataURL(blob);
     });
     const output=await Filesystem.writeFile({directory:Directory.Cache,path:name,data:encoded});
-    await Share.share({title:note.title,url:output.uri,dialogTitle:"Экспорт Wave Notes"});
+    await Share.share({title,url:output.uri,dialogTitle:"Экспорт Wave Notes"});
     return;
   }
   const url=URL.createObjectURL(blob);

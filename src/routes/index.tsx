@@ -104,7 +104,7 @@ import {rewriteNoteAttachmentIds} from "@/lib/note-attachment-refs";
 import {copyPdfMetadata} from "@/lib/note-copy";
 import {findReturnedOriginal,returnedNoteComparison,returnedNoteCandidates} from "@/lib/wave-note-conflicts";
 import {noteMatchesSearch,type NoteSearchFilter} from "@/lib/note-search";
-import {shareNoteExport,type NoteExportFormat} from "@/lib/note-export";
+import {shareNoteExport,shareNoteExportBundle,type NoteExportFormat} from "@/lib/note-export";
 import {snoozeReminderTime,reminderLabel,type ReminderSnooze} from "@/lib/note-reminders";
 import {reminderHomePreview} from "@/lib/reminder-dashboard";
 
@@ -378,7 +378,9 @@ function Index() {
     transferLock.current=true;setTransferBusy(true);
     try{
       if(!folderExists(receiveFolder))throw Error("Папка больше не существует. Выберите другую.");
-      const imported=await receiveWaveNotesBundle(incomingBundle.file,receiveFolder,[...bundleSelection]);
+      const imported=await receiveWaveNotesBundle(incomingBundle.file,receiveFolder,[...bundleSelection],()=>{
+        if(!folderExists(receiveFolder))throw Error("Папка была удалена. Выберите другую.");
+      });
       setIncomingBundle(null);
       toast.success("Получено заметок: "+imported.length);
     }catch(error){toast.error(error instanceof Error?error.message:"Не удалось получить архив заметок");}
@@ -398,7 +400,9 @@ function Index() {
       // Import to a fresh ID first. Original remains intact if attachment
       // extraction, storage or archive validation fails.
       if(!folderExists(receiveFolder))throw Error("Папка больше не существует. Выберите другую.");
-      const incoming=await receiveWaveNote(incomingWave.file,receiveFolder);
+      const incoming=await receiveWaveNote(incomingWave.file,receiveFolder,()=>{
+        if(!folderExists(receiveFolder))throw Error("Папка была удалена. Выберите другую.");
+      });
       copySaved=true;
       if(mode==="copy"){
         toast.success("Заметка получена как отдельная копия");
@@ -416,12 +420,13 @@ function Index() {
     finally{transferLock.current=false;setTransferBusy(false);}
   };
   const doExportSelected=async(format:NoteExportFormat)=>{
-    if(transferLock.current||selectedNotes.length!==1)return;
+    if(transferLock.current||!selectedNotes.length||selectedNotes.length>10||selectedNotes.some(note=>note.kind==="pdf"))return;
     transferLock.current=true;setTransferBusy(true);
     try{
-      await shareNoteExport(selectedNotes[0],format);
+      if(selectedNotes.length===1)await shareNoteExport(selectedNotes[0],format);
+      else await shareNoteExportBundle(selectedNotes,format);
       setExportDialog(false);
-      toast.success("Файл подготовлен для экспорта");
+      toast.success(selectedNotes.length===1?"Файл подготовлен для экспорта":"Архив подготовлен: "+selectedNotes.length+" заметок");
     }catch(error){toast.error(error instanceof Error?error.message:"Ошибка экспорта");}
     finally{transferLock.current=false;setTransferBusy(false);}
   };
@@ -548,9 +553,9 @@ function Index() {
                         onClick={()=>void doShareSelected()} className="min-h-10 gap-2">
                         <Share2 className="h-4 w-4"/>{selected.size===1?"Поделиться заметкой":"Поделиться выбранными (.zip)"}
                       </DropdownMenuItem>}
-                      {selected.size===1 && selectedNotes[0]?.kind!=="pdf"&&
-                      <DropdownMenuItem disabled={transferBusy} onClick={()=>setExportDialog(true)} className="min-h-10 gap-2">
-                        <Download className="h-4 w-4"/>Экспорт в файл
+                      {selectedNotes.length>0&&selectedNotes.every(note=>note.kind!=="pdf")&&
+                      <DropdownMenuItem disabled={transferBusy||selectedNotes.length>10} onClick={()=>setExportDialog(true)} className="min-h-10 gap-2">
+                        <Download className="h-4 w-4"/>{selectedNotes.length===1?"Экспорт в файл":selectedNotes.length>10?"Экспорт (до 10 заметок)":"Экспорт выбранных в ZIP"}
                       </DropdownMenuItem>}
                       <DropdownMenuItem onClick={()=>{try{const count=setSelectedNotesPinned([...selected],true);setSelected(new Set());if(count)toast.success("Закреплено заметок: "+count);}catch(error){toast.error(error instanceof Error?error.message:"Не удалось закрепить заметки");}}} className="min-h-10 gap-2">
                         Закрепить выбранные
@@ -881,7 +886,8 @@ function Index() {
       </Dialog>
       <Dialog open={exportDialog} onOpenChange={open=>{if(!transferBusy)setExportDialog(open)}}>
         <DialogContent className="max-w-sm rounded-2xl">
-          <DialogHeader><DialogTitle>Экспорт заметки</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{selectedNotes.length===1?"Экспорт заметки":"Экспорт заметок в ZIP"}</DialogTitle></DialogHeader>
+          {selectedNotes.length>1&&<p className="text-xs text-muted-foreground">Выбрано {selectedNotes.length}. Каждый файл будет в выбранном формате, общий предел архива 80 МБ.</p>}
           <p className="text-sm text-muted-foreground">Выберите формат копии. Галочка в редакторе по-прежнему сохраняет заметку только внутри Wave Notes.</p>
           <div className="grid gap-2">
             <Button disabled={transferBusy} variant="outline" onClick={()=>void doExportSelected("txt")}>TXT — простой текст</Button>

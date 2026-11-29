@@ -11,7 +11,7 @@ assert.ok(db.includes('originId?: string'));
 assert.ok(home.includes('aria-label="Поделиться редактируемой заметкой"'));
 assert.ok(home.includes("Получить заметку Wave Notes"));
 assert.ok(home.includes("Сохранить копию"));
-assert.ok(body.includes("return createNote(await stageReceivedNote(files,p,folderId,created))"),
+assert.ok(body.includes("const note=await stageReceivedNote(files,p,folderId,created)")&&body.includes("beforeCommit?.();\n  return createNote(note);"),
  "Single import uses the validated staged-note path");
 assert.ok(body.includes("return createNotesBatch(notes)"),
  "Multiple imports use one atomic note-list transaction");

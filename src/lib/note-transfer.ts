@@ -278,22 +278,27 @@ async function stageReceivedNote(
 /** Import all 2–10 editable .wnote entries with ONE durable note-list write.
  * If any stage or the final write fails, originals stay untouched, and
  * staged images/audio/PDFs are reclaimed. No conflict is auto-merged. */
-export async function receiveWaveNotesBundle(file:File,folderId:string,indices?:readonly number[]):Promise<Note[]>{
+export async function receiveWaveNotesBundle(file:File,folderId:string,indices?:readonly number[],beforeCommit?:()=>void):Promise<Note[]>{
  const all=await unpackWaveNotesBundle(file);
  const chosen=selectedWaveBundleIndices(all.length,indices);
  const created:StagedIds={audio:[],images:[],pdf:[]};
  try{
   const notes:Note[]=[];
   for(const index of chosen){const item=all[index];notes.push(await stageReceivedNote(item.files,item.manifest,folderId,created));}
+  beforeCommit?.();
   return createNotesBatch(notes);
  }catch(error){
   await cleanupStagedNotes(created);
   throw error;
  }
 }
-export async function receiveWaveNote(file:File,folderId:string):Promise<Note>{
+export async function receiveWaveNote(file:File,folderId:string,beforeCommit?:()=>void):Promise<Note>{
  const files=await unpack(file),p=parseManifest(files);
  const created:StagedIds={audio:[],images:[],pdf:[]};
- try{return createNote(await stageReceivedNote(files,p,folderId,created));}
+ try{
+  const note=await stageReceivedNote(files,p,folderId,created);
+  beforeCommit?.();
+  return createNote(note);
+ }
  catch(error){await cleanupStagedNotes(created);throw error;}
 }

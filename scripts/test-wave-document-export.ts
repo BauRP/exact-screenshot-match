@@ -11,3 +11,19 @@ for(const marker of ['doExportSelected("txt")','doExportSelected("html")','doExp
 assert.ok(exp.includes("if(note.kind===\"pdf\")throw"),"PDF notes should not be incorrectly exported as text");
 assert.ok(home.includes("exportDialog || Boolean(incomingWave)"),"Native ads must not obstruct dialogs");
 console.log("Offline document export files, Android share and UI wiring verified");
+
+import {noteExportBundleEntryName,validateNoteExportBundle} from "../src/lib/note-export";
+import type {Note} from "../src/lib/notes-store";
+const sample=(id:string):Note=>({id,title:"Заметка",body:"<p>Текст</p>",createdAt:1,updatedAt:1,kind:"note"});
+const a=noteExportBundleEntryName(0,"../папка\\файл","txt");
+const b=noteExportBundleEntryName(1,"../папка\\файл","txt");
+assert.ok(a.startsWith("01-")&&a.endsWith(".txt")&&!a.includes("/")&&!a.includes("\\"));
+assert.ok(b.startsWith("02-")&&a!==b);
+assert.throws(()=>noteExportBundleEntryName(-1,"Заметка","txt"));
+assert.doesNotThrow(()=>validateNoteExportBundle([sample("a"),sample("b")]));
+assert.throws(()=>validateNoteExportBundle([sample("a"),sample("a")]),/повторяются/);
+assert.throws(()=>validateNoteExportBundle([sample("a"),{...sample("b"),kind:"pdf"}]),/PDF/);
+assert.throws(()=>validateNoteExportBundle([sample("a")]),/от 2 до 10/);
+assert.ok(exp.includes("await buildNoteExport(notes[i],format)"));
+assert.ok(exp.includes("EXPORT_BUNDLE_LIMIT-total"));
+assert.ok(home.includes("shareNoteExportBundle(selectedNotes,format)"));
