@@ -2,7 +2,7 @@ import {strict as assert} from "node:assert";
 import {readFileSync} from "node:fs";
 import {Schema} from "@tiptap/pm/model";
 import {EditorState,TextSelection,NodeSelection} from "@tiptap/pm/state";
-import {duplicateCurrentPageMultiple,topLevelPageRanges} from "../src/lib/wave-page-actions";
+import {navigateWavePage,duplicateCurrentPageMultiple,topLevelPageRanges} from "../src/lib/wave-page-actions";
 import {slashBlankPages,slashNestedSection} from "../src/lib/wave-slash-commands";
 import {copyPdfMetadata} from "../src/lib/note-copy";
 const schema=new Schema({nodes:{
@@ -78,3 +78,27 @@ for(const token of ['id:"page3"','id:"page5"','id:"foldnested"','duplicateCurren
 assert.ok(home.includes("copyPdfMetadata(original.pdf)"));
 assert.ok(!home.includes("structuredClone(original.pdf)"));
 console.log("Atomic page copies, nested slash sections, page batches, PDF run isolation and Android compatibility");
+
+ // Page navigation must stay inside the chosen page, including empty
+ // pages and pages containing only attachments; document and history unchanged.
+ const navDoc=schema.nodes.doc.create(null,[p("first"),mark("empty"),mark("photo"),schema.nodes.waveImage.create({imageId:"keep"}),mark("last"),p("last text")]);
+ let navState=EditorState.create({schema,doc:navDoc});
+ let focused=0;
+ const navEditor={isDestroyed:false,get state(){return navState;},view:{focus(){focused++;},dispatch(tr:any){
+  assert.equal(tr.docChanged,false);assert.equal(tr.getMeta("addToHistory"),false);navState=navState.apply(tr);
+ }}} as any;
+ const navRanges=topLevelPageRanges(navDoc);
+ assert.equal(navigateWavePage(navEditor,0),true);
+ assert.equal(navState.selection.$from.parent.textContent,"first");
+ assert.equal(navigateWavePage(navEditor,1),true);
+ assert.equal(navState.selection.from,navRanges[1].start);
+ assert.ok(navState.selection instanceof NodeSelection);
+ assert.equal(navigateWavePage(navEditor,2),true);
+ assert.equal((navState.selection as NodeSelection).node.attrs.imageId,"keep");
+ assert.equal(navigateWavePage(navEditor,3,"end"),true);
+ assert.equal(navState.selection.from,navRanges[3].end-1);
+ assert.equal(navigateWavePage(navEditor,4),false);
+ assert.equal(focused,4);
+ assert.ok(navState.doc.eq(navDoc));
+ assert.ok(edit.includes("editor.state.doc!==pageRename.doc"));
+ assert.ok(edit.includes('aria-label="Перейти к последней странице"'));

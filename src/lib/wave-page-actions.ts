@@ -16,6 +16,24 @@ export function topLevelPageRanges(doc:PMNode):PageRange[]{
   end:positions[index+1]??doc.content.size
  }));
 }
+/** Navigate within the requested page, without editing the note or creating
+ * undo entries. A page containing only media or an empty divider is valid.
+ * Selection.findFrom avoids illegal TextSelection at top-level boundaries. */
+export function navigateWavePage(editor:Editor,index:number,edge:"start"|"end"="start"):boolean{
+ if(editor.isDestroyed||!Number.isSafeInteger(index))return false;
+ const {state,view}=editor,{doc}=state;
+ const page=topLevelPageRanges(doc)[index];
+ if(!page)return false;
+ const boundary=edge==="start"?page.bodyStart:page.end;
+ const found=page.bodyStart<page.end?Selection.findFrom(doc.resolve(boundary),edge==="start"?1:-1):null;
+ const selection=found&&found.from>=page.bodyStart&&found.from<page.end&&found.to<=page.end
+  ?found:index>0&&doc.nodeAt(page.start)?.type.name==="wavePageBreak"
+   ?NodeSelection.create(doc,page.start):null;
+ if(!selection)return false;
+ view.dispatch(state.tr.setSelection(selection).setMeta("addToHistory",false).scrollIntoView());
+ view.focus();
+ return true;
+}
 function currentPageIndex(pages:PageRange[],pos:number):number{
  let index=0;
  for(let i=1;i<pages.length;i++)if(pos>=pages[i].start)index=i;

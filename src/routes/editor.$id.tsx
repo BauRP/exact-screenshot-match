@@ -73,12 +73,12 @@ import {WavePageBreak} from "@/lib/wave-page-break";
 import {WaveTextDirection,setWaveTextDirection} from "@/lib/wave-text-direction";
 import {collectNoteOutline,filterNoteOutline,type OutlineFilter,notePagePositions,noteCurrentPage,renameCurrentPage,pageDisplayNames} from "@/lib/note-outline";
 import {moveSelectedWaveBlock,moveWaveBlocksToAdjacentPage,moveWaveBlocksToPage,copyWaveBlocksToPage,moveWaveBlocksToPageEdge,liftWaveBlock,selectedWaveBlockPos,nestSelectedWaveBlock,duplicateSelectedWaveBlock,setSelectedCalloutKind,moveContainingWaveSection,duplicateContainingWaveSection,moveWaveBlocksToSectionEdge} from "@/lib/wave-block-motion";
-import {duplicateCurrentPage,duplicateCurrentPageMultiple,moveCurrentPage,moveCurrentPageToEdge,moveCurrentPageToIndex,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithPrevious,mergeCurrentPageWithNext,removeAllEmptyPages,removeEmptyCurrentPage,splitPageAtCaret} from "@/lib/wave-page-actions";
+import {navigateWavePage,duplicateCurrentPage,duplicateCurrentPageMultiple,moveCurrentPage,moveCurrentPageToEdge,moveCurrentPageToIndex,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithPrevious,mergeCurrentPageWithNext,removeAllEmptyPages,removeEmptyCurrentPage,splitPageAtCaret} from "@/lib/wave-page-actions";
 import {revealOutlinePosition} from "@/lib/wave-outline-navigation";
 import { saveImageFile,deleteImageFile,imageIdsInHtml } from "@/lib/image-files";
 import {verifiedNoteImage,takeNotePhoto,clipboardImage,droppedImage} from "@/lib/note-image-import";
 import {safeBrowserClipboardHtml,structuredPlainClipboardHtml,structuredMarkdownClipboardHtml} from "@/lib/wave-smart-paste";
-import {DOMParser as PMDOMParser} from "@tiptap/pm/model";
+import {DOMParser as PMDOMParser,type Node as PMNode} from "@tiptap/pm/model";
 import { useFolders, type Folder } from "@/lib/folders-store";
 import {folderNavigationRows} from "@/lib/folder-navigation";
 import {matchingSlashCommands,nextSlashIndex,slashCommandAtCaret,slashBlankPages,slashNestedSection} from "@/lib/wave-slash-commands";
@@ -194,7 +194,7 @@ function EditorPage() {
   const [quickTaskCount,setQuickTaskCount]=useState(3);
   const [targetPageNumber,setTargetPageNumber]=useState(2);
   const [targetBlockPageNumber,setTargetBlockPageNumber]=useState(1);
-  const [pageRename,setPageRename]=useState<{pos:number;label:string}|null>(null);
+  const [pageRename,setPageRename]=useState<{pos:number;label:string;doc:PMNode}|null>(null);
   useEffect(()=>{setSlashActive(0);},[slashText]);
 
   const [currentFontFamily, setCurrentFontFamily] = useState(FONTS[0].value);
@@ -854,7 +854,15 @@ function EditorPage() {
         .finally(()=>{recordingWriteRef.current=null;settleRecordingRef.current=null;});
       return;
     }
-    try {if(recorderRef.current?.state==="recording")recorderRef.current.stop();}catch(err){settleRecordingRef.current?.reject(err);recordingWriteRef.current=null;}
+    try {if(recorderRef.current?.state==="recording")recorderRef.current.stop();}catch(err){
+      const failed=recorderRef.current;
+      if(failed){failed.onstop=null;failed.ondataavailable=null;failed.onerror=null;}
+      streamRef.current?.getTracks().forEach(track=>track.stop());
+      streamRef.current=null;
+      settleRecordingRef.current?.reject(err);
+      settleRecordingRef.current=null;recordingWriteRef.current=null;
+      if(imageSessionRef.current)toast.error("Не удалось завершить аудиозапись");
+    }
     recorderRef.current=null;setRecording(false);
   };
 
@@ -1381,20 +1389,32 @@ function EditorPage() {
           <span className="mr-1 text-xs text-muted-foreground">Страница {currentPage}/{pagePositions.length}</span>
           <button type="button" aria-label="Предыдущая страница" disabled={currentPage<=1}
             className="rounded-md border px-2 py-1 text-xs disabled:opacity-30"
-            onClick={()=>editor.chain().focus().setTextSelection(pagePositions[currentPage-2]).run()}>‹</button>
+            onClick={()=>navigateWavePage(editor,currentPage-2)}>‹</button>
           <button type="button" aria-label="Следующая страница" disabled={currentPage>=pagePositions.length}
             className="rounded-md border px-2 py-1 text-xs disabled:opacity-30"
-            onClick={()=>editor.chain().focus().setTextSelection(pagePositions[currentPage]).run()}>›</button>
+            onClick={()=>navigateWavePage(editor,currentPage)}>›</button>
           <details className="w-full sm:w-auto">
             <summary className="cursor-pointer select-none rounded-md border px-3 py-1 text-xs font-medium">Страницы · управление</summary>
             <div className="mt-2 flex flex-wrap items-center gap-1">
+          <button type="button" aria-label="Перейти к первой странице" disabled={currentPage===1}
+            className="rounded-md border px-2 py-1 text-xs disabled:opacity-30"
+            onClick={()=>navigateWavePage(editor,0)}>Первая</button>
+          <button type="button" aria-label="Перейти к последней странице" disabled={currentPage===pagePositions.length}
+            className="rounded-md border px-2 py-1 text-xs disabled:opacity-30"
+            onClick={()=>navigateWavePage(editor,pagePositions.length-1)}>Последняя</button>
+          <button type="button" aria-label="К началу текущей страницы"
+            className="rounded-md border px-2 py-1 text-xs"
+            onClick={()=>navigateWavePage(editor,currentPage-1,"start")}>К началу текста</button>
+          <button type="button" aria-label="К концу текущей страницы"
+            className="rounded-md border px-2 py-1 text-xs"
+            onClick={()=>navigateWavePage(editor,currentPage-1,"end")}>К концу текста</button>
           {currentPage>1&&<button type="button" aria-label="Переименовать текущую страницу"
             className="rounded-md border px-2 py-1 text-xs"
             onClick={()=>{
               const found=renameCurrentPage(editor.state.doc,editor.state.selection.from,"");
               if(!found)return;
               const current=String(editor.state.doc.nodeAt(found.pos)?.attrs.label||"");
-              setPageRename({pos:found.pos,label:current});
+              setPageRename({pos:found.pos,label:current,doc:editor.state.doc});
             }}>Название страницы</button>}
           {pagePositions.length>1&&<input type="number" min={1} max={pagePositions.length}
             step={1} defaultValue={currentPage} key={currentPage}
@@ -1405,13 +1425,12 @@ function EditorPage() {
             onBlur={event=>{
               const number=Number(event.currentTarget.value);
               if(Number.isSafeInteger(number)&&number>=1&&number<=pagePositions.length){
-                const pos=pagePositions[number-1];
-                if(number!==currentPage&&pos!==undefined)
-                  editor.chain().focus().setTextSelection(Math.min(pos,editor.state.doc.content.size)).run();
+                if(number!==currentPage&&!navigateWavePage(editor,number-1))
+                  event.currentTarget.value=String(currentPage);
               }else event.currentTarget.value=String(currentPage);
             }}/>}
           {pagePositions.length>1&&<select aria-label="Выбрать страницу" value={String(currentPage)}
-            onChange={event=>{const index=Number(event.target.value)-1;const pos=pagePositions[index];if(pos!==undefined)editor.chain().focus().setTextSelection(Math.min(pos,editor.state.doc.content.size)).run();}}
+            onChange={event=>{navigateWavePage(editor,Number(event.target.value)-1);}}
             className="max-w-32 rounded-md border border-border bg-background p-1 text-xs">
             {pageDisplayNames(editor.state.doc).map((name,index)=><option key={index} value={index+1}>{name}</option>)}
           </select>}
@@ -1817,7 +1836,7 @@ function EditorPage() {
             <Button id="wave-page-rename-save" onClick={()=>{
               if(!editor||!pageRename)return;
               const node=editor.state.doc.nodeAt(pageRename.pos);
-              if(node?.type.name!=="wavePageBreak"){toast.error("Страница была изменена");setPageRename(null);return;}
+              if(editor.isDestroyed||!editor.isEditable||editor.state.doc!==pageRename.doc||node?.type.name!=="wavePageBreak"){toast.error("Страница была изменена");setPageRename(null);return;}
               editor.view.dispatch(editor.state.tr.setNodeMarkup(pageRename.pos,undefined,{...node.attrs,label:pageRename.label.trim()}));
               setPageRename(null);
             }}>Сохранить</Button>
