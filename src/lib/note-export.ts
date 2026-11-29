@@ -26,6 +26,21 @@ function parseBody(note:Note):HTMLElement {
   });
   return body;
 }
+/** Section titles and callout kinds are stored as attributes, not child text.
+ * Export them as ordinary escaped text; never copy arbitrary HTML attributes. */
+export function noteExportBlockLabel(fold:boolean,title:string|null,kind:string|null):string{
+ if(fold)return title?.trim()||"Раздел";
+ switch(kind){
+  case "tip":return "Совет";
+  case "warning":return "Предупреждение";
+  case "info":return "Информация";
+  default:return "Важно";
+ }
+}
+function exportedBlockLabel(el:Element):string{
+ if(!el.hasAttribute("data-wave-fold")&&!el.hasAttribute("data-wave-callout"))return "";
+ return noteExportBlockLabel(el.hasAttribute("data-wave-fold"),el.getAttribute("data-title"),el.getAttribute("data-kind"));
+}
 function plainNode(node:Node):string{
   if(node.nodeType===3)return node.textContent||"";
   if(node.nodeType!==1)return "";
@@ -37,7 +52,8 @@ function plainNode(node:Node):string{
   if(el.hasAttribute("data-audio-note"))return "[Аудиозапись — вложение доступно в .wnote]\n";
   if(tag==="IMG")return "[Изображение — сохраните .wnote для передачи вложения]";
   if(tag==="AUDIO")return "[Аудиозапись — сохраните .wnote для передачи вложения]";
-  const inner=Array.from(node.childNodes).map(plainNode).join("");
+  const label=exportedBlockLabel(el);
+  const inner=(label?label+"\n":"")+Array.from(node.childNodes).map(plainNode).join("");
   const check=el.getAttribute("data-type")==="wave-check-item"?(el.getAttribute("data-done")==="true"?"[x] ":"[ ] "):"";
   let list="";
   if(tag==="LI"&&el.parentElement){
@@ -90,6 +106,17 @@ function sanitizedBody(note:Note):string{
     if(styles.length)out.setAttribute("style",styles.join(";"));
     if(el.getAttribute("data-type")==="wave-check-item"){
       out.prepend(doc.createTextNode(el.getAttribute("data-done")==="true"?"☑ ":"☐ "));
+    }
+    const label=exportedBlockLabel(el);
+    if(label){
+      const heading=doc.createElement("strong");heading.textContent=label;
+      out.appendChild(heading);out.appendChild(doc.createElement("br"));
+    }
+    // Keep numbered list starts in standalone HTML rather than silently
+    // restarting each ordered list at one.
+    if(tag==="OL"){
+      const start=Number(el.getAttribute("start")||1);
+      if(Number.isSafeInteger(start)&&start>=1&&start<=1000000)out.setAttribute("start",String(start));
     }
     Array.from(el.childNodes).forEach(child=>out.appendChild(clean(child)));
     return out;
@@ -174,6 +201,8 @@ function wordBody(note:Note,root=parseBody(note),media=new Map<Element,{relation
       return;
     }
     if(el.hasAttribute("data-audio-note")){paragraphs.push(wordParagraph(docxRun("[Аудиозапись доступна в .wnote]")));return;}
+    const label=exportedBlockLabel(el);
+    if(label){paragraphs.push(wordParagraph(docxRun(label,{bold:true}),true,el.closest('[dir="rtl"]')!==null));Array.from(el.childNodes).forEach(traverse);return;}
     if(["P","H1","H2","H3","H4","H5","H6","LI","BLOCKQUOTE","PRE"].includes(tag)||el.getAttribute("data-type")==="wave-check-item"){
       const prefix=el.getAttribute("data-type")==="wave-check-item"?(el.getAttribute("data-done")==="true"?"[x] ":"[ ] "):tag==="LI"?"• ":"";
       // Preserve ordered list starts and gaps in exported Word text. The
@@ -239,6 +268,12 @@ function exportItems(note:Note):ExportItem[]{
   }
   if(node.nodeType!==1)return;
   const el=node as Element,tag=el.tagName;
+  const label=exportedBlockLabel(el);
+  if(label){
+   items.push({kind:"text",text:label,heading:true});
+   Array.from(el.childNodes).forEach(visit);
+   return;
+  }
   if(el.hasAttribute("data-wave-image")){
    const id=el.getAttribute("data-image-id")||"";
    if(!/^[\w-]{1,128}$/.test(id))throw Error("У фотографии отсутствует идентификатор");

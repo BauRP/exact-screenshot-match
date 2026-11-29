@@ -46,7 +46,7 @@ function selectedChecklistRows(editor:Editor):{pos:number;node:PMNode}[]{
  // Tasks also exist in information blocks and quotes. Restrict the edit
  // to direct siblings of ONE parent, never guess a first row across containers.
  for(let depth=Math.min($from.depth,$to.depth);depth>=0;depth--){
-  if($from.node(depth)!==$to.node(depth))continue;
+  if($from.node(depth)!==$to.node(depth)||$from.start(depth)!==$to.start(depth))continue;
   const parent=$from.node(depth),base=$from.start(depth);
   if(parent.isTextblock)continue;
   const rows:{pos:number;node:PMNode}[]=[];

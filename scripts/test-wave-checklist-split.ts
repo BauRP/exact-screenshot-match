@@ -79,7 +79,7 @@ assert.equal(toggleWaveChecklistAtPosition(guarded,state.doc.child(0).nodeSize),
 assert.equal(state.doc.child(1).attrs.done,true);
 assert.equal(toggleEdits,2);
 
-// Shortcuts preserve saved RTL/alignment and never edit multiple selected rows.
+// Shortcuts preserve saved RTL/alignment. Explicitly selected sibling tasks toggle together; mixed content must remain untouched.
 let shortcutState=EditorState.create({schema,doc:schema.nodes.doc.create(null,[
  schema.nodes.waveChecklistItem.create({shape:"diamond",done:true,textDirection:"rtl",textAlign:"right"},schema.text("Готово"))
 ])});
@@ -111,9 +111,23 @@ assert.equal(shortcuts["Mod-Enter"](),false);
 assert.equal(shortcuts["Mod-Shift-Enter"](),false);
 canEdit=true;
 shortcutState=shortcutState.apply(shortcutState.tr.setSelection(TextSelection.create(shortcutState.doc,2,shortcutState.doc.child(0).nodeSize+1)));
-assert.equal(shortcuts["Mod-Enter"](),false);
+assert.equal(shortcuts["Mod-Enter"](),true,"A fully completed sibling selection resets together");
+assert.equal(shortcutState.doc.child(0).attrs.done,false);
+assert.equal(shortcutState.doc.child(1).attrs.done,false);
+assert.equal(shortcuts["Mod-Enter"](),true,"An incomplete sibling selection completes together");
+assert.equal(shortcutState.doc.child(0).attrs.done,true);
+assert.equal(shortcutState.doc.child(1).attrs.done,true);
 assert.equal(shortcuts["Mod-Shift-Enter"](),false);
-assert.equal(shortcutEdits,2);
+assert.equal(shortcutEdits,4);
+assert.equal(shortcutState.doc.child(0).attrs.textDirection,"rtl");
+assert.equal(shortcutState.doc.child(0).attrs.shape,"diamond");
+assert.equal(shortcutState.doc.child(0).textContent,"Готово");
+shortcutState=shortcutState.apply(shortcutState.tr.insert(shortcutState.doc.content.size,schema.nodes.paragraph.create(null,schema.text("Outside"))));
+shortcutState=shortcutState.apply(shortcutState.tr.setSelection(TextSelection.create(shortcutState.doc,2,shortcutState.doc.content.size-2)));
+const mixedBefore=shortcutState.doc.toJSON();
+assert.equal(shortcuts["Mod-Enter"](),false,"Mixed task and paragraph selection must not toggle");
+assert.equal(shortcutEdits,4);
+assert.deepEqual(shortcutState.doc.toJSON(),mixedBefore);
 
 // The shared keyboard/toolbar action must honor the direct parent schema:
 // inside a folded section insertion is legal, but a fixed one-task section

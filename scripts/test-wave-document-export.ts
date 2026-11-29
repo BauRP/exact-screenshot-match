@@ -12,7 +12,7 @@ assert.ok(exp.includes("if(note.kind===\"pdf\")throw"),"PDF notes should not be 
 assert.ok(home.includes("exportDialog || Boolean(incomingWave)"),"Native ads must not obstruct dialogs");
 console.log("Offline document export files, Android share and UI wiring verified");
 
-import {noteExportBundleEntryName,validateNoteExportBundle} from "../src/lib/note-export";
+import {noteExportBundleEntryName,validateNoteExportBundle,noteExportBlockLabel} from "../src/lib/note-export";
 import type {Note} from "../src/lib/notes-store";
 const sample=(id:string):Note=>({id,title:"Заметка",body:"<p>Текст</p>",createdAt:1,updatedAt:1,kind:"note"});
 const a=noteExportBundleEntryName(0,"../папка\\файл","txt");
@@ -27,3 +27,15 @@ assert.throws(()=>validateNoteExportBundle([sample("a")]),/от 2 до 10/);
 assert.ok(exp.includes("await buildNoteExport(notes[i],format)"));
 assert.ok(exp.includes("EXPORT_BUNDLE_LIMIT-total"));
 assert.ok(home.includes("shareNoteExportBundle(selectedNotes,format)"));
+
+assert.equal(noteExportBlockLabel(true,"  План работы  ",null),"План работы");
+assert.equal(noteExportBlockLabel(true,"   ","warning"),"Раздел");
+for(const [kind,label] of [["important","Важно"],["tip","Совет"],["warning","Предупреждение"],["info","Информация"]]){
+ assert.equal(noteExportBlockLabel(false,null,kind),label);
+}
+assert.equal(noteExportBlockLabel(false,null,"invalid"),"Важно");
+assert.ok(exp.includes('heading.textContent=label'));
+assert.ok(exp.includes('docxRun(label,{bold:true})'));
+assert.ok(exp.includes('items.push({kind:"text",text:label,heading:true})'));
+assert.ok(exp.includes('const inner=(label?label+"\\n":"")'));
+assert.ok(exp.includes('out.setAttribute("start",String(start))'));
