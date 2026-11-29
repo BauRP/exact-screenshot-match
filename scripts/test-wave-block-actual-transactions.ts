@@ -1,7 +1,7 @@
 import {strict as assert} from "node:assert";
 import {Schema} from "@tiptap/pm/model";
 import {EditorState,TextSelection,NodeSelection} from "@tiptap/pm/state";
-import {moveSelectedWaveBlock,nestSelectedWaveBlock,liftWaveBlock,selectedWaveBlockPos,duplicateSelectedWaveBlock,setSelectedCalloutKind,moveContainingWaveSection,duplicateContainingWaveSection,containingWaveSectionPos,moveWaveBlocksToSectionEdge} from "../src/lib/wave-block-motion";
+import {moveSelectedWaveBlock,nestSelectedWaveBlock,liftWaveBlock,selectedWaveBlockPos,duplicateSelectedWaveBlock,setSelectedCalloutKind,moveContainingWaveSection,duplicateContainingWaveSection,containingWaveSectionPos,moveWaveBlocksToSectionEdge,wrapSelectedWaveBlocks} from "../src/lib/wave-block-motion";
 const schema=new Schema({
  nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},
  waveFold:{group:"block",content:"block+",attrs:{title:{default:"Section"},collapsed:{default:false}}},
@@ -218,3 +218,16 @@ assert.equal(insideWrites,writes);
 assert.equal(JSON.stringify(insideState.doc.toJSON()),snap);
 assert.equal(insideState.doc.child(1).textContent,"outside");
 assert.equal(insideState.doc.check(),undefined);
+
+state=EditorState.create({schema,doc:schema.nodes.doc.create(null,[p("first"),p("second"),p("tail")])});
+const secondPos=state.doc.child(0).nodeSize;
+state=state.apply(state.tr.setSelection(TextSelection.create(state.doc,1,secondPos+3)));
+assert.equal(wrapSelectedWaveBlocks(editor,"callout","tip"),true);
+assert.equal(state.doc.child(0).type.name,"waveCallout");
+assert.equal(state.doc.child(0).attrs.kind,"tip");
+assert.equal(state.doc.child(0).child(0).textContent,"first");
+assert.equal(state.doc.child(0).child(1).textContent,"second");
+assert.equal(state.selection.$from.parent.textContent,"first");
+assert.equal(state.selection.$to.parent.textContent,"second");
+assert.equal(state.doc.child(1).textContent,"tail");
+assert.equal(state.doc.check(),undefined);

@@ -72,7 +72,7 @@ import { WaveDrawing } from "@/components/editor/WaveDrawing";
 import {WavePageBreak} from "@/lib/wave-page-break";
 import {WaveTextDirection,setWaveTextDirection} from "@/lib/wave-text-direction";
 import {collectNoteOutline,filterNoteOutline,outlineOnPage,type OutlineFilter,notePagePositions,noteCurrentPage,renameCurrentPage,pageDisplayNames} from "@/lib/note-outline";
-import {moveSelectedWaveBlock,moveWaveBlocksToAdjacentPage,moveWaveBlocksToPage,copyWaveBlocksToPage,moveWaveBlocksToPageEdge,liftWaveBlock,selectedWaveBlockPos,nestSelectedWaveBlock,duplicateSelectedWaveBlock,setSelectedCalloutKind,moveContainingWaveSection,duplicateContainingWaveSection,moveWaveBlocksToSectionEdge} from "@/lib/wave-block-motion";
+import {moveSelectedWaveBlock,moveWaveBlocksToAdjacentPage,moveWaveBlocksToPage,copyWaveBlocksToPage,moveWaveBlocksToPageEdge,liftSelectedWaveBlocks,wrapSelectedWaveBlocks,nestSelectedWaveBlock,duplicateSelectedWaveBlock,setSelectedCalloutKind,moveContainingWaveSection,duplicateContainingWaveSection,moveWaveBlocksToSectionEdge} from "@/lib/wave-block-motion";
 import {navigateWavePage,duplicateCurrentPage,duplicateCurrentPageMultiple,moveCurrentPage,moveCurrentPageToEdge,moveCurrentPageToIndex,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithPrevious,mergeCurrentPageWithNext,removeAllEmptyPages,removeEmptyCurrentPage,splitPageAtCaret} from "@/lib/wave-page-actions";
 import {revealOutlinePosition} from "@/lib/wave-outline-navigation";
 import { saveImageFile,deleteImageFile,imageIdsInHtml } from "@/lib/image-files";
@@ -1605,8 +1605,8 @@ function EditorPage() {
             className="rounded-md border px-2 py-1 text-xs disabled:opacity-30"
             onClick={()=>{if(!copyWaveBlocksToPage(editor,targetBlockPageNumber,"start"))toast("Выберите блок на другой странице");}}>
             Копия в начало стр.</button>
-          <button type="button" aria-label="Вложить блок в раздел" title="Переместить блок в предыдущий раздел"
-            className="rounded-md border px-2 py-1 text-xs" onClick={()=>nestSelectedWaveBlock(editor)}>↘</button>
+          <button type="button" aria-label="Вложить блок в раздел" title="Переместить блок или выделенную группу в предыдущий раздел"
+            onMouseDown={event=>event.preventDefault()} className="rounded-md border px-2 py-1 text-xs" onClick={()=>{if(!nestSelectedWaveBlock(editor))toast("Выберите блоки сразу после раздела");}}>↘</button>
           <button type="button" aria-label="Дублировать блок или группу"
             className="rounded-md border px-2 py-1 text-xs" title="Дублировать блок или выделенную группу" onClick={()=>duplicateSelectedWaveBlock(editor)}>⧉</button>
           <select aria-label="Изменить тип информационного блока" defaultValue=""
@@ -1642,7 +1642,12 @@ function EditorPage() {
           <button type="button" aria-label="Переместить раздел вниз" title="Переместить весь раздел вниз" className="rounded-md border px-2 py-1 text-xs" onClick={()=>moveContainingWaveSection(editor,"down")}>Раздел ↓</button>
           <button type="button" aria-label="Дублировать раздел" title="Дублировать раздел со всеми блоками" className="rounded-md border px-2 py-1 text-xs" onClick={()=>duplicateContainingWaveSection(editor)}>Раздел ⧉</button>
           <button type="button" aria-label="Вынести блок из раздела" title="Вынести блок из вложенного раздела" className="rounded-md border px-2 py-1 text-xs"
-            onClick={()=>liftWaveBlock(editor,()=>selectedWaveBlockPos(editor))}>↗</button>
+            onMouseDown={event=>event.preventDefault()}
+            onClick={()=>{if(!liftSelectedWaveBlocks(editor))toast("Выберите блоки внутри одного раздела");}}>↗</button>
+          <button type="button" aria-label="Создать раздел из выбранных блоков" onMouseDown={event=>event.preventDefault()}
+            className="rounded-md border px-2 py-1 text-xs" onClick={()=>{if(!wrapSelectedWaveBlocks(editor,"fold"))toast("Выберите блоки одной страницы и раздела");}}>В раздел</button>
+          <button type="button" aria-label="Создать информационный блок из выбранных блоков" onMouseDown={event=>event.preventDefault()}
+            className="rounded-md border px-2 py-1 text-xs" onClick={()=>{if(!wrapSelectedWaveBlocks(editor,"callout"))toast("Выберите обычные блоки одной страницы");}}>В инфоблок</button>
            <label className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs">
              <input type="checkbox" checked={prefs.spellcheck} onChange={event=>{
                try{saveEditorPreferences({spellcheck:event.target.checked});}

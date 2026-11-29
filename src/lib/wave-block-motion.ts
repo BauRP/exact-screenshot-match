@@ -32,7 +32,7 @@ export function moveWaveBlock(
 ): boolean {
   if (!editor.isEditable || editor.isDestroyed) return false;
   const position = getPos();
-  if (typeof position !== "number") return false;
+  if (typeof position !== "number" || !Number.isSafeInteger(position)) return false;
 
   const { state, view } = editor;
   const doc = state.doc;
@@ -169,30 +169,40 @@ export function moveSelectedWaveBlock(editor:Editor,direction:"up"|"down"):boole
 export function liftWaveBlock(editor:Editor,getPos:()=>number|undefined):boolean{
  if(!editor.isEditable||editor.isDestroyed)return false;
  const pos=getPos();
- if(typeof pos!=="number"||pos<0||pos>=editor.state.doc.content.size)return false;
- const {doc,schema}=editor.state;
- const $pos=doc.resolve(pos);
- const section=$pos.parent;
- if(section.type.name!=="waveFold"||$pos.depth<1)return false;
- const index=$pos.index();
- if(index>=section.childCount||waveChildOffset(section,index)!==$pos.parentOffset)return false;
- const moving=section.child(index);
- // A nested page divider must not be promoted to a top-level page by the
- // generic outdent action. Page boundaries use dedicated page commands.
- if(moving.type.name==="wavePageBreak")return false;
- const sectionStart=$pos.before($pos.depth);
- const outer=doc.resolve(sectionStart),outerIndex=outer.index();
- const before=section.content.cut(0,$pos.parentOffset);
- const after=section.content.cut($pos.parentOffset+moving.nodeSize);
- const remaining=before.append(after);
+ if(typeof pos!=="number"||!Number.isSafeInteger(pos)||pos<0||pos>=editor.state.doc.content.size)return false;
+ const $pos=editor.state.doc.resolve(pos),index=$pos.index();
+ if(index>=$pos.parent.childCount||waveChildOffset($pos.parent,index)!==$pos.parentOffset)return false;
+ return liftWaveSiblingRange(editor,pos,pos+$pos.parent.child(index).nodeSize);
+}
+/** Move the selected sibling group out of its section without splitting nodes.
+ * Keep the section's title and an empty paragraph if every child was moved. */
+function liftWaveSiblingRange(editor:Editor,from:number,to:number):boolean{
+ if(!editor.isEditable||editor.isDestroyed)return false;
+ const {state,view}=editor,{doc,schema}=state;
+ if(!Number.isSafeInteger(from)||!Number.isSafeInteger(to)||from<0||to<=from||to>doc.content.size)return false;
+ const $from=doc.resolve(from),$to=doc.resolve(to),section=$from.parent;
+ if(section.type.name!=="waveFold"||$from.depth<1||$from.depth!==$to.depth||section!==$to.parent)return false;
+ const first=$from.index(),last=$to.index();
+ if(first>=last||waveChildOffset(section,first)!==$from.parentOffset||waveChildOffset(section,last)!==$to.parentOffset)return false;
+ const moving=section.content.cut($from.parentOffset,$to.parentOffset);
+ if(!moving.childCount||moving.content.some(node=>node.type.name==="wavePageBreak"))return false;
+ const sectionStart=$from.before($from.depth),outer=doc.resolve(sectionStart),outerIndex=outer.index();
+ const remaining=section.content.cut(0,$from.parentOffset).append(section.content.cut($to.parentOffset));
  const filler=schema.nodes.paragraph;
  if(!remaining.childCount&&!filler)return false;
  const nextSection=section.copy(remaining.childCount?remaining:Fragment.from(filler.create()));
- const replacement=Fragment.fromArray([nextSection,moving]);
- if(!nextSection.type.validContent(nextSection.content)||
-    !outer.parent.canReplace(outerIndex,outerIndex+1,replacement))return false;
- editor.view.dispatch(editor.state.tr.replaceWith(sectionStart,sectionStart+section.nodeSize,replacement).scrollIntoView());
+ const replacement=Fragment.from(nextSection).append(moving);
+ if(!nextSection.type.validContent(nextSection.content)||!outer.parent.canReplace(outerIndex,outerIndex+1,replacement))return false;
+ const tr=state.tr.replaceWith(sectionStart,sectionStart+section.nodeSize,replacement);
+ retainMovedSelection(tr,state.selection,from,to,sectionStart+nextSection.nodeSize);
+ view.dispatch(tr.scrollIntoView());
  return true;
+}
+export function liftSelectedWaveBlocks(editor:Editor):boolean{
+ if(!editor.isEditable||editor.isDestroyed)return false;
+ const group=selectedWaveSiblingRange(editor);
+ if(group&&group.end-group.start>1)return liftWaveSiblingRange(editor,group.from,group.to);
+ return liftWaveBlock(editor,()=>selectedWaveBlockPos(editor));
 }
 
 /** Count the deepest WaveFold chain within a movable subtree, including its root. */
@@ -204,30 +214,61 @@ function maxWaveFoldLevels(node:PMNode):number{
 /** Place the selected block inside the immediately preceding folded section.
  * All node content (including images, audio references and marks) is reused.
  * ProseMirror schema validation rejects forbidden parent/child combinations. */
+/** Resolve only direct siblings of a document or section. */
+function movableWaveRange(editor:Editor):{from:number;to:number;start:number;end:number;parent:PMNode}|undefined{
+ const group=selectedWaveSiblingRange(editor);
+ if(group&&group.end-group.start>1)return {...group,parent:editor.state.selection.$from.node(group.depth)};
+ const pos=selectedWaveBlockPos(editor);
+ if(pos===undefined)return undefined;
+ const $pos=editor.state.doc.resolve(pos),parent=$pos.parent,index=$pos.index();
+ if(index>=parent.childCount||waveChildOffset(parent,index)!==$pos.parentOffset)return undefined;
+ return {from:pos,to:pos+parent.child(index).nodeSize,start:index,end:index+1,parent};
+}
 export function nestSelectedWaveBlock(editor:Editor):boolean{
  if(!editor.isEditable||editor.isDestroyed)return false;
- const pos=selectedWaveBlockPos(editor);
- if(pos===undefined||pos<0)return false;
- const {doc}=editor.state,$pos=doc.resolve(pos),parent=$pos.parent,index=$pos.index();
- if(index<1||index>=parent.childCount||
-    waveChildOffset(parent,index)!==$pos.parentOffset)return false;
- const previous=parent.child(index-1),moving=parent.child(index);
- // A top-level page boundary may never disappear inside a folded section.
- if(moving.type.name==="wavePageBreak")return false;
- if(previous.type.name!=="waveFold")return false;
- // Do not make a deeply nested structure unusable on a small phone.
+ const range=movableWaveRange(editor);
+ if(!range||range.start<1)return false;
+ const {state,view}=editor,{parent,from,to,start,end}=range;
+ const previous=parent.child(start-1);
+ const moving=parent.content.cut(waveChildOffset(parent,start),waveChildOffset(parent,end));
+ if(previous.type.name!=="waveFold"||moving.content.some(node=>node.type.name==="wavePageBreak"))return false;
+ const $pos=state.doc.resolve(from);
  let nestedDepth=0;
  for(let i=0;i<=$pos.depth;i++)if($pos.node(i).type.name==="waveFold")nestedDepth++;
- // Include nested folds already contained in the moving block.
- // Otherwise nesting a deep section can silently create a sixth level.
- if(nestedDepth+1+maxWaveFoldLevels(moving)>5)return false;
- const childContent=previous.content.append(Fragment.from(moving));
+ if(moving.content.some(node=>nestedDepth+1+maxWaveFoldLevels(node)>5))return false;
+ const childContent=previous.content.append(moving);
  if(!previous.type.validContent(childContent))return false;
  const wrapped=previous.type.create({...previous.attrs,collapsed:false},childContent,previous.marks);
- const replacement=Fragment.from(wrapped);
- if(!parent.canReplace(index-1,index+1,replacement))return false;
- const start=pos-previous.nodeSize;
- editor.view.dispatch(editor.state.tr.replaceWith(start,pos+moving.nodeSize,replacement).scrollIntoView());
+ if(!parent.canReplace(start-1,end,Fragment.from(wrapped)))return false;
+ const at=from-previous.nodeSize;
+ const tr=state.tr.replaceWith(at,to,wrapped);
+ retainMovedSelection(tr,state.selection,from,to,at+1+previous.content.size);
+ view.dispatch(tr.scrollIntoView());
+ return true;
+}
+/** Group selected existing content into a new section or information block.
+ * The original rich nodes are retained; no HTML conversion or media copying. */
+export function wrapSelectedWaveBlocks(editor:Editor,kind:"fold"|"callout",callout:"important"|"tip"|"warning"|"info"="important"):boolean{
+ if(!editor.isEditable||editor.isDestroyed)return false;
+ if(kind!=="fold"&&kind!=="callout")return false;
+ if(kind==="callout"&&!["important","tip","warning","info"].includes(callout))return false;
+ const range=movableWaveRange(editor);
+ if(!range)return false;
+ const {state,view}=editor,{parent,from,to,start,end}=range;
+ const moving=parent.content.cut(waveChildOffset(parent,start),waveChildOffset(parent,end));
+ if(!moving.childCount||moving.content.some(node=>node.type.name==="wavePageBreak"))return false;
+ if(kind==="callout"&&moving.content.some(node=>maxWaveFoldLevels(node)>0||node.type.name==="waveCallout"))return false;
+ const type=state.schema.nodes[kind==="fold"?"waveFold":"waveCallout"];
+ if(!type||!type.validContent(moving))return false;
+ const $pos=state.doc.resolve(from);
+ let depth=0;
+ for(let i=0;i<=$pos.depth;i++)if($pos.node(i).type.name==="waveFold")depth++;
+ if(kind==="fold"&&moving.content.some(node=>depth+1+maxWaveFoldLevels(node)>5))return false;
+ const wrapper=type.create(kind==="fold"?{title:"Новый раздел",collapsed:false}:{kind:callout},moving);
+ if(!parent.canReplace(start,end,Fragment.from(wrapper)))return false;
+ const tr=state.tr.replaceWith(from,to,wrapper);
+ retainMovedSelection(tr,state.selection,from,to,from+1);
+ view.dispatch(tr.scrollIntoView());
  return true;
 }
 
