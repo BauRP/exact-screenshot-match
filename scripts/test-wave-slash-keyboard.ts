@@ -71,3 +71,12 @@ assert.ok(editor.includes('kind==="checklist5"?5:10'),
 
 assert.ok(editor.includes('id:"code"'),"Slash palette supports a code block");
 assert.ok(editor.includes('chain.toggleCodeBlock().run()'),"Code block uses existing Tiptap command");
+
+// Combining marks and horizontal Unicode spaces are valid in multilingual commands.
+assert.deepEqual(slashCommandAtCaret("/е\u0308лка"),{query:"е\u0308лка",length:6});
+assert.deepEqual(matchingSlashCommands([{id:"x",label:"Новая страница"}],"новая\u00a0  страница").map(v=>v.id),["x"]);
+assert.equal(slashCommandAtCaret("text /page\n"),null);
+assert.equal(slashCommandAtCaret("text /page\uFFFC"),null);
+assert.ok(editor.includes("!selection.empty||slashText===null||!actual||actual.query!==slashText"));
+assert.ok(editor.includes("chooseBlock(item.id,true)"));
+assert.ok(editor.includes("const slashLength=fromSlash?"));

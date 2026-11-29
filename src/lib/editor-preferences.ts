@@ -56,11 +56,12 @@ export function validToolbarOrder(input:unknown):EditorTool[]{
    ...TOOLBAR_TOOLS.map(tool=>tool.id).filter(id=>id!=="pageActions"&&!unique.includes(id)),
    "pageActions"];
 }
-export function moveToolbarTool(order:readonly EditorTool[],tool:EditorTool,direction:"up"|"down"):EditorTool[]{
+export function moveToolbarTool(order:readonly EditorTool[],tool:EditorTool,direction:"up"|"down"|"first"|"last"):EditorTool[]{
  const next=validToolbarOrder(order),index=next.indexOf(tool);
- const target=index+(direction==="up"?-1:1);
- if(tool==="pageActions"||index<0||target<0||target>=next.length-1)return next;
- [next[index],next[target]]=[next[target],next[index]];
+ const target=direction==="first"?0:direction==="last"?next.length-2:index+(direction==="up"?-1:1);
+ if(tool==="pageActions"||index<0||target<0||target>=next.length-1||target===index)return next;
+ const [moved]=next.splice(index,1);
+ next.splice(target,0,moved);
  return next;
 }
 export function readEditorPreferences():EditorPreferences{

@@ -6,10 +6,10 @@ export type SlashCommand={id:string;label:string;keywords?:readonly string[]};
  * is removed, keeping earlier text and marks untouched. URLs like a/b
  * or https:// are not parsed as editor commands. */
 export function slashCommandAtCaret(textBefore:string):{query:string;length:number}|null{
- const match=/(?:^|\s)(\/([\p{L}\p{N} -]{0,40}))$/u.exec(textBefore);
- return match?{query:match[2],length:match[1].length}:null;
+ const match=/(?:^|\s)(\/([\p{L}\p{M}\p{N}\p{Zs}-]{0,40}))$/u.exec(textBefore);
+ return match&&match.index+match[0].length===textBefore.length?{query:match[2],length:match[1].length}:null;
 }
-const normalizeTerm=(value:string)=>value.normalize("NFKC").toLocaleLowerCase().replace(/ё/g,"е");
+const normalizeTerm=(value:string)=>value.normalize("NFKC").toLocaleLowerCase().replace(/ё/g,"е").replace(/\s+/g," ").trim();
 export function matchingSlashCommands<T extends SlashCommand>(
  commands:readonly T[], query:string
 ):T[]{

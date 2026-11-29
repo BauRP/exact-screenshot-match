@@ -16,3 +16,10 @@ assert.ok(editor.includes('toolVisible("pageActions")'));
 assert.ok(settings.includes('editorPrefs.toolbarOrder.filter(id=>id!=="pageActions")'));
 assert.deepEqual(moveToolbarTool(original,"pageActions","up"),original);
 console.log("Toolbar ordering saved, backward-compatible and applied to editor");
+
+const first=moveToolbarTool(original,"gallery","first");
+assert.deepEqual(first,["gallery",...original.filter(id=>id!=="gallery")]);
+const last=moveToolbarTool(original,"audio","last");
+assert.deepEqual(last,[...original.filter(id=>id!=="audio"&&id!=="pageActions"),"audio","pageActions"]);
+assert.deepEqual(moveToolbarTool(original,"pageActions","first"),original);
+assert.ok(settings.includes("Сбросить порядок"));

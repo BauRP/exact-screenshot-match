@@ -452,20 +452,28 @@ function SettingsPage() {
               </div>)}
             </div>
             <p className="mt-3 text-xs font-semibold">Порядок инструментов</p>
-            <p className="mt-1 text-xs text-muted-foreground">Стрелки меняют порядок кнопок верхнего ряда. Отдельную панель страниц можно скрыть выше, её положение фиксировано.</p>
+            <p className="mt-1 text-xs text-muted-foreground">Стрелки меняют порядок кнопок верхнего ряда, двойные стрелки переносят сразу в начало или конец. Отдельную панель страниц можно скрыть выше, её положение фиксировано.</p>
             <div className="mt-2 space-y-1">
               {editorPrefs.toolbarOrder.filter(id=>id!=="pageActions").map((id,index)=><div key={id} className="flex items-center gap-2 rounded-md border border-border px-2 py-1">
                 <span className="min-w-0 flex-1 text-xs">{TOOLBAR_TOOLS.find(tool=>tool.id===id)?.label||id}</span>
+                <button type="button" aria-label={"В начало: "+id} disabled={index===0}
+                  className="rounded border border-border px-2 py-1 disabled:opacity-30"
+                  onClick={()=>changePref({toolbarOrder:moveToolbarTool(editorPrefs.toolbarOrder,id,"first")})}>⇈</button>
                 <button type="button" aria-label={"Выше: "+id} disabled={index===0}
                   className="rounded border border-border px-3 py-1 disabled:opacity-30"
                   onClick={()=>changePref({toolbarOrder:moveToolbarTool(editorPrefs.toolbarOrder,id,"up")})}>↑</button>
                 <button type="button" aria-label={"Ниже: "+id} disabled={index===editorPrefs.toolbarOrder.length-2}
                   className="rounded border border-border px-3 py-1 disabled:opacity-30"
                   onClick={()=>changePref({toolbarOrder:moveToolbarTool(editorPrefs.toolbarOrder,id,"down")})}>↓</button>
+                <button type="button" aria-label={"В конец: "+id} disabled={index===editorPrefs.toolbarOrder.length-2}
+                  className="rounded border border-border px-2 py-1 disabled:opacity-30"
+                  onClick={()=>changePref({toolbarOrder:moveToolbarTool(editorPrefs.toolbarOrder,id,"last")})}>⇊</button>
               </div>)}
             </div>
             <button type="button" onClick={()=>changePref({hiddenToolbar:[]})}
               className="mt-3 rounded-lg border border-border px-3 py-2 text-xs">Показать все кнопки</button>
+            <button type="button" onClick={()=>changePref({toolbarOrder:TOOLBAR_TOOLS.map(tool=>tool.id)})}
+              className="mt-3 ml-2 rounded-lg border border-border px-3 py-2 text-xs">Сбросить порядок</button>
           </div>
         </Section>
         <Section title={t("security")} eyebrow="05">

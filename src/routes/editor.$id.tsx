@@ -356,7 +356,7 @@ function EditorPage() {
     onUpdate: ({editor:currentEditor}) => {
       scheduleTick();
       const {$from}=currentEditor.state.selection;
-      const before=$from.parent.textBetween(0,$from.parentOffset);
+      const before=$from.parent.textBetween(0,$from.parentOffset,"\n",node=>node.type.name==="hardBreak"?"\n":"\uFFFC");
       setSlashText(currentEditor.state.selection.empty?
         slashCommandAtCaret(before)?.query??null:null);
     },
@@ -367,7 +367,7 @@ function EditorPage() {
       // a stale slash query when the user taps elsewhere or selects text.
       const currentSelection=editor.state.selection;
       const $caret=currentSelection.$from;
-      const before=$caret.parent.textBetween(0,$caret.parentOffset);
+      const before=$caret.parent.textBetween(0,$caret.parentOffset,"\n",node=>node.type.name==="hardBreak"?"\n":"\uFFFC");
       setSlashText(currentSelection.empty?slashCommandAtCaret(before)?.query??null:null);
       const attrs = editor.getAttributes("textStyle");
       if (attrs.fontFamily) setCurrentFontFamily(attrs.fontFamily);
@@ -465,8 +465,8 @@ function EditorPage() {
     requestAnimationFrame(()=>editor.view.dom.querySelector(".wave-find-current")?.scrollIntoView({block:"nearest"}));
   };
 
-  const insertWaveBlock=(kind:"quote"|"callout"|"fold"|"tape"|"date"|"separator"|"bullets"|"numbered"|"heading"|"heading1"|"heading3"|"paragraph"|"code"|"checklist"|"checklist3"|"checklist5"|"checklist10"|"page"|"page3"|"page5"|"gallery"|"camera"|"drawing"|"foldnested",callout:CalloutKind="important")=>{
-    if(!editor)return;
+  const insertWaveBlock=(kind:"quote"|"callout"|"fold"|"tape"|"date"|"separator"|"bullets"|"numbered"|"heading"|"heading1"|"heading3"|"paragraph"|"code"|"checklist"|"checklist3"|"checklist5"|"checklist10"|"page"|"page3"|"page5"|"gallery"|"camera"|"drawing"|"foldnested",callout:CalloutKind="important",fromSlash=false)=>{
+    if(!editor||!editor.isEditable||editor.isDestroyed)return;
     // Do not consume a slash query if the command cannot apply. In
     // particular the Tape command needs a real text selection.
     if(kind==="tape"&&editor.state.selection.empty){
@@ -484,8 +484,8 @@ function EditorPage() {
         if($from.node(depth).type.name==="waveFold")enclosing++;
       if(enclosing>3){toast("Не более пяти уровней вложенных разделов");return;}
     }
-    const textBefore=$from.parent.textBetween(0,$from.parentOffset);
-    const slashLength=slashText!==null?(slashCommandAtCaret(textBefore)?.length??0):0;
+    const textBefore=$from.parent.textBetween(0,$from.parentOffset,"\n",node=>node.type.name==="hardBreak"?"\n":"\uFFFC");
+    const slashLength=fromSlash?(slashCommandAtCaret(textBefore)?.length??0):0;
     let chain=editor.chain().focus();
     if(slashLength)chain=chain.deleteRange({from:$from.pos-slashLength,to:$from.pos});
     setSlashText(null);
@@ -553,10 +553,21 @@ function EditorPage() {
     {id:"page3",label:"Три новые страницы",icon:"▤3",keywords:["3 страницы","три листа"]},
     {id:"page5",label:"Пять новых страниц",icon:"▤5",keywords:["5 страниц","пять листов"]},
   ] as const;
-  const chooseBlock=(id:typeof blockChoices[number]["id"])=>{
-    if(id==="callout")insertWaveBlock("callout","important");
-    else if(id==="tip"||id==="warning"||id==="info")insertWaveBlock("callout",id);
-    else insertWaveBlock(id);
+  const chooseBlock=(id:typeof blockChoices[number]["id"],fromSlash=false)=>{
+    if(!editor||!editor.isEditable||editor.isDestroyed)return;
+    if(fromSlash){
+      const selection=editor.state.selection;
+      const caret=selection.$from;
+      const before=caret.parent.textBetween(0,caret.parentOffset,"\n",node=>node.type.name==="hardBreak"?"\n":"\uFFFC");
+      const actual=slashCommandAtCaret(before);
+      if(!selection.empty||slashText===null||!actual||actual.query!==slashText||
+        !matchingSlashCommands(blockChoices,actual.query).some(item=>item.id===id)){
+        setSlashText(null);return;
+      }
+    }
+    if(id==="callout")insertWaveBlock("callout","important",fromSlash);
+    else if(id==="tip"||id==="warning"||id==="info")insertWaveBlock("callout",id,fromSlash);
+    else insertWaveBlock(id,"important",fromSlash);
   };
   const visibleSlashChoices=slashText===null?[]:matchingSlashCommands(blockChoices,slashText);
   
@@ -1359,7 +1370,7 @@ function EditorPage() {
             role="listbox" aria-label="Быстрое меню вставки">
             {visibleSlashChoices.length?visibleSlashChoices.map((item,index)=><button type="button" key={item.id}
               role="option" aria-selected={slashActive===index}
-              onMouseDown={event=>event.preventDefault()} onClick={()=>chooseBlock(item.id)}
+              onPointerDown={event=>event.preventDefault()} onMouseDown={event=>event.preventDefault()} onClick={()=>chooseBlock(item.id,true)}
               className={"flex min-h-9 w-full items-center gap-2 rounded-lg px-3 text-left text-xs hover:bg-secondary "+
                 (slashActive===index?"bg-secondary font-semibold":"")}>
               <span className="w-5 text-center">{item.icon}</span>{item.label}
@@ -1830,7 +1841,7 @@ function EditorPage() {
               setSlashActive(current=>nextSlashIndex(visibleSlashChoices.length,current,event.key==="ArrowDown"?1:-1));
             }else if(event.key==="Enter"){
               event.preventDefault();event.stopPropagation();
-              chooseBlock(visibleSlashChoices[Math.min(slashActive,visibleSlashChoices.length-1)].id);
+              chooseBlock(visibleSlashChoices[Math.min(slashActive,visibleSlashChoices.length-1)].id,true);
             }
           }}
         >

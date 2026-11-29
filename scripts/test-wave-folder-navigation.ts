@@ -74,3 +74,6 @@ const cyclicPath=folderNavigationRows([{id:"a",name:"A",parentId:"b"},{id:"b",na
 assert.equal(cyclicPath.length,2);
 assert.equal(cyclicPath[0].path,"B / A");
 assert.equal(cyclicPath[1].path,"A / B");
+
+assert.deepEqual(folderNavigationRows(folders,new Set(["work"]),"Работа/Проекты/Android").map(r=>r.folder.id),["all","work","a","b"]);
+assert.deepEqual(folderNavigationRows(folders,new Set(), "Работа \\ Проекты \\ Android").map(r=>r.folder.id),["all","work","a","b"]);
