@@ -1,6 +1,6 @@
 import {strict as assert} from "node:assert";
 import {readFileSync} from "node:fs";
-import {paginateFolderNotes,validFolderNotePageSize,readFolderNotePageSize,saveFolderNotePageSize,readRememberedFolderPage,rememberFolderPage} from "../src/lib/folder-note-pages";
+import {folderPageForAnchor,selectFolderPage,paginateFolderNotes,validFolderNotePageSize,readFolderNotePageSize,saveFolderNotePageSize,readRememberedFolderPage,rememberFolderPage} from "../src/lib/folder-note-pages";
 const notes=Array.from({length:30},(_,i)=>({id:"n"+i,body:"private-"+i}));
 const first=paginateFolderNotes(notes,1);
 assert.deepEqual(first.items.map(n=>n.id),notes.slice(0,12).map(n=>n.id));
@@ -45,3 +45,14 @@ assert.equal(readRememberedFolderPage("folder-a","date",12),1,"Different sort mu
 assert.equal(readRememberedFolderPage("folder-a","manual",24),1,"Other page size must not inherit page");
 assert.equal(rememberFolderPage("folder-a","manual",12,-10),1);
 assert.equal(readRememberedFolderPage("folder-a","manual",12),1);
+
+assert.equal(folderPageForAnchor(25,24,50),2);
+assert.equal(folderPageForAnchor(13,48,50),1);
+assert.equal(folderPageForAnchor(49,12,30),3);
+assert.equal(folderPageForAnchor(0,12,0),1);
+const initialSelection=new Set(["n0","n29"]);
+const pageSelection=selectFolderPage(initialSelection,second.items,true);
+assert.equal(pageSelection.size,14);
+assert.deepEqual([...initialSelection],["n0","n29"]);
+assert.deepEqual([...selectFolderPage(pageSelection,second.items,false)],["n0","n29"]);
+assert.ok(ui.includes("Выбрать страницу"));

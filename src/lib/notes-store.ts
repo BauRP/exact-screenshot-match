@@ -528,7 +528,7 @@ export function moveNoteBefore(sourceId:string,targetId:string):boolean{
  const ordered=sortNotes(state.notes,state.sort);
  const from=ordered.findIndex(x=>x.id===sourceId),to=ordered.findIndex(x=>x.id===targetId);
  if(from<0||to<0)return false;
- if(ordered[from].pinned!==ordered[to].pinned||
+ if(Boolean(ordered[from].pinned)!==Boolean(ordered[to].pinned)||
     (ordered[from].folderId??"all")!==(ordered[to].folderId??"all"))return false;
  const [moving]=ordered.splice(from,1);
  ordered.splice(ordered.findIndex(x=>x.id===targetId),0,moving);
@@ -546,16 +546,17 @@ export function moveSelectedNotesByOne(noteIds:readonly string[],direction:"up"|
  if(direction!=="up"&&direction!=="down")return 0;
  const ids=new Set(noteIds);
  if(!ids.size)return 0;
- const groups=new Map<string,Note[]>();
- for(const note of sortNotes(state.notes,state.sort)){
+ const sorted=sortNotes(state.notes,state.sort);
+ const groups=new Map<string,{notes:Note[];slots:number[]}>();
+ sorted.forEach((note,slot)=>{
   const key=JSON.stringify([note.folderId??"all",Boolean(note.pinned)]);
-  const group=groups.get(key)??[];
-  group.push(note);
+  const group=groups.get(key)??{notes:[],slots:[]};
+  group.notes.push(note);group.slots.push(slot);
   groups.set(key,group);
- }
- let moved=0,rank=0;
+ });
+ let moved=0;
  const ranks=new Map<string,number>();
- for(const group of groups.values()){
+ for(const {notes:group,slots} of groups.values()){
   if(direction==="up"){
    for(let i=1;i<group.length;i++){
     if(ids.has(group[i].id)&&!ids.has(group[i-1].id)){
@@ -571,7 +572,7 @@ export function moveSelectedNotesByOne(noteIds:readonly string[],direction:"up"|
     }
    }
   }
-  for(const note of group)ranks.set(note.id,rank++);
+  group.forEach((note,index)=>ranks.set(note.id,slots[index]));
  }
  if(!moved)return 0;
  const next=state.notes.map(note=>({...note,manualOrder:ranks.get(note.id)}));
@@ -589,21 +590,21 @@ export function moveSelectedNotesToEdge(noteIds:readonly string[],edge:"top"|"bo
  const ids=new Set(noteIds);
  if(!ids.size)return 0;
  const sorted=sortNotes(state.notes,state.sort);
- const groups=new Map<string,Note[]>();
- for(const note of sorted){
+ const groups=new Map<string,{notes:Note[];slots:number[]}>();
+ sorted.forEach((note,slot)=>{
   const key=JSON.stringify([note.folderId??"all",Boolean(note.pinned)]);
-  const group=groups.get(key)||[];
-  group.push(note);
+  const group=groups.get(key)??{notes:[],slots:[]};
+  group.notes.push(note);group.slots.push(slot);
   groups.set(key,group);
- }
+ });
  const ranks=new Map<string,number>();
- let changed=0,rank=0;
- for(const group of groups.values()){
+ let changed=0;
+ for(const {notes:group,slots} of groups.values()){
   const selected=group.filter(note=>ids.has(note.id));
   const rest=group.filter(note=>!ids.has(note.id));
   const ordered=edge==="top"?[...selected,...rest]:[...rest,...selected];
   for(let i=0;i<ordered.length;i++)if(ordered[i]!==group[i])changed++;
-  for(const note of ordered)ranks.set(note.id,rank++);
+  ordered.forEach((note,index)=>ranks.set(note.id,slots[index]));
  }
  if(!changed)return 0;
  const next=state.notes.map(note=>({...note,manualOrder:ranks.get(note.id)}));

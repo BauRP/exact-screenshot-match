@@ -260,3 +260,6 @@ assert.equal(scopeState.doc.child(3).attrs.textDirection,"ltr");
 assert.equal(scopeState.doc.textContent,"مرحبا в первойשלום בשנייהEnglish in second");
 assert.ok(editor.includes('setWaveTextDirection(editor,"rtl","page")'));
 assert.ok(editor.includes('setWaveTextDirection(editor,"ltr","page")'));
+
+assert.ok(editor.includes('setWaveTextDirection(editor,"rtl","document")'));
+assert.ok(editor.includes('setWaveTextDirection(editor,"ltr","document")'));

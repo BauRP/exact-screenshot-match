@@ -47,3 +47,6 @@ assert.ok(paperAppearance("solid","lined","#111827").backgroundImage?.includes("
 assert.ok(paperAppearance("solid","margin","#111827").backgroundImage?.includes("251,113,133"));
 assert.equal(paperAppearance("solid","plain","#111827").backgroundImage,undefined);
 assert.ok(paperAppearance("lavender","margin").backgroundImage?.includes("216,79,90"));
+
+assert.ok(e.includes("paperAppearance(paperMood,rule.id,canvasBg)"));
+assert.ok(e.includes("aria-pressed={paperRule===rule.id}"));

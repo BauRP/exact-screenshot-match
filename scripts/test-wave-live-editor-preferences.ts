@@ -23,3 +23,6 @@ assert.ok(settings.includes('aria-label="Язык проверки правоп�
 // a proprietary dictionary or automatic word replacement.
 for(const script of ["العربية","עברית","فارسی","اردو"])
  assert.ok(pref.includes(script),"Language must be visible in the existing picker");
+
+assert.ok(editor.includes('aria-label="Язык правописания в редакторе"'));
+assert.ok(editor.includes("saveEditorPreferences({spellcheckLanguage:validSpellcheckLanguage(event.target.value)})"));

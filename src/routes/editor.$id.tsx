@@ -92,7 +92,7 @@ import { useT } from "@/lib/i18n";
 import { APP_FONTS, fontNameFromCss } from "@/lib/app-fonts";
 import { InNoteSearch, noteSearchKey, findWords } from "@/lib/in-note-search";
 import {replaceOneInNote,replaceAllInNote} from "@/lib/wave-find-replace";
-import { readEditorPreferences,saveEditorPreferences,toolbarPreset,EDITOR_PREFS_CHANGED,type EditorTool } from "@/lib/editor-preferences";
+import { readEditorPreferences,saveEditorPreferences,toolbarPreset,EDITOR_PREFS_CHANGED,SPELLCHECK_LANGUAGES,validSpellcheckLanguage,type EditorTool } from "@/lib/editor-preferences";
 import { WaveChecklistItem, type CheckShape } from "@/lib/wave-checklist";
 import {setAllChecklistItems,checklistCounts} from "@/lib/wave-checklist-batch";
 import {setSelectedChecklistShape,setSelectedTasksDone,continueSelectedChecklistItem,insertUncheckedChecklistBefore,insertUncheckedChecklistAfter,insertUncheckedChecklistRowsAfter,insertUncheckedChecklistRowsBefore,continueSelectedChecklistRows,convertSelectedChecklistBlocks,selectedSectionTaskCounts,setSelectedSectionTasksDone,currentPageTaskCounts,setCurrentPageTasksDone} from "@/lib/wave-checklist-actions";
@@ -1234,7 +1234,7 @@ function EditorPage() {
               {PAPER_MOODS.map(mood=><button type="button" key={mood.id}
                 onClick={()=>{setPaperMood(mood.id);if(mood.id!=="solid")setCanvasBg(mood.background);}}
                 className={`flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-secondary ${paperMood===mood.id?"text-primary":""}`}>
-                <span className="h-6 w-6 shrink-0 rounded-md border border-border" style={{background:mood.background,backgroundImage:mood.gradient||undefined}}/>
+                <span className="h-6 w-6 shrink-0 rounded-md border border-border" style={{backgroundColor:mood.id==="solid"?canvasBg:mood.background,...paperAppearance(mood.id,paperRule,mood.id==="solid"?canvasBg:mood.background)}}/>
                 {mood.name}
               </button>)}
             </PopoverContent>
@@ -1245,10 +1245,12 @@ function EditorPage() {
                 <Grid3X3 className="h-4 w-4"/>
               </button>
             </PopoverTrigger>
-            <PopoverContent align="start" className="w-48 rounded-xl p-2">
+            <PopoverContent align="start" className="w-56 rounded-xl p-2">
               <p className="px-2 py-1 text-xs font-semibold">Разметка листа</p>
-              {PAPER_RULES.map(rule=><button type="button" key={rule.id} onClick={()=>setPaperRule(rule.id)}
-                className={`flex min-h-11 w-full items-center rounded-lg px-2 text-left text-sm hover:bg-secondary ${paperRule===rule.id?"text-primary":""}`}>
+              {PAPER_RULES.map(rule=><button type="button" key={rule.id} onClick={()=>setPaperRule(rule.id)} aria-pressed={paperRule===rule.id}
+                className={`flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-secondary ${paperRule===rule.id?"text-primary":""}`}>
+                <span aria-hidden="true" className="h-10 w-12 shrink-0 rounded-md border border-border"
+                  style={{backgroundColor:canvasBg,...paperAppearance(paperMood,rule.id,canvasBg)}}/>
                 {rule.name}
               </button>)}
             </PopoverContent>
@@ -1641,6 +1643,26 @@ function EditorPage() {
           <button type="button" aria-label="Дублировать раздел" title="Дублировать раздел со всеми блоками" className="rounded-md border px-2 py-1 text-xs" onClick={()=>duplicateContainingWaveSection(editor)}>Раздел ⧉</button>
           <button type="button" aria-label="Вынести блок из раздела" title="Вынести блок из вложенного раздела" className="rounded-md border px-2 py-1 text-xs"
             onClick={()=>liftWaveBlock(editor,()=>selectedWaveBlockPos(editor))}>↗</button>
+           <label className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs">
+             <input type="checkbox" checked={prefs.spellcheck} onChange={event=>{
+               try{saveEditorPreferences({spellcheck:event.target.checked});}
+               catch{toast.error("Не удалось сохранить настройку правописания");}
+             }}/>Правописание
+           </label>
+           <select aria-label="Язык правописания в редакторе" value={prefs.spellcheckLanguage}
+             className="max-w-36 rounded-md border border-border bg-background px-2 py-1 text-xs"
+             onChange={event=>{
+               try{saveEditorPreferences({spellcheckLanguage:validSpellcheckLanguage(event.target.value)});}
+               catch{toast.error("Не удалось сохранить язык правописания");}
+             }}>
+             {SPELLCHECK_LANGUAGES.map(lang=><option key={lang.value} value={lang.value}>{lang.label}</option>)}
+           </select>
+           <button type="button" aria-label="Справа налево во всей заметке"
+             onMouseDown={event=>event.preventDefault()} className="rounded-md border px-2 py-1 text-xs"
+             onClick={()=>{const n=setWaveTextDirection(editor,"rtl","document");if(n)toast.success("Обновлено блоков: "+n);}}>Вся RTL</button>
+           <button type="button" aria-label="Слева направо во всей заметке"
+             onMouseDown={event=>event.preventDefault()} className="rounded-md border px-2 py-1 text-xs"
+             onClick={()=>{const n=setWaveTextDirection(editor,"ltr","document");if(n)toast.success("Обновлено блоков: "+n);}}>Вся LTR</button>
            <select aria-label="Профиль инструментов" defaultValue=""
              className="rounded-md border border-border bg-background px-2 py-1 text-xs"
              title="Выбрать кнопки для работы с текстом или медиа без изменения содержимого"

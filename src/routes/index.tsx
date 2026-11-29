@@ -52,7 +52,7 @@ import { Input } from "@/components/ui/input";
 import {Sheet,SheetContent,SheetHeader,SheetTitle} from "@/components/ui/sheet";
 import {noteCountsByFolder} from "@/lib/folder-tree-counts";
 import {folderNavigationRows,folderDisplayPath} from "@/lib/folder-navigation";
-import {paginateFolderNotes,readFolderNotePageSize,saveFolderNotePageSize,readRememberedFolderPage,rememberFolderPage,FOLDER_NOTE_PAGE_SIZES,type FolderNotePageSize} from "@/lib/folder-note-pages";
+import {folderPageForAnchor,selectFolderPage,paginateFolderNotes,readFolderNotePageSize,saveFolderNotePageSize,readRememberedFolderPage,rememberFolderPage,FOLDER_NOTE_PAGE_SIZES,type FolderNotePageSize} from "@/lib/folder-note-pages";
 import {
   addFolder,
   deleteFolder,
@@ -314,9 +314,10 @@ function Index() {
   };
   const changeFolderPageSize=(value:FolderNotePageSize)=>{
     const size=saveFolderNotePageSize(value);
+    const page=searchOpen?1:folderPageForAnchor(pagedNotes.from,size,pagedNotes.total);
     setFolderPageSize(size);
-    setFolderPage(1);
-    if(!searchOpen)rememberFolderPage(activeFolder,sort,size,1);
+    setFolderPage(page);
+    if(!searchOpen)rememberFolderPage(activeFolder,sort,size,page);
     notesViewportRef.current?.scrollTo({top:0,behavior:"auto"});
   };
 
@@ -722,6 +723,17 @@ function Index() {
                   </button>)}
                 </div>
               </section>}
+              {pagedNotes.items.length>0&&<div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+                <button type="button" className="rounded-md border border-border px-2 py-1.5"
+                  onClick={()=>setSelected(current=>selectFolderPage(current,pagedNotes.items,true))}
+                  disabled={pagedNotes.items.every(note=>selected.has(note.id))}>Выбрать страницу</button>
+                {pagedNotes.items.some(note=>selected.has(note.id))&&<button type="button"
+                  className="rounded-md border border-border px-2 py-1.5"
+                  onClick={()=>setSelected(current=>selectFolderPage(current,pagedNotes.items,false))}>Снять выбор страницы</button>}
+                {selected.size>0&&<button type="button" className="rounded-md border border-border px-2 py-1.5"
+                  onClick={()=>setSelected(new Set())}>Снять всё ({selected.size})</button>}
+                {selected.size>0&&<span aria-live="polite" className="text-muted-foreground">Всего выбрано: {selected.size}</span>}
+              </div>}
               <NotesGrid view={view} notes={pagedNotes.items} selected={selected} searchQuery={searchOpen?searchTerm:""} onToggle={toggleSelected} onOpen={openNote}
               onMove={(id,target)=>{try{if(moveNoteBefore(id,target))toast.success("Порядок заметок сохранён");}catch(error){toast.error(error instanceof Error?error.message:"Не удалось переместить");}}} />
               {pagedNotes.pageCount>1&&<FolderPageControls page={pagedNotes.page} pageCount={pagedNotes.pageCount}

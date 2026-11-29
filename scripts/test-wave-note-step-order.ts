@@ -45,3 +45,17 @@ const ui=readFileSync("src/routes/index.tsx","utf8");
 for(const term of ["moveSelectedNotesByOne([...selected]","Выбранные на одну выше","Выбранные на одну ниже","Переместить на уровень выше"])
  assert.ok(ui.includes(term),term);
 console.log("Multi-selection moves one position in own folder/pin group, atomically with rollback");
+
+ // Interleaved folder slots must remain fixed, not regroup into contiguous
+ // folders when reordering from the All Notes view.
+ refuseSort=false;
+ const between=db.createNote({title:"B middle",body:"Other",folderId:"home"});
+ db.setSort("alpha");
+ const allSorted=()=>db.sortNotes(JSON.parse(saved.get("sn.notes.v1")!),"manual");
+ const baseline=db.sortNotes(JSON.parse(saved.get("sn.notes.v1")!),"alpha");
+ const slots=baseline.map((n:any)=>n.folderId==="work"&&!n.pinned?"work":n.id);
+ assert.ok(db.moveSelectedNotesByOne([c.id],"up")>0);
+ assert.deepEqual(allSorted().map(n=>n.folderId==="work"&&!n.pinned?"work":n.id),slots);
+ assert.ok(db.moveSelectedNotesToEdge([d.id],"top")>0);
+ assert.deepEqual(allSorted().map(n=>n.folderId==="work"&&!n.pinned?"work":n.id),slots);
+ assert.ok(allSorted().some(n=>n.id===between.id));

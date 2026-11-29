@@ -56,3 +56,18 @@ export function paginateFolderNotes<T>(notes:readonly T[],pageNumber:number,size
  const items=notes.slice(start,start+size);
  return {items,page,pageCount,size,total,from:total?start+1:0,to:start+items.length};
 }
+
+/** Preserve the first visible note when the user changes the page size. */
+export function folderPageForAnchor(firstVisible:number,size:FolderNotePageSize,total:number):number{
+ const valid=validFolderNotePageSize(size);
+ if(!Number.isSafeInteger(total)||total<=0)return 1;
+ const anchor=Number.isSafeInteger(firstVisible)?Math.max(1,Math.min(total,firstVisible)):1;
+ return Math.floor((anchor-1)/valid)+1;
+}
+/** Bulk selection is limited to visible IDs; existing selection on other
+ * pages is preserved. No notes or saved ordering are mutated. */
+export function selectFolderPage<T extends {id:string}>(selected:ReadonlySet<string>,items:readonly T[],include:boolean):Set<string>{
+ const next=new Set(selected);
+ for(const item of items){if(include)next.add(item.id);else next.delete(item.id);}
+ return next;
+}
