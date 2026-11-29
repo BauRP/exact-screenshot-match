@@ -21,3 +21,5 @@ for(const marker of ['loadImageFile(id)','paintInk(ctx,node.getAttribute','canva
  assert.ok(renderer.includes(marker),marker);
 }
 console.log("DOCX photo, ink and drawing media packaging and XML validation passed");
+
+assert.ok(renderer.includes("fitExportPhoto(image!.naturalWidth,image!.naturalHeight,width,1500)"));

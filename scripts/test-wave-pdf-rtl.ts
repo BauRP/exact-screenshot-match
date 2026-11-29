@@ -11,3 +11,22 @@ for(const word of ['WaveTextDirection,','Направление текста с�
 for(const word of ['addGlobalAttributes','getAttribute("dir")','renderHTML'])assert.ok(direction.includes(word),word);
 assert.ok(check.includes('"Mod-Shift-Enter"'));
 console.log("PDF, RTL and checklist enhancements wired");
+
+import {fitExportPhoto,paginateExportRows,rasterHorizontalOffset,wrapExportText,type ExportLayoutRow} from "../src/lib/wave-export-layout";
+const row=(value:string,height:number,gap=0):ExportLayoutRow<string>=>({kind:"row",value,height,gap});
+assert.deepEqual(paginateExportRows([row("text",40,10),row("photo",55),{kind:"break"},row("next",25),{kind:"break"}],120,10,5),[[{value:"text",y:10,height:40}],[{value:"photo",y:10,height:55}],[{value:"next",y:10,height:25}],[]]);
+assert.deepEqual(paginateExportRows([row("a",50),row("b",50)],120,10,1),[[{value:"a",y:10,height:50},{value:"b",y:60,height:50}]]);
+assert.throws(()=>paginateExportRows([row("oversized",101)],120,10,2),/слишком велик/);
+assert.throws(()=>paginateExportRows([{kind:"break"},{kind:"break"}],120,10,2),/предел страниц/);
+assert.deepEqual(fitExportPhoto(100,1000,720,1200),{width:120,height:1200});
+assert.deepEqual(fitExportPhoto(2000,1000,600,1500),{width:600,height:300});
+assert.throws(()=>fitExportPhoto(0,100,500,1000));
+assert.equal(rasterHorizontalOffset("right",200,960,60),820);
+assert.equal(rasterHorizontalOffset("center",200,960,60),440);
+assert.deepEqual(wrapExportText("один\nдва\n\nтри",100,s=>s.length),["один","два","","три"]);
+assert.deepEqual(wrapExportText("abcdef",3,s=>s.length),["abc","def"]);
+assert.deepEqual(wrapExportText("hello world",5,s=>s.length),["hello","world"]);
+assert.ok(exp.includes('ctx.direction=value.direction;ctx.textAlign=value.align'));
+assert.ok(exp.includes('if(item.kind==="break"&&format==="pdf")'));
+assert.ok(exp.includes('await renderRasterPages(note,"pdf"'));
+assert.ok(!exp.includes("pageHeight-renderedHeight"));

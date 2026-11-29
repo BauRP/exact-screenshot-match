@@ -2,6 +2,7 @@
  * and freehand drawings into PNGs; no external image URL leaks private data. */
 import {loadImageFile} from "./image-files";
 import {paintInk} from "./wave-ink";
+import {fitExportPhoto} from "./wave-export-layout";
 
 export type WordMedia={bytes:Uint8Array;width:number;height:number};
 
@@ -50,11 +51,10 @@ export async function renderWordMedia(node:Element):Promise<WordMedia>{
   const rawWidth=photo?Number(node.getAttribute("data-width")):NaN;
   const displayWidth=Number.isFinite(rawWidth)&&rawWidth>0?rawWidth:320;
   const width=photo?Math.min(720,Math.max(120,displayWidth)):960;
-  const naturalHeight=photo?Math.max(1,image!.naturalHeight):600;
-  const height=Math.max(1,Math.min(1500,Math.round(photo?width*naturalHeight/Math.max(image!.naturalWidth,1):600)));
-  const factor=Math.min(1,Math.sqrt(1600000/(width*height)));
-  const w=Math.max(1,Math.round(width*factor)),h=Math.max(1,Math.round(height*factor));
-  const canvas=document.createElement("canvas");canvas.width=w;canvas.height=h;
+  const fitted=photo?fitExportPhoto(image!.naturalWidth,image!.naturalHeight,width,1500):{width,height:600};
+ const factor=Math.min(1,Math.sqrt(1600000/(fitted.width*fitted.height)));
+ const w=Math.max(1,Math.round(fitted.width*factor)),h=Math.max(1,Math.round(fitted.height*factor));
+ const canvas=document.createElement("canvas");canvas.width=w;canvas.height=h;
   const ctx=canvas.getContext("2d");
   if(!ctx)throw Error("Графический экспорт Word недоступен на телефоне");
   ctx.fillStyle="#ffffff";ctx.fillRect(0,0,w,h);

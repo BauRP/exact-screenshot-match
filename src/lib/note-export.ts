@@ -7,6 +7,8 @@ import {zip} from "fflate";
 import type {Note} from "./notes-store";
 import {loadImageFile} from "./image-files";
 import {paintInk} from "./wave-ink";
+import {directionForText} from "./wave-text-direction";
+import {fitExportPhoto,paginateExportRows,rasterHorizontalOffset,wrapExportText,type ExportAlign,type ExportDirection,type ExportLayoutRow} from "./wave-export-layout";
 import {renderWordMedia,wordImageParagraph,wordMediaRelationships,type WordMedia} from "./wave-docx-media";
 
 export type NoteExportFormat="txt"|"html"|"docx"|"png"|"pdf";
@@ -257,7 +259,17 @@ async function docxBlob(note:Note):Promise<Blob>{
  * Native .wnote remains the lossless editable format. Keep a strict pixel
  * budget for low-memory Android WebViews rather than creating giant canvases.
  */
-type ExportItem={kind:"text";text:string;heading:boolean}|{kind:"image";id:string;ink:string;width:number}|{kind:"drawing";ink:string};
+type ExportItem={kind:"text";text:string;heading:boolean;direction?:ExportDirection;align?:ExportAlign}|{kind:"image";id:string;ink:string;width:number;align:ExportAlign}|{kind:"drawing";ink:string}|{kind:"break"};
+function rasterTextStyle(el:Element):{direction:ExportDirection;align:ExportAlign}{
+ const saved=el.closest("[dir]")?.getAttribute("dir");
+ const direction=saved==="rtl"||saved==="ltr"?saved:directionForText(el.textContent||"");
+ const align=(el as HTMLElement).style?.textAlign;
+ return {direction,align:align==="center"||align==="left"||align==="right"?align:direction==="rtl"?"right":"left"};
+}
+function rasterInlineText(el:Element):string{
+ return Array.from(el.childNodes).map(child=>child.nodeType===3?child.textContent||"":
+  child.nodeType===1?(child as Element).tagName==="BR"?"\n":rasterInlineText(child as Element):"").join("");
+}
 function exportItems(note:Note):ExportItem[]{
  const body=parseBody(note),items:ExportItem[]=[];
  const visit=(node:Node):void=>{
@@ -278,11 +290,12 @@ function exportItems(note:Note):ExportItem[]{
    const id=el.getAttribute("data-image-id")||"";
    if(!/^[\w-]{1,128}$/.test(id))throw Error("У фотографии отсутствует идентификатор");
    const width=Number(el.getAttribute("data-width"))||320;
-   items.push({kind:"image",id,ink:el.getAttribute("data-ink")||"[]",width:Math.min(720,Math.max(120,width))});
+   const align=el.getAttribute("data-align");
+   items.push({kind:"image",id,ink:el.getAttribute("data-ink")||"[]",width:Math.min(720,Math.max(120,width)),align:align==="left"||align==="right"?align:"center"});
    return;
   }
   if(el.hasAttribute("data-wave-page-break")){
-   items.push({kind:"text",text:"— Новая страница —",heading:false});return;
+   items.push({kind:"break"});return;
   }
   if(el.hasAttribute("data-wave-drawing")){
    items.push({kind:"drawing",ink:el.getAttribute("data-wave-ink")||"[]"});
@@ -290,7 +303,7 @@ function exportItems(note:Note):ExportItem[]{
   }
   if(["H1","H2","H3","H4","H5","H6","P","LI","BLOCKQUOTE","PRE"].includes(tag)||
       el.getAttribute("data-type")==="wave-check-item"){
-   let value=el.textContent||"";
+   let value=rasterInlineText(el);
    if(el.getAttribute("data-type")==="wave-check-item")
      value=(el.getAttribute("data-done")==="true"?"☑ ":"☐ ")+value;
    else if(tag==="LI"){
@@ -301,7 +314,7 @@ function exportItems(note:Note):ExportItem[]{
        value=(Number.isSafeInteger(start)&&start>=1&&index>=0?(start+index)+". ":"• ")+value;
      }else value="• "+value;
    }
-   if(value.trim())items.push({kind:"text",text:value.trim(),heading:tag.startsWith("H")});
+   if(value.trim())items.push({kind:"text",text:value.trim(),heading:/^H[1-6]$/.test(tag),...rasterTextStyle(el)});
    return;
   }
   if(tag==="BR"){items.push({kind:"text",text:"",heading:false});return;}
@@ -327,99 +340,103 @@ async function loadExportImage(id:string):Promise<{image:HTMLImageElement;releas
   return {image,release:()=>URL.revokeObjectURL(url)};
  }catch(error){URL.revokeObjectURL(url);throw error;}
 }
-async function pngBlob(note:Note):Promise<Blob>{
+/** Each PDF page is rendered separately; no text or photo is sliced at a page edge. */
+async function renderRasterPages(note:Note,format:"png"|"pdf",onPage:(blob:Blob)=>Promise<void>):Promise<void>{
  const width=1080,pad=60,lineHeight=46,maxHeight=12000;
- const working=document.createElement("canvas");
- const measure=working.getContext("2d");
+ const heightLimit=format==="pdf"?Math.round(width*841.89/595.28):maxHeight;
+ const contentWidth=width-pad*2;
+ const working=document.createElement("canvas"),measure=working.getContext("2d");
  if(!measure)throw Error("Графический экспорт недоступен на устройстве");
- measure.font="30px sans-serif";
+ type RasterValue={kind:"text";text:string;font:number;direction:ExportDirection;align:ExportAlign}|
+  {kind:"image";id:string;ink:string;width:number;align:ExportAlign}|{kind:"drawing";ink:string};
+ const rows:ExportLayoutRow<RasterValue>[]=[];
+ const dimensions=new Map<string,{width:number;height:number}>();
  const items:ExportItem[]=[{kind:"text",text:note.title,heading:true},...exportItems(note)];
- type RenderLine={kind:"text";text:string;font:number;y:number}|{kind:"image"|"drawing";item:ExportItem;y:number;height:number};
- const rows:RenderLine[]=[];
- let cursor=pad;
- const addLine=(line:string,font:number)=>{
-  if(cursor+lineHeight+pad>maxHeight)throw Error("Заметка слишком длинная для PNG. Используйте Word или HTML");
-  rows.push({kind:"text",text:line,font,y:cursor});cursor+=lineHeight;
+ let consumedHeight=pad;
+ const push=(row:ExportLayoutRow<RasterValue>)=>{
+  if(row.kind==="row"){
+   consumedHeight+=row.height+row.gap;
+   if(consumedHeight>heightLimit*(format==="pdf"?30:1))throw Error("Заметка слишком длинная для этого экспорта. Используйте Word или HTML");
+  }
+  rows.push(row);
+  if(rows.length>20000)throw Error("Слишком много блоков для графического экспорта");
  };
- const photoCache=new Map<string,{image:HTMLImageElement;release:()=>void}>();
- try{
-  for(const item of items){
-   if(item.kind==="text"){
-    const font=item.heading?38:30;
-    measure.font=font+"px sans-serif";
-    let text="",hasText=false;
-    for(const word of item.text.split(/(\s+)/)){
-     if(!word)continue;
-     if(text&&measure.measureText(text+word).width>width-pad*2){
-      addLine(text.trimEnd(),font);text="";hasText=true;
-     }
-     for(const ch of word){
-      if(text&&measure.measureText(text+ch).width>width-pad*2){
-       addLine(text,font);text="";hasText=true;
-      }
-      text+=ch;
-     }
-    }
-    if(text||!hasText)addLine(text.trimEnd(),font);
-    cursor+=15;
-    continue;
-   }
-   let height=width-pad*2;
-   if(item.kind==="image"){
-    if(!photoCache.has(item.id))photoCache.set(item.id,await loadExportImage(item.id));
-    const image=photoCache.get(item.id)!.image;
-    height=Math.round((width-pad*2)*image.naturalHeight/Math.max(image.naturalWidth,1));
-    height=Math.max(80,Math.min(height,2500));
-   }else height=600;
-   if(cursor+height+pad>maxHeight)throw Error("Слишком много фотографий для одного PNG. Используйте .wnote");
-   rows.push({kind:item.kind,item,y:cursor,height});cursor+=height+22;
+ for(const item of items){
+  if(item.kind==="break"&&format==="pdf"){push({kind:"break"});continue;}
+  if(item.kind==="text"||item.kind==="break"){
+   const text=item.kind==="text"?item.text:"— Новая страница —";
+   const font=item.kind==="text"&&item.heading?38:30;
+   const direction=item.kind==="text"&&item.direction?item.direction:directionForText(text);
+   const align=item.kind==="text"&&item.align?item.align:direction==="rtl"?"right":"left";
+   measure.font=(font===38?"bold ":"")+font+"px sans-serif";
+   const lines=wrapExportText(text,contentWidth,s=>measure.measureText(s).width);
+   for(let i=0;i<lines.length;i++)push({kind:"row",height:lineHeight,gap:i===lines.length-1?15:0,
+    value:{kind:"text",text:lines[i],font,direction,align}});
+   continue;
   }
-  const canvas=document.createElement("canvas");
-  canvas.width=width;canvas.height=Math.max(320,cursor+pad);
+  if(item.kind==="image"){
+   let size=dimensions.get(item.id);
+   if(!size){
+    const loaded=await loadExportImage(item.id);
+    try{size={width:loaded.image.naturalWidth,height:loaded.image.naturalHeight};dimensions.set(item.id,size);}
+    finally{loaded.release();}
+   }
+   const fitted=fitExportPhoto(size.width,size.height,contentWidth*item.width/720,Math.min(2500,heightLimit-2*pad));
+   push({kind:"row",height:fitted.height,gap:22,value:{...item,width:fitted.width}});
+  }else push({kind:"row",height:600,gap:22,value:item});
+ }
+ const pages=paginateExportRows(rows,heightLimit,pad,format==="pdf"?30:1);
+ working.width=1;working.height=1;
+ for(const page of pages){
+  const canvas=document.createElement("canvas");canvas.width=width;
+  canvas.height=format==="pdf"?heightLimit:Math.max(320,(page.length?page[page.length-1].y+page[page.length-1].height:pad)+pad);
   const ctx=canvas.getContext("2d");if(!ctx)throw Error("Не удалось создать изображение");
-  const paper=note.style?.background||"";
-  ctx.fillStyle=isColor(paper)?paper:"#ffffff";
-  ctx.fillRect(0,0,canvas.width,canvas.height);
-  ctx.textBaseline="top";
-  for(const row of rows){
-   if(row.kind==="text"){
-    ctx.fillStyle=isColor(note.style?.color||"")?note.style!.color!:"#20242b";
-    ctx.font=(row.font===38?"bold ":"")+row.font+"px sans-serif";
-    ctx.fillText(row.text,pad,row.y);
-   }else if(row.item.kind==="drawing"){
-    ctx.fillStyle="#ffffff";ctx.fillRect(pad,row.y,width-pad*2,row.height);
-    paintInk(ctx,row.item.ink,pad,row.y,width-pad*2,row.height);
-   }else if(row.item.kind==="image"){
-    const pic=photoCache.get(row.item.id)!.image;
-    ctx.drawImage(pic,pad,row.y,width-pad*2,row.height);
-    paintInk(ctx,row.item.ink,pad,row.y,width-pad*2,row.height);
+  try{
+   const paper=note.style?.background||"";
+   ctx.fillStyle=isColor(paper)?paper:"#ffffff";ctx.fillRect(0,0,canvas.width,canvas.height);
+   ctx.textBaseline="top";
+   for(const row of page){
+    const value=row.value;
+    if(value.kind==="text"){
+     ctx.fillStyle=isColor(note.style?.color||"")?note.style!.color!:"#20242b";
+     ctx.font=(value.font===38?"bold ":"")+value.font+"px sans-serif";
+     ctx.direction=value.direction;ctx.textAlign=value.align;
+     ctx.fillText(value.text,value.align==="right"?width-pad:value.align==="center"?width/2:pad,row.y);
+    }else if(value.kind==="drawing"){
+     ctx.fillStyle="#ffffff";ctx.fillRect(pad,row.y,contentWidth,row.height);
+     paintInk(ctx,value.ink,pad,row.y,contentWidth,row.height);
+    }else{
+     const loaded=await loadExportImage(value.id);
+     try{
+      const x=rasterHorizontalOffset(value.align,value.width,contentWidth,pad);
+      ctx.drawImage(loaded.image,x,row.y,value.width,row.height);
+      paintInk(ctx,value.ink,x,row.y,value.width,row.height);
+     }finally{loaded.release();}
+    }
    }
-  }
-  return await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error("PNG не удалось сохранить")),"image/png"));
- }finally{
-  for(const loaded of photoCache.values())loaded.release();
+   const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error("PNG не удалось сохранить")),"image/png"));
+   await onPage(blob);
+  }finally{canvas.width=1;canvas.height=1;}
  }
 }
-/**
- * A real offline PDF built from the rendered PNG snapshot. Unlike .wnote it
- * is a non-editable visual copy, including images and handwritten annotations.
- * One compressed image is embedded once and clipped across consecutive A4
- * pages; this avoids repeatedly rasterizing the entire document.
- */
+async function pngBlob(note:Note):Promise<Blob>{
+ let result:Blob|undefined;
+ await renderRasterPages(note,"png",async blob=>{result=blob;});
+ if(!result)throw Error("PNG не удалось сохранить");
+ return result;
+}
 async function pdfBlob(note:Note):Promise<Blob>{
- const snapshot=await pngBlob(note);
  const {PDFDocument}=await import("pdf-lib");
  const pdf=await PDFDocument.create();
- const image=await pdf.embedPng(new Uint8Array(await snapshot.arrayBuffer()));
  const pageWidth=595.28,pageHeight=841.89;
- const renderedHeight=image.height*pageWidth/image.width;
- const pages=Math.ceil(renderedHeight/pageHeight);
- if(pages>30)throw Error("Заметка слишком длинная для PDF. Используйте Word");
- for(let i=0;i<pages;i++){
+ let total=0;
+ await renderRasterPages(note,"pdf",async snapshot=>{
+  total+=snapshot.size;
+  if(total>80*1024*1024)throw Error("PDF превышает 80 МБ. Используйте Word или разделите заметку");
+  const image=await pdf.embedPng(new Uint8Array(await snapshot.arrayBuffer()));
   const page=pdf.addPage([pageWidth,pageHeight]);
-  // The PDF page crop hides all portions outside the current page.
-  page.drawImage(image,{x:0,y:pageHeight-renderedHeight+i*pageHeight,width:pageWidth,height:renderedHeight});
- }
+  page.drawImage(image,{x:0,y:0,width:pageWidth,height:pageHeight});
+ });
  const bytes=await pdf.save({useObjectStreams:true});
  return new Blob([new Uint8Array(bytes)],{type:"application/pdf"});
 }
