@@ -4,7 +4,7 @@ import {useEffect,useRef,useState} from "react";
 import {loadImageFile} from "@/lib/image-files";
 import {WaveInkCanvas} from "@/components/editor/WaveInkCanvas";
 import {moveWaveBlock} from "@/lib/wave-block-motion";
-import {imageWidthForDrag} from "@/lib/wave-image-resize";
+import {imageWidthForDrag,photoWidthPreset,PHOTO_WIDTH_PRESETS} from "@/lib/wave-image-resize";
 import {copyWaveInk,pasteWaveInk} from "@/lib/wave-ink-transfer";
 import {safeImageDescription,MAX_WAVE_IMAGE_DESCRIPTION} from "@/lib/wave-image-description";
 
@@ -45,7 +45,8 @@ function ImageView({node,updateAttributes,deleteNode,editor,getPos}:NodeViewProp
  return <NodeViewWrapper data-image-id={id} className="wave-image-block my-3" contentEditable={false}>
    <div className="w-full max-w-full" style={{width:shownWidth+"px",marginLeft:align==="right"?"auto":align==="center"?"auto":0,marginRight:align==="left"?"auto":align==="center"?"auto":0}}>
     {src?<div className="relative aspect-auto w-full overflow-hidden rounded-xl">
-      <img src={src} alt={String(node.attrs.alt||"Фото в заметке")} draggable={false} className="block h-auto w-full" />
+      <img src={src} alt={String(node.attrs.alt||"Фото в заметке")} draggable={false} className="block h-auto w-full"
+        onError={()=>{setError(true);setSrc("");}} />
       <div className={annotating?"absolute inset-0":"pointer-events-none absolute inset-0"}>
         <WaveInkCanvas value={String(node.attrs.ink||"[]")} editable={editor.isEditable} active={annotating}
           onChange={ink=>updateAttributes({ink})}/>
@@ -93,7 +94,7 @@ function ImageView({node,updateAttributes,deleteNode,editor,getPos}:NodeViewProp
       }
     </div>:
       <div role="status" className="rounded-xl border border-border p-5 text-sm text-muted-foreground">
-        {error?<div className="flex flex-col items-center gap-2"><span>Фотография не найдена в памяти телефона</span><button type="button" className="rounded-lg border border-border px-3 py-2" onClick={()=>setRetry(value=>value+1)}>Повторить загрузку</button></div>:"Загрузка фотографии…"}
+        {error?<div className="flex flex-col items-center gap-2"><span>Не удалось открыть фотографию из памяти телефона</span><button type="button" className="rounded-lg border border-border px-3 py-2" onClick={()=>setRetry(value=>value+1)}>Повторить загрузку</button></div>:"Загрузка фотографии…"}
       </div>}
     {editor.isEditable&&<div className="mt-2 flex flex-wrap items-center justify-between gap-2">
       <label className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -131,6 +132,14 @@ function ImageView({node,updateAttributes,deleteNode,editor,getPos}:NodeViewProp
           }}/>
         <span>{shownWidth}px</span>
       </label>
+      <div className="flex flex-wrap gap-1" aria-label="Готовые размеры фотографии">
+        {PHOTO_WIDTH_PRESETS.map(preset=><button key={preset.id} type="button"
+          aria-pressed={width===preset.width} disabled={annotating||previewWidth!==null||sliderPreview!==null}
+          className="rounded-md border border-border px-2 py-1.5 text-xs disabled:opacity-40"
+          onClick={()=>{if(!editor.isEditable||editor.isDestroyed||resizeStart.current||sliderGesture.current)return;
+            const next=photoWidthPreset(preset.id);
+            if(next!==null&&next!==width)updateAttributes({width:next});}}>{preset.label}</button>)}
+      </div>
       <label className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
         <span className="shrink-0">Описание фото</span>
         <input type="text" aria-label="Описание фотографии"

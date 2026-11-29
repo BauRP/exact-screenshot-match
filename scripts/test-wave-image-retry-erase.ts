@@ -1,5 +1,5 @@
 import {strict as assert} from "node:assert";import {readFileSync} from "node:fs";
-import {imageWidthForDrag} from "../src/lib/wave-image-resize";
+import {imageWidthForDrag,photoWidthPreset,PHOTO_WIDTH_PRESETS} from "../src/lib/wave-image-resize";
 const image=readFileSync("src/components/editor/WaveImage.tsx","utf8");
 const canvas=readFileSync("src/components/editor/WaveInkCanvas.tsx","utf8");
 for(const mark of ["[retry,setRetry]","},[id,retry]);","Повторить загрузку","setRetry(value=>value+1)"])assert.ok(image.includes(mark),mark);
@@ -43,3 +43,8 @@ assert.ok(image.includes("sliderPreview??previewWidth??width"),
  "Image preview follows the active slider without changing saved data");
 assert.ok(image.includes("Math.max(120,Math.min(720,Number(node.attrs.width)||320))"),
  "Invalid saved image size must be bounded in the editor");
+
+assert.deepEqual(PHOTO_WIDTH_PRESETS.map(p=>photoWidthPreset(p.id)),[160,320,480,720]);
+assert.equal(photoWidthPreset("unknown"),null);
+assert.ok(image.includes("onError={()=>{setError(true);setSrc(\"\");}}"));
+assert.ok(image.includes("photoWidthPreset(preset.id)"));

@@ -2,3 +2,12 @@ import {strict as assert} from "node:assert";import {readFileSync} from "node:fs
 const audio=readFileSync("src/components/editor/AudioNode.tsx","utf8");
 for(const key of ["audioError","setReloadToken","Аудиофайл не найден","Не удалось воспроизвести аудио","onError={()=>setAudioError"])assert.ok(audio.includes(key),key);
 console.log("Audio missing-file, playback error and retry UI wired");
+import {boundedAudioPosition} from "../src/lib/wave-audio-position";
+assert.equal(boundedAudioPosition(-10,24.6),0);
+assert.equal(boundedAudioPosition(30,24.6),24.6);
+assert.equal(boundedAudioPosition(12.3,24.6),12.3);
+for(const value of [0,-1,Infinity,NaN])assert.equal(boundedAudioPosition(5,value),null);
+assert.equal(boundedAudioPosition(Infinity,24),null);
+assert.ok(audio.includes("skipBy(-10)"));
+assert.ok(audio.includes("skipBy(10)"));
+assert.ok(audio.includes("if(rafRef.current!==null)cancelAnimationFrame(rafRef.current)"));

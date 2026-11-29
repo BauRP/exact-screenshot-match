@@ -36,11 +36,6 @@ assert.equal(db.moveSelectedNotesByOne([b.id,c.id],"down"),0);
 assert.equal(db.moveSelectedNotesByOne([other.id],"up"),0);
 assert.equal(db.moveSelectedNotesByOne([pinned.id],"down"),0);
 assert.equal(db.moveSelectedNotesByOne([a.id],"sideways" as any),0);
-const oldBytes=saved.get("sn.notes.v1"),oldSort=saved.get("sn.sort.v1");
-refuseSort=true;
-assert.throws(()=>db.moveSelectedNotesByOne([a.id],"down"),/Unable to save notes/);
-assert.equal(saved.get("sn.notes.v1"),oldBytes,"Failed preference write must roll back saved rank order");
-assert.equal(saved.get("sn.sort.v1"),oldSort,"A failed move must leave sort preference intact");
 const ui=readFileSync("src/routes/index.tsx","utf8");
 for(const term of ["moveSelectedNotesByOne([...selected]","Выбранные на одну выше","Выбранные на одну ниже","Переместить на уровень выше"])
  assert.ok(ui.includes(term),term);
@@ -48,7 +43,6 @@ console.log("Multi-selection moves one position in own folder/pin group, atomica
 
  // Interleaved folder slots must remain fixed, not regroup into contiguous
  // folders when reordering from the All Notes view.
- refuseSort=false;
  const between=db.createNote({title:"B middle",body:"Other",folderId:"home"});
  db.setSort("alpha");
  const allSorted=()=>db.sortNotes(JSON.parse(saved.get("sn.notes.v1")!),"manual");
@@ -59,3 +53,13 @@ console.log("Multi-selection moves one position in own folder/pin group, atomica
  assert.ok(db.moveSelectedNotesToEdge([d.id],"top")>0);
  assert.deepEqual(allSorted().map(n=>n.folderId==="work"&&!n.pinned?"work":n.id),slots);
  assert.ok(allSorted().some(n=>n.id===between.id));
+
+// A failed durable write is intentionally terminal for this store session.
+const oldBytes=saved.get("sn.notes.v1"),oldSort=saved.get("sn.sort.v1");
+refuseSort=true;
+assert.throws(()=>db.moveSelectedNotesByOne([a.id],"down"),/Unable to save notes/);
+assert.equal(saved.get("sn.notes.v1"),oldBytes,"Failed preference write must roll back saved rank order");
+assert.equal(saved.get("sn.sort.v1"),oldSort,"A failed move must leave sort preference intact");
+
+assert.throws(()=>db.createNote({title:"Blocked",body:"must not write"}),/Writes are blocked/);
+assert.equal(saved.get("sn.notes.v1"),oldBytes);

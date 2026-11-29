@@ -6,6 +6,7 @@ import {
 } from "@tiptap/react";
 import { useEffect, useRef, useState } from "react";
 import { Pause, Play, Trash2 } from "lucide-react";
+import { boundedAudioPosition } from "@/lib/wave-audio-position";
 import { loadAudioFile } from "@/lib/audio-files";
 
 declare module "@tiptap/core" {
@@ -78,6 +79,8 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
   const [progress, setProgress] = useState(0);
 
   useEffect(() => {
+    audioRef.current?.pause();
+    setPlaying(false);setDuration(0);setProgress(0);setAudioError("");
     if (!src.startsWith("audiodb:")) {
       setPlaybackSrc(src);
       return;
@@ -100,10 +103,11 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
 
   useEffect(() => {
     return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-      try {
-        ctxRef.current?.close();
-      } catch {}
+      if (rafRef.current!==null) cancelAnimationFrame(rafRef.current);
+      rafRef.current=null;
+      audioRef.current?.pause();
+      try {void ctxRef.current?.close().catch(()=>undefined);} catch {}
+      ctxRef.current=null;sourceRef.current=null;analyserRef.current=null;
     };
   }, []);
 
@@ -157,9 +161,13 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
     const analyser = analyserRef.current;
     if(!analyser)return;
     const data = new Uint8Array(analyser.frequencyBinCount);
-    const ctx2d = cvs.getContext("2d")!;
+    const ctx2d = cvs.getContext("2d");
+    if(!ctx2d)return;
+    if(rafRef.current!==null)cancelAnimationFrame(rafRef.current);
+    void ctxRef.current?.resume().catch(()=>undefined);
 
     const tick = () => {
+      if(audio.paused||audio.ended){rafRef.current=null;return;}
       analyser.getByteFrequencyData(data);
       const { width, height } = cvs;
       ctx2d.clearRect(0, 0, width, height);
@@ -180,15 +188,15 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
   };
 
   const stopVisualizer = () => {
-    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    if (rafRef.current!==null) cancelAnimationFrame(rafRef.current);
     rafRef.current = null;
     drawIdle();
   };
 
   const toggle = async () => {
     const audio = audioRef.current;
-    if (!audio) return;
-    if (playing) {
+    if (!audio||!playbackSrc) return;
+    if (!audio.paused) {
       audio.pause();
     } else {
       try {
@@ -198,6 +206,14 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
     }
   };
 
+  const seekTo=(requested:number)=>{
+    const player=audioRef.current;
+    if(!player||!playbackSrc)return;
+    const at=boundedAudioPosition(requested,player.duration);
+    if(at===null)return;
+    try{player.currentTime=at;setProgress(at);}catch{setAudioError("Не удалось изменить позицию записи");}
+  };
+  const skipBy=(seconds:number)=>{const player=audioRef.current;if(player)seekTo(player.currentTime+seconds);};
   const fmt = (s: number) => {
     if (!isFinite(s)) return "0:00";
     const m = Math.floor(s / 60);
@@ -215,6 +231,7 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
         <button
           type="button"
           onClick={toggle}
+          disabled={!playbackSrc}
           className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-black hover:opacity-90"
           aria-label={playing ? "Пауза" : "Воспроизвести"}
         >
@@ -234,16 +251,24 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
           />
           <div className="flex items-center gap-2 text-xs">
             <label className="min-w-0 flex-1">Позиция записи
-              <input aria-label="Перемотка аудио" type="range" min={0} max={Number.isFinite(duration)&&duration>0?Math.ceil(duration):0}
-                step="1" value={Math.min(progress,Number.isFinite(duration)&&duration>0?Math.ceil(duration):0)}
+              <input aria-label="Перемотка аудио" type="range" min={0} max={Number.isFinite(duration)&&duration>0?duration:0}
+                step="0.1" value={boundedAudioPosition(progress,duration)??0}
                 disabled={!playbackSrc||!Number.isFinite(duration)||duration<=0}
-                onChange={event=>{const at=Number(event.target.value);const player=audioRef.current;if(player&&Number.isFinite(at)){player.currentTime=at;setProgress(at);}}}
+                onChange={event=>seekTo(Number(event.target.value))}
                 className="block w-full"/>
             </label>
             <select aria-label="Скорость воспроизведения" className="rounded-md bg-secondary p-1"
               value={speed} onChange={event=>{const rate=Number(event.target.value);setSpeed(rate);if(audioRef.current)audioRef.current.playbackRate=rate;}}>
               {[0.75,1,1.25,1.5,2].map(rate=><option key={rate} value={rate}>{rate}×</option>)}
             </select>
+          </div>
+          <div className="mt-1 flex flex-wrap gap-1 text-xs">
+            <button type="button" disabled={!playbackSrc||!Number.isFinite(duration)||duration<=0} aria-label="К началу аудиозаписи"
+              className="rounded-md border px-2 py-1 disabled:opacity-40" onClick={()=>seekTo(0)}>В начало</button>
+            <button type="button" disabled={!playbackSrc||!Number.isFinite(duration)||duration<=0} aria-label="Назад на 10 секунд"
+              className="rounded-md border px-2 py-1 disabled:opacity-40" onClick={()=>skipBy(-10)}>−10 сек.</button>
+            <button type="button" disabled={!playbackSrc||!Number.isFinite(duration)||duration<=0} aria-label="Вперёд на 10 секунд"
+              className="rounded-md border px-2 py-1 disabled:opacity-40" onClick={()=>skipBy(10)}>+10 сек.</button>
           </div>
           {audioError&&<div role="alert" className="mt-1 flex items-center gap-2 text-xs text-amber-300">
             <span>{audioError}</span>
@@ -271,10 +296,10 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
 
         <audio
           ref={audioRef}
-          src={playbackSrc}
+          src={playbackSrc||undefined}
           preload="metadata"
           onLoadedMetadata={(e) => {setDuration(e.currentTarget.duration);e.currentTarget.playbackRate=speed;setAudioError("");}}
-          onError={()=>setAudioError("Не удалось прочитать аудиофайл")}
+          onError={()=>setAudioError(playbackSrc?"Не удалось прочитать аудиофайл":"")}
           onTimeUpdate={(e) => setProgress(e.currentTarget.currentTime)}
           onPlay={() => {
             setPlaying(true);
