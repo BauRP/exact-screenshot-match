@@ -275,3 +275,11 @@ sectionState=sectionState.apply(sectionState.tr.setSelection(TextSelection.creat
 const beforeShared=sectionState.doc.toJSON();
 assert.equal(setWaveTextDirection(sectionEditor,"rtl","section"),0);
 assert.deepEqual(sectionState.doc.toJSON(),beforeShared);
+
+assert.equal(dirAttribute.parseHTML({getAttribute:()=> "auto",cloneNode:()=>({querySelectorAll:()=>[],textContent:"שלום"})}),"rtl");
+assert.equal(dirAttribute.parseHTML({getAttribute:()=> "auto",cloneNode:()=>({querySelectorAll:()=>[],textContent:"English"})}),"ltr");
+assert.equal(setWaveTextDirection(mock,"rtl","invalid" as any),0);
+state=EditorState.create({schema,doc:schema.nodes.doc.create(null,[make("paragraph","مرحبا")])});
+state=state.apply(state.tr.setSelection(TextSelection.create(state.doc,2)).setStoredMarks([mark]));
+assert.equal(setWaveTextDirection(mock,"rtl"),1);
+assert.deepEqual(state.storedMarks?.map(m=>m.type.name),["strong"]);

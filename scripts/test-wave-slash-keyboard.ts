@@ -1,6 +1,6 @@
 import {strict as assert} from "node:assert";
 import {readFileSync} from "node:fs";
-import {matchingSlashCommands,nextSlashIndex,slashCommandAtCaret} from "../src/lib/wave-slash-commands";
+import {matchingSlashCommands,nextSlashIndex,slashCommandAtCaret,slashAtSelection} from "../src/lib/wave-slash-commands";
 const list=[{id:"checklist",label:"Список дел"},{id:"heading",label:"Заголовок"},{id:"fold",label:"Сворачиваемый раздел"},{id:"date",label:"Дата"}];
 assert.deepEqual(matchingSlashCommands(list,"список").map(x=>x.id),["checklist"]);
 assert.deepEqual(matchingSlashCommands(list,"  ЗАГОЛОВОК  ").map(x=>x.id),["heading"]);
@@ -54,14 +54,14 @@ for(const invalid of ["https://example.com","a/b","text /задачи!","x/headi
  assert.equal(slashCommandAtCaret(invalid),null,invalid);
 }
 assert.deepEqual(matchingSlashCommands([{id:"x",label:"Ёлка"}],"елка").map(v=>v.id),["x"]);
-assert.ok(editor.includes("slashCommandAtCaret(before)?.query??null"));
-assert.ok(editor.includes("slashCommandAtCaret(textBefore)?.length"));
+assert.ok(editor.includes("slashAtSelection(currentEditor.state.selection)?.query??null"));
+assert.ok(editor.includes("slashAtSelection(editor.state.selection)?.length"));
 assert.ok(editor.includes('id:"checklist3"'));
 assert.ok(editor.includes('id:"checklist5"'));
 
-assert.ok(editor.includes("setSlashText(currentSelection.empty?slashCommandAtCaret(before)?.query??null:null)"),
+assert.ok(editor.includes("setSlashText(editor.isEditable?slashAtSelection(currentSelection)?.query??null:null)"),
  "Moving the cursor must close the stale slash palette");
-assert.ok(editor.includes("setSlashText(currentEditor.state.selection.empty?"),
+assert.ok(editor.includes("setSlashText(currentEditor.isEditable?slashAtSelection(currentEditor.state.selection)"),
  "Text selections must never leave an active insertion command");
 
 assert.ok(editor.includes('id:"checklist10"'),"Menu offers ten checkboxes at once");
@@ -80,3 +80,22 @@ assert.equal(slashCommandAtCaret("text /page\uFFFC"),null);
 assert.ok(editor.includes("!selection.empty||slashText===null||!actual||actual.query!==slashText"));
 assert.ok(editor.includes("chooseBlock(item.id,true)"));
 assert.ok(editor.includes("const slashLength=fromSlash?"));
+
+import {Schema} from "@tiptap/pm/model";
+import {TextSelection,EditorState} from "@tiptap/pm/state";
+const schema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"inline*"},codeBlock:{group:"block",content:"text*",code:true,marks:""},text:{group:"inline"}},marks:{waveTape:{},link:{},code:{code:true},strong:{}}});
+const atEnd=(node:any)=>{
+ const doc=schema.nodes.doc.create(null,[node]);
+ return EditorState.create({schema,doc,selection:TextSelection.create(doc,node.nodeSize-1)}).selection;
+};
+const paragraph=(text:string,marks:any[]=[])=>schema.nodes.paragraph.create(null,schema.text(text,marks));
+assert.deepEqual(slashAtSelection(atEnd(paragraph("текст /h6"))),{query:"h6",length:3});
+assert.equal(slashAtSelection(atEnd(schema.nodes.codeBlock.create(null,schema.text("/page")))),null);
+for(const name of ["waveTape","link","code"])assert.equal(slashAtSelection(atEnd(paragraph("/page",[schema.marks[name].create()]))),null);
+const mixed=schema.nodes.paragraph.create(null,[schema.text("/pa",[schema.marks.waveTape.create()]),schema.text("ge")]);
+assert.equal(slashAtSelection(atEnd(mixed)),null);
+assert.deepEqual(slashAtSelection(atEnd(paragraph("a".repeat(300)+" /h6"))),{query:"h6",length:3});
+assert.equal(slashAtSelection(atEnd(paragraph("a".repeat(300)+"/h6"))),null);
+for(const level of [4,5,6])assert.ok(editor.includes('chain.setHeading({level:'+level+'}).run()'));
+assert.ok(editor.includes("editor.view.composing"));
+assert.ok(editor.includes("event.keyCode===229"));

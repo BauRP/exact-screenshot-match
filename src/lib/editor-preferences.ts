@@ -122,3 +122,11 @@ export function toolbarVisibilityPatch(hidden:readonly EditorTool[],tool:EditorT
  if(!ALL.has(tool))return {hiddenToolbar:next};
  return {hiddenToolbar:visible?next.filter(id=>id!==tool):validHiddenToolbar([...next,tool])};
 }
+
+/** Keep valid regional dictionary variants; explicit user selection wins. */
+export function editorSpellcheckLang(preference:SpellcheckLanguage,documentLang:string):string{
+ if(preference!=="auto")return validSpellcheckLanguage(preference)==="auto"?"ru":preference;
+ const lang=documentLang.trim();
+ if(!lang||lang.length>80)return "ru";
+ try{return Intl.getCanonicalLocales(lang)[0]??"ru";}catch{return "ru";}
+}

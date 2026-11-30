@@ -6,7 +6,15 @@ export const WaveTextDirection=Extension.create({
   return [{types:["paragraph","heading","waveChecklistItem"],attributes:{
    textDirection:{
     default:"ltr",
-    parseHTML:element=>element.getAttribute("dir")?.trim().toLowerCase()==="rtl"?"rtl":"ltr",
+    parseHTML:element=>{
+     const dir=element.getAttribute("dir")?.trim().toLowerCase();
+     if(dir==="auto"){
+      const visible=element.cloneNode(true) as HTMLElement;
+      visible.querySelectorAll("[data-wave-tape]").forEach(node=>node.remove());
+      return directionForText(visible.textContent??"");
+     }
+     return dir==="rtl"?"rtl":"ltr";
+    },
     renderHTML:attrs=>attrs.textDirection==="rtl"?{dir:"rtl"}:{dir:"ltr"},
    },
   }}];
@@ -52,7 +60,7 @@ export function visibleTextForDirection(node:PMNode):string{
 export type WaveDirectionMode="ltr"|"rtl"|"auto";
 export type WaveDirectionScope="selection"|"document"|"page"|"section";
 export function setWaveTextDirection(editor:Editor,mode:WaveDirectionMode,scope:WaveDirectionScope="selection"):number{
- if(!editor.isEditable||editor.isDestroyed||!["ltr","rtl","auto"].includes(mode))return 0;
+ if(!editor.isEditable||editor.isDestroyed||!["ltr","rtl","auto"].includes(mode)||!["selection","document","page","section"].includes(scope))return 0;
  const {doc,selection}=editor.state;
  const from=selection.from,to=selection.to;
  const changes:{pos:number;attrs:Record<string,unknown>}[]=[];
@@ -108,6 +116,7 @@ export function setWaveTextDirection(editor:Editor,mode:WaveDirectionMode,scope:
  if(!changes.length)return 0;
  let transaction=editor.state.tr;
  for(const change of changes)transaction=transaction.setNodeMarkup(change.pos,undefined,change.attrs);
+ if(selection.empty&&editor.state.storedMarks)transaction.setStoredMarks(editor.state.storedMarks);
  editor.view.dispatch(transaction.scrollIntoView());
  return changes.length;
 }

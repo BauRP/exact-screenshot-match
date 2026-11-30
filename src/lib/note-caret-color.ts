@@ -5,10 +5,27 @@ type RGBA=[number,number,number,number];
 function parsePaperColor(value:string):RGBA|undefined{
  const input=value.trim().toLowerCase();
  if(input==="transparent")return [0,0,0,0];
+ if(input==="white")return [255,255,255,1];
+ if(input==="black")return [0,0,0,1];
  const hex=/^#([\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/i.exec(input);
  if(hex){
   const h=hex[1],full=h.length<=4?h.split("").map(c=>c+c).join(""):h;
   return [parseInt(full.slice(0,2),16),parseInt(full.slice(2,4),16),parseInt(full.slice(4,6),16),full.length===8?parseInt(full.slice(6,8),16)/255:1];
+ }
+ const hsl=/^hsla?\((.*)\)$/.exec(input);
+ if(hsl){
+  const parts=hsl[1].trim().split(/[\s,\/]+/);
+  if(parts.length!==3&&parts.length!==4)return undefined;
+  const hue=/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))(deg|turn|rad|grad)?$/.exec(parts[0]);
+  const percent=(s:string)=>/^(?:\d+(?:\.\d*)?|\.\d+)%$/.test(s)?Number(s.slice(0,-1))/100:NaN;
+  const s=percent(parts[1]),l=percent(parts[2]);
+  const a=parts.length===4?(parts[3].endsWith("%")?percent(parts[3]):/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(parts[3])?Number(parts[3]):NaN):1;
+  if(!hue||![s,l,a].every(v=>Number.isFinite(v)&&v>=0&&v<=1))return undefined;
+  const degrees=Number(hue[1])*(hue[2]==="turn"?360:hue[2]==="rad"?180/Math.PI:hue[2]==="grad" ? .9 : 1);
+  if(!Number.isFinite(degrees))return undefined;
+  const h=((degrees%360)+360)%360;
+  const channel=(n:number)=>{const k=(n+h/30)%12;return 255*(l-s*Math.min(l,1-l)*Math.max(-1,Math.min(k-3,9-k,1)));};
+  return [channel(0),channel(8),channel(4),a];
  }
  const rgb=/^rgba?\((.*)\)$/.exec(input);
  if(!rgb)return undefined;

@@ -24,7 +24,10 @@ assert.ok(editor.includes("await deleteAudioFile(audioId);"));
 assert.ok(editor.includes("createdAudioIdsRef.current.delete(audioId);"));
 assert.ok(editor.includes("if(imageSessionRef.current)alert"));
 const playback=readFileSync("src/components/editor/AudioNode.tsx","utf8");
-assert.ok(playback.includes("if(!AC)return;"),"Old Android WebViews must still play audio");
+const toggle=playback.slice(playback.indexOf("const toggle = async"),playback.indexOf("const seekTo="));
+assert.ok(toggle.includes("if(!ctxRef.current&&AC)ctxRef.current=new AC();"),"AudioContext is optional");
+assert.ok(toggle.indexOf("}catch{}")>=0&&toggle.indexOf("}catch{}")<toggle.indexOf("await audio.play();"),"HTML audio playback remains independent of optional Web Audio");
+assert.ok(playback.includes('if(!context||context.state!=="running")return;'),"Do not route sound into a suspended context");
 assert.ok(playback.includes("if(!analyser)return;"));
 assert.ok(playback.includes("Audio visualization is unavailable on this WebView"));
 

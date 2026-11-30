@@ -67,3 +67,11 @@ for(const mood of PAPER_MOODS.filter(m=>m.id!=="solid"))assert.equal(paperMoodBa
 assert.ok(e.includes("solidBackgroundRef.current=c"));
 assert.ok(e.includes("paperMoodBackground(mood,solidBackgroundRef.current)"));
 assert.ok(e.includes("aria-pressed={paperMood===mood.id}"));
+
+assert.equal(noteCaretColor("hsl(0 0% 100%)"),"#000000");
+assert.equal(noteCaretColor("hsl(0,0%,0%)"),"#FFFFFF");
+assert.equal(noteCaretColor("hsla(0,0%,0%,0.1)"),"#000000");
+assert.equal(noteCaretColor("hsl(.5turn 100% 50%)"),"#000000");
+assert.equal(noteCaretColor("hsl(0 0% 101%)"),"#FFFFFF");
+assert.equal(noteCaretColor("white"),"#000000");
+assert.equal(noteCaretColor("black"),"#FFFFFF");

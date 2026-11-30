@@ -1,3 +1,4 @@
+import {TextSelection,type Selection} from "@tiptap/pm/state";
 /** Small, pure command matching for the editor's slash palette.
  * Search covers localized labels and stable command IDs. The editor
  * remains offline and no text typed into a note is sent anywhere. */
@@ -45,4 +46,23 @@ export function slashNestedSection(){
 export function nextSlashIndex(length:number,current:number,direction:-1|1):number{
  if(!Number.isSafeInteger(length)||length<=0)return 0;
  return ((current+direction)%length+length)%length;
+}
+
+/** Slash commands are literal inside code, links and concealed answers. */
+export function slashAtSelection(selection:Selection):{query:string;length:number}|null{
+ if(!(selection instanceof TextSelection)||!selection.empty)return null;
+ const caret=selection.$from,parent=caret.parent;
+ if(!parent.isTextblock||parent.type.spec.code)return null;
+ const start=Math.max(0,caret.parentOffset-170);
+ const before=parent.textBetween(start,caret.parentOffset,"\n",node=>node.type.name==="hardBreak"?"\n":"\uFFFC");
+ const result=slashCommandAtCaret(before);
+ if(!result)return null;
+ const from=caret.parentOffset-result.length;
+ if(from<0)return null;
+ if(from===start&&start>0&&!/\s/u.test(parent.textBetween(start-1,start,"\n",node=>node.type.name==="hardBreak"?"\n":"\uFFFC")))return null;
+ let protectedText=false;
+ parent.nodesBetween(from,caret.parentOffset,node=>{
+  if(node.isText&&node.marks.some(mark=>mark.type.name==="waveTape"||mark.type.name==="link"||mark.type.spec.code||mark.type.name==="code"))protectedText=true;
+ });
+ return protectedText?null:result;
 }

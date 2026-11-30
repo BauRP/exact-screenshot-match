@@ -1,5 +1,5 @@
 import {strict as assert} from "node:assert";
-import {validSpellcheckLanguage} from "../src/lib/editor-preferences";
+import {validSpellcheckLanguage,editorSpellcheckLang} from "../src/lib/editor-preferences";
 import {readFileSync} from "node:fs";
 const pref=readFileSync("src/lib/editor-preferences.ts","utf8");
 const editor=readFileSync("src/routes/editor.$id.tsx","utf8");
@@ -16,7 +16,7 @@ assert.ok(liveSpellcheck.includes("observer.observe(document.documentElement"));
 
 for(const lang of ["ru","kk","en","ar","he","fa","ur"] as const)assert.equal(validSpellcheckLanguage(lang),lang);
 assert.equal(validSpellcheckLanguage("xx"),"auto");
-assert.ok(editor.includes('prefs.spellcheckLanguage==="auto"'));
+assert.ok(editor.includes('editorSpellcheckLang(prefs.spellcheckLanguage,document.documentElement.lang)'));
 assert.ok(settings.includes('aria-label="Язык проверки правописания"'));
 
 // Spellcheck uses OS dictionaries; selecting a script does not enable
@@ -26,3 +26,9 @@ for(const script of ["العربية","עברית","فارسی","اردو"])
 
 assert.ok(editor.includes('aria-label="Язык правописания в редакторе"'));
 assert.ok(editor.includes("saveEditorPreferences({spellcheckLanguage:validSpellcheckLanguage(event.target.value)})"));
+
+assert.equal(editorSpellcheckLang("auto","kk-kz"),"kk-KZ");
+assert.equal(editorSpellcheckLang("auto","en-gb"),"en-GB");
+assert.equal(editorSpellcheckLang("auto",""),"ru");
+assert.equal(editorSpellcheckLang("auto","bad_tag"),"ru");
+assert.equal(editorSpellcheckLang("ar","ru-RU"),"ar");

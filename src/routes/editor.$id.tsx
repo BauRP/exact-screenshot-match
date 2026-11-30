@@ -81,7 +81,7 @@ import {safeBrowserClipboardHtml,structuredPlainClipboardHtml,structuredMarkdown
 import {DOMParser as PMDOMParser,type Node as PMNode} from "@tiptap/pm/model";
 import { useFolders, type Folder } from "@/lib/folders-store";
 import {folderNavigationRows} from "@/lib/folder-navigation";
-import {matchingSlashCommands,nextSlashIndex,slashCommandAtCaret,slashBlankPages,slashNestedSection} from "@/lib/wave-slash-commands";
+import {matchingSlashCommands,nextSlashIndex,slashAtSelection,slashBlankPages,slashNestedSection} from "@/lib/wave-slash-commands";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -92,7 +92,7 @@ import { useT } from "@/lib/i18n";
 import { APP_FONTS, fontNameFromCss } from "@/lib/app-fonts";
 import { InNoteSearch, noteSearchKey, findWords } from "@/lib/in-note-search";
 import {replaceOneInNote,replaceAllInNote} from "@/lib/wave-find-replace";
-import { readEditorPreferences,saveEditorPreferences,toolbarPreset,toolbarVisibilityPatch,moveToolbarTool,TOOLBAR_TOOLS,EDITOR_PREFS_CHANGED,SPELLCHECK_LANGUAGES,validSpellcheckLanguage,type EditorTool } from "@/lib/editor-preferences";
+import { readEditorPreferences,saveEditorPreferences,toolbarPreset,toolbarVisibilityPatch,moveToolbarTool,TOOLBAR_TOOLS,EDITOR_PREFS_CHANGED,SPELLCHECK_LANGUAGES,validSpellcheckLanguage,editorSpellcheckLang,type EditorTool } from "@/lib/editor-preferences";
 import { WaveChecklistItem, type CheckShape } from "@/lib/wave-checklist";
 import {setAllChecklistItems,checklistCounts} from "@/lib/wave-checklist-batch";
 import {setSelectedChecklistShape,setSelectedTasksDone,continueSelectedListItem,insertUncheckedChecklistBefore,insertUncheckedChecklistAfter,insertUncheckedChecklistRowsAfter,insertUncheckedChecklistRowsBefore,continueSelectedChecklistRows,convertSelectedChecklistBlocks,convertSelectedListItemsToTasks,convertSelectedTasksToList,selectedSectionTaskCounts,setSelectedSectionTasksDone,currentPageTaskCounts,setCurrentPageTasksDone} from "@/lib/wave-checklist-actions";
@@ -384,10 +384,7 @@ function EditorPage() {
     // Draft only: nothing is written to storage until the checkmark is tapped.
     onUpdate: ({editor:currentEditor}) => {
       scheduleTick();
-      const {$from}=currentEditor.state.selection;
-      const before=$from.parent.textBetween(0,$from.parentOffset,"\n",node=>node.type.name==="hardBreak"?"\n":"\uFFFC");
-      setSlashText(currentEditor.state.selection.empty?
-        slashCommandAtCaret(before)?.query??null:null);
+      setSlashText(currentEditor.isEditable?slashAtSelection(currentEditor.state.selection)?.query??null:null);
     },
     onSelectionUpdate: ({ editor }) => {
       const { from, to } = editor.state.selection;
@@ -395,9 +392,7 @@ function EditorPage() {
       // The palette belongs to the caret's actual paragraph. Do not keep
       // a stale slash query when the user taps elsewhere or selects text.
       const currentSelection=editor.state.selection;
-      const $caret=currentSelection.$from;
-      const before=$caret.parent.textBetween(0,$caret.parentOffset,"\n",node=>node.type.name==="hardBreak"?"\n":"\uFFFC");
-      setSlashText(currentSelection.empty?slashCommandAtCaret(before)?.query??null:null);
+      setSlashText(editor.isEditable?slashAtSelection(currentSelection)?.query??null:null);
       const attrs = editor.getAttributes("textStyle");
       if (attrs.fontFamily) setCurrentFontFamily(attrs.fontFamily);
       if (attrs.fontSize) {
@@ -433,7 +428,7 @@ function EditorPage() {
     if(!editor||editor.isDestroyed)return;
     const update=()=>{
       editor.view.dom.setAttribute("spellcheck",prefs.spellcheck?"true":"false");
-      editor.view.dom.setAttribute("lang",prefs.spellcheckLanguage==="auto"?(document.documentElement.lang||"ru"):prefs.spellcheckLanguage);
+      editor.view.dom.setAttribute("lang",editorSpellcheckLang(prefs.spellcheckLanguage,document.documentElement.lang));
     };
     update();
     const observer=new MutationObserver(update);
@@ -503,7 +498,7 @@ function EditorPage() {
     requestAnimationFrame(()=>editor.view.dom.querySelector(".wave-find-current")?.scrollIntoView({block:"nearest"}));
   };
 
-  const insertWaveBlock=(kind:"quote"|"callout"|"fold"|"tape"|"date"|"separator"|"bullets"|"numbered"|"heading"|"heading1"|"heading3"|"paragraph"|"code"|"checklist"|"checklist3"|"checklist5"|"checklist10"|"page"|"page3"|"page5"|"gallery"|"camera"|"drawing"|"foldnested",callout:CalloutKind="important",fromSlash=false)=>{
+  const insertWaveBlock=(kind:"quote"|"callout"|"fold"|"tape"|"date"|"separator"|"bullets"|"numbered"|"heading"|"heading1"|"heading3"|"heading4"|"heading5"|"heading6"|"paragraph"|"code"|"checklist"|"checklist3"|"checklist5"|"checklist10"|"page"|"page3"|"page5"|"gallery"|"camera"|"drawing"|"foldnested",callout:CalloutKind="important",fromSlash=false)=>{
     if(!editor||!editor.isEditable||editor.isDestroyed)return;
     // Do not consume a slash query if the command cannot apply. In
     // particular the Tape command needs a real text selection.
@@ -522,8 +517,8 @@ function EditorPage() {
         if($from.node(depth).type.name==="waveFold")enclosing++;
       if(enclosing>3){toast("Не более пяти уровней вложенных разделов");return;}
     }
-    const textBefore=$from.parent.textBetween(0,$from.parentOffset,"\n",node=>node.type.name==="hardBreak"?"\n":"\uFFFC");
-    const slashLength=fromSlash?(slashCommandAtCaret(textBefore)?.length??0):0;
+    const slashLength=fromSlash?(slashAtSelection(editor.state.selection)?.length??0):0;
+    if(fromSlash&&!slashLength){setSlashText(null);return;}
     let chain=editor.chain().focus();
     if(slashLength)chain=chain.deleteRange({from:$from.pos-slashLength,to:$from.pos});
     setSlashText(null);
@@ -533,6 +528,9 @@ function EditorPage() {
     if(kind==="heading"){chain.toggleHeading({level:2}).run();return;}
     if(kind==="heading1"){chain.setHeading({level:1}).run();return;}
     if(kind==="heading3"){chain.setHeading({level:3}).run();return;}
+    if(kind==="heading4"){chain.setHeading({level:4}).run();return;}
+    if(kind==="heading5"){chain.setHeading({level:5}).run();return;}
+    if(kind==="heading6"){chain.setHeading({level:6}).run();return;}
     if(kind==="paragraph"){chain.setParagraph().run();return;}
     if(kind==="code"){chain.toggleCodeBlock().run();return;}
     if(kind==="checklist"){chain.insertContent({type:"waveChecklistItem",attrs:{shape:checkShape,done:false},content:[{type:"text",text:" "}]}).run();return;}
@@ -572,6 +570,9 @@ function EditorPage() {
     {id:"heading",label:"Заголовок 2",icon:"H2",keywords:["подзаголовок","h2"]},
     {id:"heading1",label:"Заголовок 1",icon:"H1",keywords:["главный","h1"]},
     {id:"heading3",label:"Заголовок 3",icon:"H3",keywords:["мелкий","h3"]},
+    {id:"heading4",label:"Заголовок 4",icon:"H4",keywords:["h4"]},
+    {id:"heading5",label:"Заголовок 5",icon:"H5",keywords:["h5"]},
+    {id:"heading6",label:"Заголовок 6",icon:"H6",keywords:["h6"]},
     {id:"paragraph",label:"Обычный текст",icon:"¶",keywords:["абзац","paragraph","сбросить стиль"]},
     {id:"code",label:"Блок кода",icon:"</>",keywords:["код","программа","code","моноширинный"]},
     {id:"callout",label:"Важно",icon:"!"},
@@ -595,9 +596,7 @@ function EditorPage() {
     if(!editor||!editor.isEditable||editor.isDestroyed)return;
     if(fromSlash){
       const selection=editor.state.selection;
-      const caret=selection.$from;
-      const before=caret.parent.textBetween(0,caret.parentOffset,"\n",node=>node.type.name==="hardBreak"?"\n":"\uFFFC");
-      const actual=slashCommandAtCaret(before);
+      const actual=slashAtSelection(selection);
       if(!selection.empty||slashText===null||!actual||actual.query!==slashText||
         !matchingSlashCommands(blockChoices,actual.query).some(item=>item.id===id)){
         setSlashText(null);return;
@@ -1994,7 +1993,9 @@ function EditorPage() {
           className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-border p-3 shadow-inner transition-colors [-webkit-overflow-scrolling:touch]"
           style={{ backgroundColor: canvasBg, ...paperAppearance(paperMood,paperRule,canvasBg) }}
           onKeyDownCapture={event=>{
-            if(slashText===null||event.nativeEvent.isComposing)return;
+            if(slashText===null||event.nativeEvent.isComposing||event.keyCode===229||!editor||editor.isDestroyed||!editor.isEditable||editor.view.composing)return;
+            if(slashAtSelection(editor.state.selection)?.query!==slashText){setSlashText(null);return;}
+            if(!(event.target instanceof window.Node)||!editor.view.dom.contains(event.target))return;
             if(event.key==="Escape"){
               event.preventDefault();event.stopPropagation();setSlashText(null);return;
             }
