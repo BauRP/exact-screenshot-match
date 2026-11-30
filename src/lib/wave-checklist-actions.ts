@@ -3,6 +3,8 @@ import {Fragment,type Node as PMNode} from "@tiptap/pm/model";
 import {waveChildOffset} from "./wave-block-motion";
 import {TextSelection,NodeSelection} from "@tiptap/pm/state";
 import {canSplit} from "@tiptap/pm/transform";
+import {splitListItem,liftListItem} from "@tiptap/pm/schema-list";
+import {selectedFoldSection} from "./wave-section-batch";
 import type {CheckShape} from "./wave-checklist";
 import {topLevelPageRanges} from "./wave-page-actions";
 
@@ -257,15 +259,7 @@ export function continueSelectedChecklistRows(editor:Editor):number{
  * a section into plain text or into a different nested section must not
  * silently mark the first section's tasks as completed. */
 function selectedChecklistSection(editor:Editor):{node:PMNode;pos:number}|undefined{
- const {selection}=editor.state,{$from,$to}=selection;
- for(let depth=$from.depth;depth>0;depth--){
-  const node=$from.node(depth);
-  if(node.type.name!=="waveFold")continue;
-  if(!selection.empty&&($to.depth<depth||$to.node(depth)!==node||$from.start(depth)!==$to.start(depth)))
-   return undefined;
-  return {node,pos:$from.before(depth)};
- }
- return undefined;
+ return selectedFoldSection(editor);
 }
 
 /** Return the innermost containing section; mixed-section selections have
@@ -402,4 +396,29 @@ export function convertSelectedChecklistBlocks(
  else if(selection instanceof NodeSelection){const node=tr.doc.nodeAt(selection.from);if(node&&NodeSelection.isSelectable(node))tr.setSelection(NodeSelection.create(tr.doc,selection.from));}
  editor.view.dispatch(tr);
  return replacements.length;
+}
+
+/** Touch equivalent of Enter for the existing checklist, bullet and numbered
+ * lists. A selected range is never deleted by this explicit toolbar action.
+ * Keep paragraph attributes and typing marks when splitting an ordinary item. */
+export function continueSelectedListItem(editor:Editor):boolean{
+ if(!editor.isEditable||editor.isDestroyed||!editor.state.selection.empty)return false;
+ const {state}=editor,{$from}=state.selection,paragraph=$from.parent;
+ if(paragraph.type.name==="waveChecklistItem")return continueSelectedChecklistItem(editor);
+ if(!(state.selection instanceof TextSelection)||paragraph.type.name!=="paragraph"||$from.depth<3)return false;
+ const item=$from.node($from.depth-1),list=$from.node($from.depth-2);
+ if(item.type.name!=="listItem"||!["bulletList","orderedList"].includes(list.type.name))return false;
+ const empty=paragraph.content.size===0;
+ // Do not lift an empty paragraph if its item contains another paragraph or nested list.
+ if(empty&&item.childCount!==1)return false;
+ const command=empty?liftListItem(item.type):splitListItem(item.type);
+ return command(state,tr=>{
+  const next=tr.selection.$from;
+  if(next.parent.type===paragraph.type&&next.depth>0){
+   if(!next.parent.hasMarkup(paragraph.type,paragraph.attrs,paragraph.marks))
+    tr.setNodeMarkup(next.before(),undefined,paragraph.attrs,paragraph.marks);
+   tr.ensureMarks(state.storedMarks??$from.marks());
+  }
+  editor.view.dispatch(tr.scrollIntoView());
+ });
 }

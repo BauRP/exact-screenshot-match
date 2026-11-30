@@ -122,23 +122,37 @@ export function setFoldSectionsToDepth(editor:Editor,visibleDepth:number):number
  * Leave the selected section itself and other branches unchanged. One Undo. */
 export function setSelectedFoldSubsections(editor:Editor,collapsed:boolean):number{
  if(!editor.isEditable||editor.isDestroyed)return 0;
- const {state}=editor,{selection}=state,{$from,$to}=selection;
+ const {state}=editor;
+ const selected=selectedFoldSection(editor);
+ if(!selected)return 0;
+ const {node:section,pos}=selected;
+ const start=pos+1;
+ const changes:{pos:number;attrs:Record<string,unknown>}[]=[];
+ section.descendants((node,offset)=>{
+  if(node.type.name==="waveFold"&&node.attrs.collapsed!==collapsed)
+   changes.push({pos:start+offset,attrs:{...node.attrs,collapsed}});
+ });
+ if(!changes.length)return 0;
+ let tr=state.tr;
+ for(const item of changes)tr=tr.setNodeMarkup(item.pos,undefined,item.attrs);
+ if(!tr.doc.type.validContent(tr.doc.content))return 0;
+ dispatchFoldChange(editor,tr);
+ return changes.length;
+}
+
+/** A selected section header is meaningful even after its contents have
+ * been collapsed and the caret was moved to a NodeSelection. Text ranges
+ * still require the same innermost containing section on both ends. */
+export function selectedFoldSection(editor:Editor):{node:PMNode;pos:number}|undefined{
+ if(editor.isDestroyed)return undefined;
+ const {selection}=editor.state,{$from,$to}=selection;
+ if(selection instanceof NodeSelection&&selection.node.type.name==="waveFold")
+  return {node:selection.node,pos:selection.from};
  for(let depth=$from.depth;depth>0;depth--){
-  const section=$from.node(depth);
-  if(section.type.name!=="waveFold")continue;
-  if(!selection.empty&&($to.depth<depth||$to.node(depth)!==section||$from.start(depth)!==$to.start(depth)))return 0;
-  const start=$from.before(depth)+1;
-  const changes:{pos:number;attrs:Record<string,unknown>}[]=[];
-  section.descendants((node,offset)=>{
-   if(node.type.name==="waveFold"&&node.attrs.collapsed!==collapsed)
-    changes.push({pos:start+offset,attrs:{...node.attrs,collapsed}});
-  });
-  if(!changes.length)return 0;
-  let tr=state.tr;
-  for(const item of changes)tr=tr.setNodeMarkup(item.pos,undefined,item.attrs);
-  if(!tr.doc.type.validContent(tr.doc.content))return 0;
-  dispatchFoldChange(editor,tr);
-  return changes.length;
+  const node=$from.node(depth);
+  if(node.type.name!=="waveFold")continue;
+  if(!selection.empty&&($to.depth<depth||$to.node(depth)!==node||$from.start(depth)!==$to.start(depth)))return undefined;
+  return {node,pos:$from.before(depth)};
  }
- return 0;
+ return undefined;
 }
