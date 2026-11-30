@@ -58,5 +58,5 @@ fail=true;
 assert.throws(()=>db.undoNoteCardChanges("cardColor",failureUndo),/Unable to save notes/);
 assert.equal(storage.get("sn.notes.v1"),saved);
 assert.notEqual(saved,beforeFailed);
-assert.ok(home.includes('label:"Отменить"'));
+assert.ok(home.includes('label:redo?"Повторить":"Отменить"'));
 assert.ok(home.includes('undoNoteCardChanges(field,entries)'));

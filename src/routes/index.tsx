@@ -84,6 +84,12 @@ import {
   setSelectedNotesPinned,
   noteCardUndoEntries,
   undoNoteCardChanges,
+  reverseNoteCardChanges,
+  captureNoteOrder,
+  restoreNoteOrder,
+  noteOrderNeighbors,
+  type NoteOrderSnapshot,
+  type NoteCardChange,
   type NoteCardField,
   setSort,
   setView,
@@ -237,17 +243,37 @@ function Index() {
 
   const selectedNotes = notes.filter((n) => selected.has(n.id));
   // Retain only small field snapshots for Undo, never a previous note body.
-  const notifyCardChange=(message:string,field:NoteCardField,value:string|boolean|undefined)=>{
-    const entries=noteCardUndoEntries(selectedNotes,field,value);
+  const showCardHistory=(message:string,field:NoteCardField,entries:NoteCardChange[],redo=false)=>{
     let used=false;
-    toast.success(message,{action:{label:"Отменить",onClick:()=>{
+    toast.success(message,{action:{label:redo?"Повторить":"Отменить",onClick:()=>{
       if(used)return;
       try{
         const count=undoNoteCardChanges(field,entries);
         used=true;
-        if(count)toast.success("Изменение отменено");
-      }catch(error){toast.error(error instanceof Error?error.message:"Не удалось отменить изменение");}
+        if(count)showCardHistory(redo?"Изменение повторено":"Изменение отменено",field,reverseNoteCardChanges(entries),!redo);
+      }catch(error){toast.error(error instanceof Error?error.message:"Не удалось изменить заметки");}
     }}});
+  };
+  const notifyCardChange=(message:string,field:NoteCardField,value:string|boolean|undefined)=>{
+    showCardHistory(message,field,noteCardUndoEntries(selectedNotes,field,value));
+  };
+  const showOrderHistory=(message:string,expected:NoteOrderSnapshot,target:NoteOrderSnapshot,redo=false)=>{
+    let used=false;
+    toast.success(message,{action:{label:redo?"Повторить":"Отменить",onClick:()=>{
+      if(used)return;
+      try{
+        const changed=restoreNoteOrder(expected,target);
+        used=true;
+        if(changed)showOrderHistory(redo?"Порядок повторён":"Порядок восстановлен",target,expected,!redo);
+      }catch(error){toast.error(error instanceof Error?error.message:"Не удалось восстановить порядок");}
+    }}});
+  };
+  const reorderWithHistory=(change:()=>boolean|number,message:string)=>{
+    if(copyLock.current||transferLock.current)return false;
+    const before=captureNoteOrder();
+    const count=change();
+    if(count)showOrderHistory(message,captureNoteOrder(),before);
+    return count;
   };
   const selectedFolderId=selectedNotes.length&&selectedNotes.every(note=>
     (note.folderId??"all")===(selectedNotes[0].folderId??"all"))
@@ -592,16 +618,16 @@ function Index() {
                       <DropdownMenuItem disabled={copyBusy||transferBusy||selectedNotes.every(note=>!note.pinned)} onClick={()=>{try{const count=setSelectedNotesPinned([...selected],false);if(count){notifyCardChange("Откреплено заметок: "+count,"pinned",false);setSelected(new Set());}}catch(error){toast.error(error instanceof Error?error.message:"Не удалось открепить заметки");}}} className="min-h-10 gap-2">
                         Открепить выбранные
                       </DropdownMenuItem>
-                      <DropdownMenuItem onClick={()=>{try{const count=moveSelectedNotesToEdge([...selected],"top");setSelected(new Set());if(count)toast.success("Заметки перемещены вверх");}catch(error){toast.error(error instanceof Error?error.message:"Не удалось изменить порядок");}}} className="min-h-10 gap-2">
+                      <DropdownMenuItem onClick={()=>{try{const count=reorderWithHistory(()=>moveSelectedNotesToEdge([...selected],"top"),"Заметки перемещены вверх");if(count)setSelected(new Set());}catch(error){toast.error(error instanceof Error?error.message:"Не удалось изменить порядок");}}} className="min-h-10 gap-2">
                         Выбранные в начало
                       </DropdownMenuItem>
-                      <DropdownMenuItem onClick={()=>{try{const count=moveSelectedNotesToEdge([...selected],"bottom");setSelected(new Set());if(count)toast.success("Заметки перемещены вниз");}catch(error){toast.error(error instanceof Error?error.message:"Не удалось изменить порядок");}}} className="min-h-10 gap-2">
+                      <DropdownMenuItem onClick={()=>{try{const count=reorderWithHistory(()=>moveSelectedNotesToEdge([...selected],"bottom"),"Заметки перемещены вниз");if(count)setSelected(new Set());}catch(error){toast.error(error instanceof Error?error.message:"Не удалось изменить порядок");}}} className="min-h-10 gap-2">
                         Выбранные в конец
                       </DropdownMenuItem>
-                      <DropdownMenuItem onClick={()=>{try{const count=moveSelectedNotesByOne([...selected],"up");if(count)toast.success("Поднято заметок: "+count);else toast("Выбранные заметки уже наверху");}catch(error){toast.error(error instanceof Error?error.message:"Не удалось поднять заметки");}}} className="min-h-10 gap-2">
+                      <DropdownMenuItem onClick={()=>{try{const count=reorderWithHistory(()=>moveSelectedNotesByOne([...selected],"up"),"Заметки подняты");if(!count)toast("Выбранные заметки уже наверху");}catch(error){toast.error(error instanceof Error?error.message:"Не удалось поднять заметки");}}} className="min-h-10 gap-2">
                         Выбранные на одну выше
                       </DropdownMenuItem>
-                      <DropdownMenuItem onClick={()=>{try{const count=moveSelectedNotesByOne([...selected],"down");if(count)toast.success("Опущено заметок: "+count);else toast("Выбранные заметки уже внизу");}catch(error){toast.error(error instanceof Error?error.message:"Не удалось опустить заметки");}}} className="min-h-10 gap-2">
+                      <DropdownMenuItem onClick={()=>{try{const count=reorderWithHistory(()=>moveSelectedNotesByOne([...selected],"down"),"Заметки опущены");if(!count)toast("Выбранные заметки уже внизу");}catch(error){toast.error(error instanceof Error?error.message:"Не удалось опустить заметки");}}} className="min-h-10 gap-2">
                         Выбранные на одну ниже
                       </DropdownMenuItem>
                       <DropdownMenuItem disabled={copyBusy||transferBusy} onClick={()=>setColorDialog(true)} className="min-h-10 gap-2">
@@ -787,7 +813,7 @@ function Index() {
                 {selected.size>0&&<span aria-live="polite" className="text-muted-foreground">Всего выбрано: {selected.size}</span>}
               </div>}
               <NotesGrid view={view} notes={pagedNotes.items} selected={selected} searchQuery={searchOpen?searchTerm:""} onToggle={toggleSelected} onOpen={openNote}
-              onMove={(id,target)=>{try{if(moveNoteBefore(id,target))toast.success("Порядок заметок сохранён");}catch(error){toast.error(error instanceof Error?error.message:"Не удалось переместить");}}} />
+              onMove={(id,target)=>{try{reorderWithHistory(()=>moveNoteBefore(id,target),"Порядок заметок сохранён");}catch(error){toast.error(error instanceof Error?error.message:"Не удалось переместить");}}} />
               {pagedNotes.pageCount>1&&<FolderPageControls page={pagedNotes.page} pageCount={pagedNotes.pageCount}
                 from={pagedNotes.from} to={pagedNotes.to} total={pagedNotes.total} size={folderPageSize}
                 onPageChange={changeFolderPage} onSizeChange={changeFolderPageSize}/>}
@@ -1442,8 +1468,9 @@ function NotesGrid({
         ? "flex flex-col gap-2"
         : "flex flex-col gap-3 md:grid md:grid-cols-2 md:gap-4 lg:grid-cols-3"}>
       <div className="col-span-full min-w-0"><NativeAdCard slotKey="home-first" /></div>
-      {notes.map((note, index) => (
-        <Fragment key={note.id}>
+      {notes.map((note, index) => {
+        const neighbours=noteOrderNeighbors(notes,note.id);
+        return <Fragment key={note.id}>
           <NoteCard
             searchQuery={searchQuery}
             note={note}
@@ -1453,18 +1480,18 @@ function NotesGrid({
             onToggle={() => onToggle(note.id)}
             onOpen={() => onOpen(note)}
             onMove={targetId=>onMove(note.id,targetId)}
-            canMoveUp={index>0&&notes[index-1].pinned===note.pinned&&(notes[index-1].folderId??"all")===(note.folderId??"all")}
-            canMoveDown={index<notes.length-1&&notes[index+1].pinned===note.pinned&&(notes[index+1].folderId??"all")===(note.folderId??"all")}
-            onMoveUp={()=>{if(index>0)onMove(note.id,notes[index-1].id);}}
-            onMoveDown={()=>{if(index<notes.length-1)onMove(notes[index+1].id,note.id);}}
+            canMoveUp={!!neighbours.previous}
+            canMoveDown={!!neighbours.next}
+            onMoveUp={()=>{if(neighbours.previous)onMove(note.id,neighbours.previous);}}
+            onMoveDown={()=>{if(neighbours.next)onMove(neighbours.next,note.id);}}
           />
           {(index + 1) % 5 === 0 && (
             <div className="col-span-full min-w-0">
               <NativeAdCard slotKey={`home-after-${Math.floor((index + 1) / 5) * 5}`} />
             </div>
           )}
-        </Fragment>
-      ))}
+        </Fragment>;
+      })}
     </div>
   );
 }

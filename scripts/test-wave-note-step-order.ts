@@ -63,6 +63,27 @@ console.log("Multi-selection moves one position in own folder/pin group, atomica
  assert.equal(writes,singleWrites);
  assert.equal(db.moveNoteBefore(d.id,a.id),true);
  assert.deepEqual(allSorted().map(n=>n.folderId==="work"&&!n.pinned?"work":n.id),singleSlots);
+ // Undo restores the exact old ranks and sort but preserves later text.
+ db.setSort("alpha");
+ const originalOrder=db.captureNoteOrder();
+ assert.equal(db.moveNoteBefore(d.id,a.id),true);
+ const changedOrder=db.captureNoteOrder();
+ db.updateNote(a.id,{body:"edited later"});
+ const historyWrites=writes;
+ assert.equal(db.restoreNoteOrder(changedOrder,originalOrder),true);
+ assert.equal(writes,historyWrites+1);
+ assert.equal(saved.get("sn.sort.v1"),"alpha");
+ assert.equal(db.getNote(a.id)?.body,"edited later");
+ assert.equal(db.restoreNoteOrder(originalOrder,changedOrder),true);
+ assert.equal(saved.get("sn.sort.v1"),"manual");
+ assert.equal(db.getNote(a.id)?.body,"edited later");
+ assert.deepEqual(db.captureNoteOrder(),changedOrder);
+ db.setSelectedNotesPinned([a.id],true);
+ const staleWrites=writes;
+ assert.throws(()=>db.restoreNoteOrder(changedOrder,originalOrder),/Порядок заметок изменился/);
+ assert.equal(writes,staleWrites);
+ db.setSelectedNotesPinned([a.id],false);
+ assert.ok(ui.includes("restoreNoteOrder(expected,target)"));
  // Restore the original failure scenario: A must have a following sibling.
  // A failed durable write is intentionally terminal for this store session.
 const oldBytes=saved.get("sn.notes.v1"),oldSort=saved.get("sn.sort.v1");

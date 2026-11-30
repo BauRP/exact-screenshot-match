@@ -279,7 +279,7 @@ function persistNotes(nextNotes: Note[]) {
  * manual sort. Never tell the user "saved" if only one key was written.
  * In particular a quota/security error on sn.sort.v1 must not leave
  * silently reordered notes on disk with the old active sorting mode. */
-function persistManualOrder(nextNotes:Note[]):void{
+function persistManualOrder(nextNotes:Note[],nextSort:SortMode="manual"):void{
  try{
   if(!isBrowserStorageAvailable())throw new Error("Local notes storage is unavailable");
   const storage=window.localStorage;
@@ -290,7 +290,7 @@ function persistManualOrder(nextNotes:Note[]):void{
   const serialized=JSON.stringify(nextNotes);
   try{
    storage.setItem(NOTES_KEY,serialized);
-   storage.setItem(SORT_KEY,"manual");
+   storage.setItem(SORT_KEY,nextSort);
   }catch(error){
    let rollbackFailed=false;
    // Some storage implementations throw after writing. Read back before
@@ -519,6 +519,48 @@ export function setSort(nextSort: SortMode) {
   ensureReadyForMutation();
   persistPreference(SORT_KEY,nextSort);
   commit({sort:nextSort,status:state.status==="idle"?"ready":state.status});
+}
+
+/** Small snapshot of ordering metadata, never a copy of note contents. */
+export type NoteOrderSnapshot={sort:SortMode;rows:{id:string;rank:number|undefined;folder:string;pinned:boolean}[]};
+export function captureNoteOrder():NoteOrderSnapshot{
+ ensureReadyForMutation();
+ return {sort:state.sort,rows:state.notes.map(note=>({id:note.id,rank:note.manualOrder,folder:note.folderId??"all",pinned:Boolean(note.pinned)}))};
+}
+/** Restore only ranking and sort, atomically. A later folder/pin change,
+ * addition, deletion or reorder invalidates the whole operation. Text,
+ * media and timestamps are intentionally taken from the current note. */
+export function restoreNoteOrder(expected:NoteOrderSnapshot,target:NoteOrderSnapshot):boolean{
+ ensureReadyForMutation();
+ const current=captureNoteOrder();
+ const valid=(snapshot:NoteOrderSnapshot)=>["created","updated","alpha","manual"].includes(snapshot.sort)&&
+  snapshot.rows.length===current.rows.length&&new Set(snapshot.rows.map(row=>row.id)).size===snapshot.rows.length&&
+  snapshot.rows.every(row=>row.rank===undefined||Number.isSafeInteger(row.rank)&&row.rank>=0);
+ if(!valid(expected)||!valid(target))throw Error("Порядок заметок изменился. Отмена недоступна.");
+ const old=new Map(expected.rows.map(row=>[row.id,row]));
+ const desired=new Map(target.rows.map(row=>[row.id,row]));
+ if(current.sort!==expected.sort||current.rows.some(row=>{
+  const from=old.get(row.id),to=desired.get(row.id);
+  return !from||!to||row.rank!==from.rank||row.folder!==from.folder||row.pinned!==from.pinned||
+   row.folder!==to.folder||row.pinned!==to.pinned;
+ }))throw Error("Порядок заметок изменился. Отмена недоступна.");
+ if(current.sort===target.sort&&current.rows.every(row=>row.rank===desired.get(row.id)!.rank))return false;
+ const next=state.notes.map(note=>({...note,manualOrder:desired.get(note.id)!.rank}));
+ persistManualOrder(next,target.sort);
+ commit({notes:next,sort:target.sort,hydrated:true,status:"ready",error:null});
+ return true;
+}
+/** Find neighbours in the same folder and pin group, without treating an
+ * interleaved unrelated card as a boundary. Only the supplied page is used. */
+export function noteOrderNeighbors(notes:readonly Note[],id:string):{previous?:string;next?:string}{
+ const at=notes.findIndex(note=>note.id===id);
+ if(at<0)return {};
+ const current=notes[at];
+ const same=(note:Note)=>(note.folderId??"all")===(current.folderId??"all")&&Boolean(note.pinned)===Boolean(current.pinned);
+ let previous:string|undefined,next:string|undefined;
+ for(let i=at-1;i>=0;i--)if(same(notes[i])){previous=notes[i].id;break;}
+ for(let i=at+1;i<notes.length;i++)if(same(notes[i])){next=notes[i].id;break;}
+ return {previous,next};
 }
 
 /** Move one saved note without affecting native ad slots or binary files. */
@@ -1038,6 +1080,10 @@ export function noteCardUndoEntries(notes:readonly Note[],field:NoteCardField,af
   const before=noteCardFieldValue(note,field);
   return before===after?[]:[{id:note.id,before,after}];
  });
+}
+/** Reverse a completed card action for Redo, retaining individual values. */
+export function reverseNoteCardChanges(entries:readonly NoteCardChange[]):NoteCardChange[]{
+ return entries.map(({id,before,after})=>({id,before:after,after:before}));
 }
 /** All-or-nothing Undo for one previously committed card operation.
  * Reject stale/deleted notes or folders, never restore their full contents. */

@@ -3,10 +3,19 @@ import {readFileSync} from "node:fs";
 const card=readFileSync("src/components/NoteCard.tsx","utf8");
 const home=readFileSync("src/routes/index.tsx","utf8");
 for(const term of ["onMoveUp","onMoveDown","canMoveUp","canMoveDown","Переместить заметку выше","Переместить заметку ниже"])assert.ok(card.includes(term),term);
-for(const term of ["onMoveUp={()=>","onMoveDown={()=>","notes[index-1].pinned===note.pinned",'(notes[index+1].folderId??"all")===(note.folderId??"all")',"moveNoteBefore(id,target)"])assert.ok(home.includes(term),term);
+for(const term of ["onMoveUp={()=>","onMoveDown={()=>","noteOrderNeighbors(notes,note.id)","canMoveUp={!!neighbours.previous}","canMoveDown={!!neighbours.next}","moveNoteBefore(id,target)"])assert.ok(home.includes(term),term);
 console.log("Accessible reorder controls use same-folder, same-pin saved note order");
 
 assert.ok(card.includes("dragging.current!==e.pointerId"));
 assert.ok(card.includes('dropTarget.current=id&&id!==note.id?id:null'));
 assert.ok(card.includes("onLostPointerCapture={e=>"));
 assert.ok(card.includes("if(dest&&dest!==note.id)onMove(dest)"));
+
+import {noteOrderNeighbors,type Note} from "../src/lib/notes-store";
+const make=(id:string,folderId:string,pinned?:boolean):Note=>({id,title:id,body:"",createdAt:1,updatedAt:1,folderId,pinned});
+const interleaved=[make("a","work"),make("x","home"),make("b","work",false),make("p","work",true),make("c","work")];
+assert.deepEqual(noteOrderNeighbors(interleaved,"b"),{previous:"a",next:"c"});
+assert.deepEqual(noteOrderNeighbors(interleaved,"p"),{previous:undefined,next:undefined});
+assert.deepEqual(noteOrderNeighbors(interleaved,"missing"),{});
+assert.ok(card.includes('if(e.target!==e.currentTarget)return;'));
+assert.ok(card.includes('Boolean(note.pinned)||Boolean(isPdf&&note.pdf?.favorite)'));

@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import type React from "react";
 import type { Note, ViewMode } from "@/lib/notes-store";
 import { Check, FileText, FileType2, Star } from "lucide-react";
@@ -59,7 +59,7 @@ export function NoteCard({
   searchQuery?:string;
 }) {
   const isPdf = note.kind === "pdf";
-  const isFavorite = isPdf ? !!note.pdf?.favorite : !!note.pinned;
+  const isFavorite = Boolean(note.pinned)||Boolean(isPdf&&note.pdf?.favorite);
   const pressTimer = useRef<number | null>(null);
   const longPressed = useRef(false);
   const dragging=useRef<number|null>(null);
@@ -73,6 +73,7 @@ export function NoteCard({
     }
   };
 
+  useEffect(()=>()=>{if(pressTimer.current!==null)window.clearTimeout(pressTimer.current);},[]);
   // Short tap opens the record; holding ~450ms toggles selection.
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
@@ -127,8 +128,10 @@ export function NoteCard({
       onContextMenu={(e) => e.preventDefault()}
       style={{ WebkitTouchCallout: "none",backgroundColor:cardBg,color:ink } as React.CSSProperties}
       onKeyDown={(e) => {
+        // Nested reorder buttons own their keyboard activation.
+        if(e.target!==e.currentTarget)return;
         if (e.key === " ") { e.preventDefault(); onToggle(); }
-        if (e.key === "Enter") onOpen();
+        if (e.key === "Enter") {e.preventDefault();if(selectionMode)onToggle();else onOpen();}
       }}
       className={`group cursor-pointer select-none transition-all active:scale-[0.98] ${noteCardShell(view)} ${selectionMode?"pl-12 ":""} ${
         selected ? "border-primary ring-2 ring-primary/40" : "hover:border-primary/40"
@@ -191,6 +194,7 @@ export function NoteCard({
             <span style={{color:muted}} className="shrink-0 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
               {formatDate(note.updatedAt)}
             </span>
+            {isFavorite&&<Star aria-label={note.pinned?"Закреплено":"В избранном"} className="h-4 w-4 shrink-0 fill-amber-400 text-amber-400"/>}
           </>
         ) : (
           <>
@@ -217,11 +221,11 @@ export function NoteCard({
             </p>
             <div className="mt-auto flex items-center justify-between pt-2">
               <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                {formatDate(note.updatedAt)}
+                <span style={{color:muted}}>{formatDate(note.updatedAt)}</span>
               </span>
               {isFavorite ? (
                 <Star
-                  aria-label="В избранном"
+                  aria-label={note.pinned?"Закреплено":"В избранном"}
                   className="h-4 w-4 shrink-0 fill-amber-400 text-amber-400"
                 />
               ) : null}
