@@ -20,6 +20,12 @@ assert.throws(()=>db.acceptReturnedNote(original.id,received.id,"combine",origin
 assert.equal(writes,start+1);
 const outsider=db.createNote({title:"Другая",body:"<p>x</p>"});
 assert.throws(()=>db.acceptReturnedNote(original.id,outsider.id,"combine",db.getNote(original.id)!.updatedAt),/не принадлежит/);
+const liveOriginal=db.getNote(original.id)!;
+const liveReceived=db.getNote(received.id)!;
+const preConflictWrites=writes;
+assert.throws(()=>db.acceptReturnedNote(original.id,received.id,"combine",liveOriginal.updatedAt,liveReceived.updatedAt-1),/Полученная заметка изменилась/);
+assert.equal(writes,preConflictWrites);
+assert.equal(db.getNote(original.id)?.body,liveOriginal.body);
 const before=db.getNote(original.id)?.body;fail=true;
 assert.throws(()=>db.acceptReturnedNote(original.id,received.id,"combine",db.getNote(original.id)!.updatedAt),/Unable to save notes/);
 assert.equal((JSON.parse(storage.get("sn.notes.v1")||"[]") as Array<{id:string;body:string}>).find(n=>n.id===original.id)?.body,before,"Failed write leaves original intact");

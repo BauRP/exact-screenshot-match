@@ -6,7 +6,8 @@
 import { zip, unzip, strToU8, strFromU8 } from "fflate";
 import {audioIdsInHtml,loadAudioFile,saveNewAudioFile,deleteAudioFile} from "./audio-files";
 import {loadPdfFile,saveNewPdfFile,deletePdfFile} from "./pdf-files";
-import {createNote,createNotesBatch,type Note} from "./notes-store";
+import {createNote,createNotesBatch,parseStoredNotes,type Note} from "./notes-store";
+import {copyTitleWithSuffix} from "./note-copy";
 import {readableText} from "./note-search";
 import {imageIdsInHtml,loadImageFile,saveNewImageFile,deleteImageFile,imageBlobFromBytes} from "./image-files";
 import {rewriteNoteAttachmentIds} from "./note-attachment-refs";
@@ -105,7 +106,11 @@ function parseManifest(files:Record<string,Uint8Array>):Envelope{
   if(!valid)throw Error("Повреждённый PDF в переданной заметке");
  }
  if(n.kind==="pdf"&&!p.hasPdf)throw Error("Не указан PDF");
- return p as Envelope;
+ // Normalize imported metadata through the same rules as a saved note.
+ // In particular batch import must not bypass reminder/color/type validation.
+ // Body and attachment IDs remain exactly as validated above.
+ const normalized=parseStoredNotes(JSON.stringify([n]))[0];
+ return {...p,note:normalized} as Envelope;
 }
 /** Preview only: untrusted attachments are not stored and all concealed
  * Tape text is stripped before the user chooses a conflict resolution. */
@@ -160,6 +165,9 @@ export async function makeWaveNote(note:Note):Promise<Blob>{
  } satisfies Envelope));
  if(manifest.byteLength>1024*1024)throw Error("Текст заметки превышает предел обмена .wnote");
  add("manifest.json",manifest);
+ // Do not offer an archive our own importer would refuse (missing or
+ // invalid attachments, malformed metadata or mismatched references).
+ parseManifest(files);
  const binary=await pack(files);
  if(binary.byteLength>LIMIT)throw Error("Размер заметки превышает 80 МБ");
  return new Blob([binary.slice().buffer],{type:"application/octet-stream"});
@@ -168,6 +176,7 @@ export async function makeWaveNote(note:Note):Promise<Blob>{
  * The batch never merges note identities or creates an unsupported format. */
 export async function makeWaveNotesBundle(notes:readonly Note[]):Promise<Blob>{
  if(notes.length<2||notes.length>10)throw Error("Для передачи выберите от 2 до 10 заметок");
+ if(new Set(notes.map(note=>note.id)).size!==notes.length)throw Error("Заметка выбрана повторно");
  const files:Record<string,Uint8Array>={};
  let total=0;
  for(let i=0;i<notes.length;i++){
@@ -182,11 +191,11 @@ export async function makeWaveNotesBundle(notes:readonly Note[]):Promise<Blob>{
 }
 export async function shareWaveNotes(notes:readonly Note[]):Promise<void>{
  const blob=await makeWaveNotesBundle(notes);
- return shareWaveBlob(blob,"WaveNotes-"+Date.now()+".zip","Заметки Wave Notes");
+ return shareWaveBlob(blob,"WaveNotes-"+Date.now()+"-"+crypto.randomUUID()+".zip","Заметки Wave Notes");
 }
 export async function shareWaveNote(note:Note):Promise<void>{
  const blob=await makeWaveNote(note);
- return shareWaveBlob(blob,"WaveNotes-"+Date.now()+".wnote","Заметка Wave Notes");
+ return shareWaveBlob(blob,"WaveNotes-"+Date.now()+"-"+crypto.randomUUID()+".wnote","Заметка Wave Notes");
 }
 async function shareWaveBlob(blob:Blob,name:string,title:string):Promise<void>{
  const {Capacitor}=await import("@capacitor/core");
@@ -272,7 +281,7 @@ async function stageReceivedNote(
   await saveNewPdfFile(id,files["document.pdf"].slice().buffer);
  }
  return {...p.note,id,originId:p.originId,body,folderId,
-  title:p.note.title+" — получено",createdAt:Date.now(),updatedAt:Date.now(),
+  title:copyTitleWithSuffix(p.note.title," — получено"),createdAt:Date.now(),updatedAt:Date.now(),
   pinned:false,manualOrder:undefined};
 }
 /** Import all 2–10 editable .wnote entries with ONE durable note-list write.

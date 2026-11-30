@@ -71,3 +71,13 @@ assert.ok(info.entries.every(x=>x.kind==="note"&&x.audioCount===0&&x.imageCount=
 assert.ok(info.entries.every(x=>!("body" in x)&&!("preview" in x)));
 assert.ok(importer.includes("),remaining);"));
 assert.ok(importer.includes("selectedWaveBundleIndices(all.length,indices)"));
+
+import {copyTitleWithSuffix} from "../src/lib/note-copy";
+assert.equal(copyTitleWithSuffix("Название"," — получено"),"Название — получено");
+assert.equal(copyTitleWithSuffix("Название — получено"," — получено"),"Название — получено");
+const longTitle="Я".repeat(250);
+assert.equal(copyTitleWithSuffix(longTitle," — получено"),longTitle);
+const sharedAgain=await makeWaveNote({...base.note,title:copyTitleWithSuffix(longTitle," — получено")} as Note);
+assert.equal((await inspectWaveFile(new File([sharedAgain],"again.wnote"))).title,longTitle);
+assert.ok(importer.includes("parseManifest(files);"));
+assert.ok(importer.includes("const normalized=parseStoredNotes(JSON.stringify([n]))[0]"));

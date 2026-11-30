@@ -1,6 +1,6 @@
 import {validReminderTime} from "./note-reminders";
 import {folderExists} from "./folders-store";
-import {combineReturnedBodies} from "./wave-note-conflicts";
+import {combineReturnedBodies,replacementBackup} from "./wave-note-conflicts";
 import { useSyncExternalStore } from "react";
 import { markBackupDirty } from "./backup-signals";
 import { NEW_NOTE_YELLOW,NEW_NOTE_INK } from "./note-appearance";
@@ -828,7 +828,7 @@ export function updateNote(id: string, patch: Partial<Note>) {
  * Commit a returned editable .wnote and a safety copy together, or not at all.
  * The earlier multi-write path could leave a backup without a replacement.
  */
-export function acceptReturnedNote(originalId:string,receivedId:string,mode:"replace"|"combine",expectedUpdatedAt:number):Note{
+export function acceptReturnedNote(originalId:string,receivedId:string,mode:"replace"|"combine",expectedUpdatedAt:number,expectedReceivedUpdatedAt?:number):Note{
   ensureReadyForMutation();
   if(originalId===receivedId||!(mode==="replace"||mode==="combine"))throw Error("Неверный выбор версий");
   const original=state.notes.find(note=>note.id===originalId);
@@ -840,11 +840,13 @@ export function acceptReturnedNote(originalId:string,receivedId:string,mode:"rep
     throw Error("Полученная версия не принадлежит исходной заметке");
   if(original.updatedAt!==expectedUpdatedAt)
     throw Error("Исходная заметка изменилась. Проверьте версии заново");
+  if(expectedReceivedUpdatedAt!==undefined&&received.updatedAt!==expectedReceivedUpdatedAt)
+    throw Error("Полученная заметка изменилась. Проверьте версии заново");
   const now=Date.now();
   let backupId=createId();
   while(state.notes.some(note=>note.id===backupId))backupId=createId();
-  const backup:Note={...original,id:backupId,title:original.title+" — до замены",
-    originId:lineage,pinned:false,manualOrder:undefined,createdAt:now,updatedAt:now};
+  const backup:Note={...original,...replacementBackup(original,backupId),id:backupId,
+    createdAt:now,updatedAt:now};
   const changed:Note={...original,updatedAt:Math.max(now,original.updatedAt+1),
     ...(mode==="replace"
       ? {title:received.title.replace(/ — получено$/,""),body:received.body,style:received.style}

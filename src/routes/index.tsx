@@ -70,6 +70,7 @@ import {
 import {
   createNote,
   createNotesBatch,
+  getNote,
   moveNotesToFolder,
   moveSelectedNotesToFolder,
   setSelectedNotesCardColor,
@@ -101,7 +102,7 @@ import { pickPdfFile, savePdfFile } from "@/lib/pdf-files";
 import { toast } from "sonner";
 import {inspectWaveFile,receiveWaveNote,shareWaveNote,shareWaveNotes,inspectWaveNotesBundle,receiveWaveNotesBundle,type WaveBundleEntry} from "@/lib/note-transfer";
 import {rewriteNoteAttachmentIds} from "@/lib/note-attachment-refs";
-import {copyPdfMetadata} from "@/lib/note-copy";
+import {copyPdfMetadata,copyTitleWithSuffix} from "@/lib/note-copy";
 import {findReturnedOriginal,returnedNoteComparison,returnedNoteCandidates} from "@/lib/wave-note-conflicts";
 import {noteMatchesSearch,parseNoteQuery,type NoteSearchFilter} from "@/lib/note-search";
 import {shareNoteExport,shareNoteExportBundle,type NoteExportFormat} from "@/lib/note-export";
@@ -176,6 +177,7 @@ function Index() {
     return ()=>window.clearInterval(timer);
   },[]);
   const [copyBusy,setCopyBusy]=useState(false);
+  const copyLock=useRef(false);
   const [transferBusy,setTransferBusy]=useState(false);
   const transferLock=useRef(false);
   const [receiveFolder,setReceiveFolder]=useState("all");
@@ -241,9 +243,9 @@ function Index() {
        ?folderParent(parentOfSelection):"all")
     :null;
   const duplicateSelectedNote = async () => {
-    if(copyBusy||!selectedNotes.length)return;
+    if(copyLock.current||transferLock.current||!selectedNotes.length)return;
     if(selectedNotes.length>20){toast.error("За один раз можно создать до 20 копий");return;}
-    setCopyBusy(true);
+    copyLock.current=true;setCopyBusy(true);
     const addedAudioIds:string[]=[],addedImageIds:string[]=[],addedPdfIds:string[]=[];
     try{
       const [audio,image,pdf]=await Promise.all([
@@ -276,10 +278,20 @@ function Index() {
           addedPdfIds.push(copyId);
           await pdf.saveNewPdfFile(copyId,bytes);
         }
-        copies.push({...original,id:copyId,title:original.title+" — копия",
+        copies.push({...original,id:copyId,title:copyTitleWithSuffix(original.title," — копия"),
           body:rewriteNoteAttachmentIds(original.body,audioMap,imageMap),
           pdf:copyPdfMetadata(original.pdf),
           manualOrder:undefined,createdAt:Date.now(),updatedAt:Date.now()});
+      }
+      // A folder may be deleted or a source edited while media is copied.
+      // Never publish a stale snapshot as if it were the selected current note.
+      for(const original of selectedNotes){
+        const live=getNote(original.id);
+        if(!live||live.updatedAt!==original.updatedAt||live.body!==original.body||
+          live.title!==original.title||live.folderId!==original.folderId||
+          live.pinned!==original.pinned||live.cardColor!==original.cardColor||
+          !folderExists(original.folderId??"all"))
+          throw Error("Исходная заметка или папка изменилась. Повторите копирование.");
       }
       createNotesBatch(copies);
       setSelected(new Set());
@@ -295,7 +307,7 @@ function Index() {
       ]);
       console.error("Duplicate note failed",error);
       toast.error(error instanceof Error?error.message:"Не удалось создать копии");
-    }finally{setCopyBusy(false);}
+    }finally{copyLock.current=false;setCopyBusy(false);}
   };
 
 
@@ -352,12 +364,12 @@ function Index() {
   };
   
   const importWave=()=>{
-    if(transferLock.current)return;
+    if(transferLock.current||copyLock.current)return;
     const picker=document.createElement("input");picker.type="file";
     picker.accept=".wnote,.zip,application/octet-stream,application/zip";picker.style.display="none";
     picker.addEventListener("change",()=>{
       const file=picker.files?.[0];picker.remove();
-      if(!file||transferLock.current)return;
+      if(!file||transferLock.current||copyLock.current)return;
       transferLock.current=true;setTransferBusy(true);
       setReceiveFolder(activeFolder);setReturnTarget("");
       if(file.name.toLowerCase().endsWith(".zip")){
@@ -374,7 +386,7 @@ function Index() {
     document.body.appendChild(picker);picker.click();
   };
   const doImportBundle=async()=>{
-    if(!incomingBundle||transferLock.current||!bundleSelection.size)return;
+    if(!incomingBundle||transferLock.current||copyLock.current||!bundleSelection.size)return;
     transferLock.current=true;setTransferBusy(true);
     try{
       if(!folderExists(receiveFolder))throw Error("Папка больше не существует. Выберите другую.");
@@ -389,7 +401,7 @@ function Index() {
   const returnCandidates=incomingWave?returnedNoteCandidates(notes,incomingWave.originId,incomingWave.kind):[];
   const returnedOriginal=returnTarget?returnCandidates.find(note=>note.id===returnTarget):incomingWave?findReturnedOriginal(notes,incomingWave.originId,incomingWave.kind):undefined;
   const doImportWave=async(mode:"copy"|"replace"|"combine"="copy")=>{
-    if(!incomingWave||transferLock.current)return;
+    if(!incomingWave||transferLock.current||copyLock.current)return;
     const original=returnedOriginal;
     if(mode!=="copy"&&(!original||original.kind==="pdf"||incomingWave.kind==="pdf")){
       toast.error("Для PDF или без исходной заметки можно сохранить отдельную копию");return;
@@ -407,7 +419,7 @@ function Index() {
       if(mode==="copy"){
         toast.success("Заметка получена как отдельная копия");
       }else if(original){
-        acceptReturnedNote(original.id,incoming.id,mode,original.updatedAt);
+        acceptReturnedNote(original.id,incoming.id,mode,original.updatedAt,incoming.updatedAt);
         toast.success(mode==="replace"
           ?"Исходная версия сохранена отдельной копией"
           :"Обе версии объединены, предыдущая версия сохранена");
@@ -420,7 +432,7 @@ function Index() {
     finally{transferLock.current=false;setTransferBusy(false);}
   };
   const doExportSelected=async(format:NoteExportFormat)=>{
-    if(transferLock.current||!selectedNotes.length||selectedNotes.length>10||selectedNotes.some(note=>note.kind==="pdf"))return;
+    if(transferLock.current||copyLock.current||!selectedNotes.length||selectedNotes.length>10||selectedNotes.some(note=>note.kind==="pdf"))return;
     transferLock.current=true;setTransferBusy(true);
     try{
       if(selectedNotes.length===1)await shareNoteExport(selectedNotes[0],format);
@@ -431,7 +443,8 @@ function Index() {
     finally{transferLock.current=false;setTransferBusy(false);}
   };
   const doShareSelected=async()=>{
-    if(!selectedNotes.length||transferLock.current)return;
+    if(!selectedNotes.length||transferLock.current||copyLock.current)return;
+    if(selectedNotes.length>10){toast.error("Для передачи выберите не более 10 заметок");return;}
     transferLock.current=true;setTransferBusy(true);
     try{
       if(selectedNotes.length===1)await shareWaveNote(selectedNotes[0]);
@@ -546,10 +559,10 @@ function Index() {
                       </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" sideOffset={6} className="w-56 rounded-xl">
-                      {selected.size>0 && <DropdownMenuItem disabled={copyBusy} onClick={()=>void duplicateSelectedNote()} className="min-h-10 gap-2">
+                      {selected.size>0 && <DropdownMenuItem disabled={copyBusy||transferBusy} onClick={()=>void duplicateSelectedNote()} className="min-h-10 gap-2">
                         <Copy className="h-4 w-4"/>{selected.size===1?"Создать копию":"Создать копии выбранных"}
                       </DropdownMenuItem>}
-                      {selected.size>0 && <DropdownMenuItem aria-label="Поделиться редактируемой заметкой" disabled={transferBusy}
+                      {selected.size>0 && <DropdownMenuItem aria-label="Поделиться редактируемой заметкой" disabled={transferBusy||copyBusy||selectedNotes.length>10}
                         onClick={()=>void doShareSelected()} className="min-h-10 gap-2">
                         <Share2 className="h-4 w-4"/>{selected.size===1?"Поделиться заметкой":"Поделиться выбранными (.zip)"}
                       </DropdownMenuItem>}

@@ -23,3 +23,9 @@ const ui=readFileSync("src/routes/index.tsx","utf8");
 assert.ok(ui.includes("shareWaveNotes(selectedNotes)"));
 assert.ok(ui.includes("Поделиться выбранными (.zip)"));
 console.log("ZIP bundles preserve independently importable editable .wnote files");
+
+await assert.rejects(makeWaveNotesBundle([first,first]),/повторно/);
+assert.ok(ui.includes("copyLock.current=true;setCopyBusy(true)"));
+assert.ok(ui.includes("live.updatedAt!==original.updatedAt"));
+assert.ok(ui.includes('!folderExists(original.folderId??"all")'));
+assert.ok(ui.includes("copyLock.current=false;setCopyBusy(false)"));

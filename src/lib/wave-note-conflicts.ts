@@ -1,5 +1,6 @@
 import type { Note } from "./notes-store";
 import {readableText} from "./note-search";
+import {copyTitleWithSuffix} from "./note-copy";
 
 /**
  * A returned .wnote has the same originId as the sender's original.
@@ -39,7 +40,7 @@ export function replacementBackup(source: Note, id: string): Partial<Note> {
  if(source.kind==="pdf")throw new Error("Заменять PDF таким способом нельзя");
  const now=Date.now();
  return {
-  ...source,id,title:source.title+" — до замены",
+  ...source,id,title:copyTitleWithSuffix(source.title," — до замены"),
   originId:source.originId??source.id,
   pinned:false,manualOrder:undefined,createdAt:now,updatedAt:now,
  };

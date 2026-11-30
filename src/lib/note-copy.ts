@@ -9,3 +9,10 @@ export function copyPdfMetadata(meta:PdfMeta|undefined):PdfMeta|undefined{
   ...overlay,runs:overlay.runs?.map(run=>({...run}))
  }))};
 }
+
+/** The exchange title has a fixed length limit. Never cut a user's title
+ * merely to fit a generated label, or repeatedly append the same label. */
+export function copyTitleWithSuffix(title:string,suffix:string):string{
+ if(title.endsWith(suffix)||title.length+suffix.length>250)return title;
+ return title+suffix;
+}
