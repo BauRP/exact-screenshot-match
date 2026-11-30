@@ -2,7 +2,7 @@ import {strict as assert} from "node:assert";
 import {readFileSync} from "node:fs";
 import {Schema} from "@tiptap/pm/model";
 import {EditorState,TextSelection,NodeSelection} from "@tiptap/pm/state";
-import {navigateWavePage,duplicateCurrentPageMultiple,topLevelPageRanges} from "../src/lib/wave-page-actions";
+import {navigateWavePage,duplicateCurrentPage,duplicateCurrentPageMultiple,topLevelPageRanges} from "../src/lib/wave-page-actions";
 import {slashBlankPages,slashNestedSection} from "../src/lib/wave-slash-commands";
 import {copyPdfMetadata} from "../src/lib/note-copy";
 const schema=new Schema({nodes:{
@@ -114,3 +114,19 @@ console.log("Atomic page copies, nested slash sections, page batches, PDF run is
   assert.equal(navState.doc.nodeAt(foldPos)?.attrs.collapsed,true);
   assert.ok(navState.doc.eq(closedDoc));
  }
+
+for(const command of [(ed:any)=>duplicateCurrentPage(ed),(ed:any)=>duplicateCurrentPageMultiple(ed,3)]){
+ const photo=schema.nodes.waveImage.create({imageId:"selected-photo"});
+ let mediaState=EditorState.create({schema,doc:schema.nodes.doc.create(null,[p("first"),mark("A".repeat(80)),photo,p("caption")])});
+ const mediaEditor={isEditable:true,isDestroyed:false,get state(){return mediaState;},view:{dispatch(tr:any){mediaState=mediaState.apply(tr);}}} as any;
+ const initial=topLevelPageRanges(mediaState.doc)[1];
+ mediaState=mediaState.apply(mediaState.tr.setSelection(NodeSelection.create(mediaState.doc,initial.bodyStart)));
+ assert.equal(command(mediaEditor),true);
+ const last=topLevelPageRanges(mediaState.doc).at(-1)!;
+ assert.ok(mediaState.selection instanceof NodeSelection);
+ assert.equal(mediaState.selection.from,last.bodyStart);
+ assert.equal((mediaState.selection as NodeSelection).node.attrs.imageId,"selected-photo");
+ assert.equal(mediaState.doc.nodeAt(initial.start)?.attrs.label,"A".repeat(80));
+ assert.ok(String(mediaState.doc.nodeAt(last.start)?.attrs.label).includes("копия"));
+ assert.equal(mediaState.doc.check(),undefined);
+}

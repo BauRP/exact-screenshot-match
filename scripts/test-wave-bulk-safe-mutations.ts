@@ -16,10 +16,13 @@ assert.ok(!home.includes("selectedNotes.forEach(note=>updateNote(note.id,{folder
 console.log("Atomic folder move and color updates wired to one durable write");
 
 const storage=new Map<string,string>();let writes=0,fail=false;
-Object.defineProperty(globalThis,"window",{configurable:true,value:{localStorage:{
+const localStorageMock={
  getItem(k:string){return storage.get(k)??null},
- setItem(k:string,v:string){if(k==="sn.notes.v1"){if(fail)throw Error("quota");writes++;}storage.set(k,v);}
-}}});
+ setItem(k:string,v:string){if(k==="sn.notes.v1"){if(fail)throw Error("quota");writes++;}storage.set(k,v);},
+ removeItem(k:string){storage.delete(k);}
+};
+Object.defineProperty(globalThis,"localStorage",{configurable:true,value:localStorageMock});
+Object.defineProperty(globalThis,"window",{configurable:true,value:{localStorage:localStorageMock}});
 const db=await import("../src/lib/notes-store");
 const folders=await import("../src/lib/folders-store");
 const target=folders.addFolder("Target");

@@ -55,6 +55,15 @@ function singleSelectedPageIndex(pages:PageRange[],selection:Selection):number|u
  const end=selection.empty?selection.to:Math.max(selection.from,selection.to-1);
  return currentPageIndex(pages,end)===first?first:undefined;
 }
+/** Keep the generated copy suffix visible within the persisted label limit.
+ * Never split a UTF-16 surrogate pair at the boundary. The original label
+ * remains unchanged on the original page. */
+export function pageCopyLabel(label:string,suffix:string):string{
+ let base=label.slice(0,Math.max(0,80-suffix.length));
+ if(/[\uD800-\uDBFF]$/.test(base))base=base.slice(0,-1);
+ return base+suffix;
+}
+
 /** Duplicate the whole logical page as ONE undoable ProseMirror transaction.
  * No attachment IDs are regenerated: both copies are in the SAME saved note
  * and retain a valid reference to the same locally stored binary files. */
@@ -69,7 +78,7 @@ export function duplicateCurrentPage(editor:Editor):boolean{
  const body=doc.content.cut(page.bodyStart,page.end);
  const original=i>0?doc.nodeAt(page.start):undefined;
  const oldLabel=String(original?.attrs.label||"Страница "+(i+1));
- const label=(oldLabel+" — копия").slice(0,80);
+ const label=pageCopyLabel(oldLabel," — копия");
  const marker=divider.create({...original?.attrs,label});
  const copied=Fragment.from(marker).append(body);
  const at=doc.resolve(page.end);
@@ -80,6 +89,8 @@ export function duplicateCurrentPage(editor:Editor):boolean{
  const delta=page.end+marker.nodeSize-page.bodyStart;
  if(selection instanceof NodeSelection&&i>0&&selection.from===page.start)
   tr.setSelection(NodeSelection.create(tr.doc,page.end));
+ else if(selection instanceof NodeSelection&&selection.from>=page.bodyStart&&selection.to<=page.end)
+  tr.setSelection(NodeSelection.create(tr.doc,selection.from+delta));
  else if(selection instanceof TextSelection&&selection.from>=page.bodyStart&&selection.to<=page.end)
   tr.setSelection(TextSelection.create(tr.doc,selection.anchor+delta,selection.head+delta));
  else tr.setSelection(Selection.near(tr.doc.resolve(Math.min(page.end+marker.nodeSize+1,tr.doc.content.size))));
@@ -102,7 +113,7 @@ export function duplicateCurrentPageMultiple(editor:Editor,count:2|3):boolean{
  const originalLabel=String(original?.attrs.label||"Страница "+(index+1));
  let copies=Fragment.empty;
  for(let n=1;n<=count;n++){
-  const marker=divider.create({...original?.attrs,label:(originalLabel+" — копия "+n).slice(0,80)});
+  const marker=divider.create({...original?.attrs,label:pageCopyLabel(originalLabel," — копия "+n)});
   copies=copies.append(Fragment.from(marker)).append(body);
  }
  const $target=doc.resolve(page.end);
@@ -112,6 +123,8 @@ export function duplicateCurrentPageMultiple(editor:Editor,count:2|3):boolean{
  const last=page.end+(count-1)*(body.size+divider.create().nodeSize),lastBody=last+divider.create().nodeSize;
  if(selection instanceof NodeSelection&&index>0&&selection.from===page.start)
   tr.setSelection(NodeSelection.create(tr.doc,last));
+ else if(selection instanceof NodeSelection&&selection.from>=page.bodyStart&&selection.to<=page.end)
+  tr.setSelection(NodeSelection.create(tr.doc,selection.from+lastBody-page.bodyStart));
  else if(selection instanceof TextSelection&&selection.from>=page.bodyStart&&selection.to<=page.end){
   const diff=lastBody-page.bodyStart;
   tr.setSelection(TextSelection.create(tr.doc,selection.anchor+diff,selection.head+diff));
@@ -419,5 +432,30 @@ export function removeEmptyCurrentPage(editor:Editor):boolean{
  const nodes=doc.content.cut(page.bodyStart,page.end);
  if(!isEmptyPageBody(nodes))return false;
  editor.view.dispatch(editor.state.tr.delete(page.start,page.end).scrollIntoView());
+ return true;
+}
+
+/** Start a new page at an existing whole top-level block, without splitting
+ * its text or flattening sections, tables or media. First/empty boundaries
+ * and selections spanning blocks are rejected; use blank-page insertion there. */
+export function splitPageBeforeBlock(editor:Editor):boolean{
+ if(!editor.isEditable||editor.isDestroyed)return false;
+ const {state,view}=editor,{doc,schema,selection}=state;
+ const {$from,$to}=selection;
+ let pos:number;
+ if(selection instanceof NodeSelection&&$from.depth===0)pos=selection.from;
+ else if(selection instanceof TextSelection&&$from.depth===1&&$from.sameParent($to))pos=$from.before(1);
+ else return false;
+ const node=doc.nodeAt(pos),divider=schema.nodes.wavePageBreak;
+ if(!node||!divider||node.type.name==="wavePageBreak")return false;
+ const page=topLevelPageRanges(doc).find(p=>pos>=p.bodyStart&&pos<p.end);
+ if(!page||pos===page.bodyStart)return false;
+ const at=doc.resolve(pos),marker=divider.create();
+ if(at.parent!==doc||!doc.canReplaceWith(at.index(),at.index(),divider))return false;
+ const tr=state.tr.insert(pos,marker),offset=marker.nodeSize;
+ if(selection instanceof NodeSelection)tr.setSelection(NodeSelection.create(tr.doc,selection.from+offset));
+ else tr.setSelection(TextSelection.create(tr.doc,selection.anchor+offset,selection.head+offset));
+ if(!tr.doc.type.validContent(tr.doc.content))return false;
+ view.dispatch(tr.scrollIntoView());
  return true;
 }

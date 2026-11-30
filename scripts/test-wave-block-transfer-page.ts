@@ -1,8 +1,8 @@
 import {strict as assert} from "node:assert";
 import {Schema} from "@tiptap/pm/model";
 import {EditorState,TextSelection} from "@tiptap/pm/state";
-import {topLevelPageRanges} from "../src/lib/wave-page-actions";
-import {moveWaveBlocksToPage,copyWaveBlocksToPage,moveWaveBlocksToPageEdge} from "../src/lib/wave-block-motion";
+import {topLevelPageRanges,navigateWavePage} from "../src/lib/wave-page-actions";
+import {moveWaveBlocksToPage,copyWaveBlocksToPage,moveWaveBlocksToPageEdge,moveWaveBlocksToAdjacentPage} from "../src/lib/wave-block-motion";
 import {readFileSync} from "node:fs";
 const schema=new Schema({nodes:{
  doc:{content:"block+"},
@@ -135,3 +135,19 @@ assert.equal(copyWaveBlocksToPage(startCopier,2,"invalid" as any),false);
 assert.equal(startCopyWrites,1);
 assert.ok(ui.includes('moveWaveBlocksToPage(editor,targetBlockPageNumber,"start")'));
 assert.ok(ui.includes('copyWaveBlocksToPage(editor,targetBlockPageNumber,"start")'));
+
+for(const command of [(ed:any)=>moveWaveBlocksToPage(ed,2,"start"),(ed:any)=>moveWaveBlocksToAdjacentPage(ed,"next")]){
+ let soleState=EditorState.create({schema,doc:schema.nodes.doc.create(null,[p("only first"),mark("second"),p("keep")])});
+ const soleEditor={isEditable:true,isDestroyed:false,get state(){return soleState;},view:{focus(){},dispatch(tr:any){soleState=soleState.apply(tr);}}} as any;
+ soleState=soleState.apply(soleState.tr.setSelection(TextSelection.create(soleState.doc,3)));
+ assert.equal(command(soleEditor),true);
+ assert.equal(soleState.doc.child(0).type.name,"paragraph");
+ assert.equal(soleState.doc.child(0).textContent,"");
+ assert.equal(soleState.doc.child(1).attrs.label,"second");
+ assert.equal(soleState.doc.child(2).textContent,"only first");
+ assert.equal(soleState.selection.$from.parent.textContent,"only first");
+ assert.equal(navigateWavePage(soleEditor,0),true);
+ assert.equal(soleState.selection.from,1);
+ assert.equal(topLevelPageRanges(soleState.doc).length,2);
+ assert.equal(soleState.doc.check(),undefined);
+}

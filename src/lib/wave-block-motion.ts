@@ -182,7 +182,7 @@ function liftWaveSiblingRange(editor:Editor,from:number,to:number):boolean{
  const {state,view}=editor,{doc,schema}=state;
  if(!Number.isSafeInteger(from)||!Number.isSafeInteger(to)||from<0||to<=from||to>doc.content.size)return false;
  const $from=doc.resolve(from),$to=doc.resolve(to),section=$from.parent;
- if(section.type.name!=="waveFold"||$from.depth<1||$from.depth!==$to.depth||section!==$to.parent)return false;
+ if(section.type.name!=="waveFold"||$from.depth<1||$from.depth!==$to.depth||section!==$to.parent||$from.start()!==$to.start())return false;
  const first=$from.index(),last=$to.index();
  if(first>=last||waveChildOffset(section,first)!==$from.parentOffset||waveChildOffset(section,last)!==$to.parentOffset)return false;
  const moving=section.content.cut($from.parentOffset,$to.parentOffset);
@@ -359,6 +359,15 @@ export function duplicateContainingWaveSection(editor:Editor):boolean{
  return true;
 }
 
+/** Preserve the implicit first page when moving all of its blocks. Without
+ * a filler, a leading divider makes page 1 empty and impossible to enter. */
+function removePageTransferSource(state:Editor["state"],from:number,to:number,preserveFirst:boolean):Transaction|null{
+ if(!preserveFirst)return state.tr.delete(from,to);
+ const p=state.schema.nodes.paragraph;
+ if(!p)return null;
+ return state.tr.replaceWith(from,to,p.create());
+}
+
 /** Transfer a top-level text/media block, or a selection of adjacent blocks,
  * between EXISTING logical pages. Never carry or delete page dividers.
  * One ProseMirror transaction keeps the entire transfer undoable. */
@@ -378,7 +387,7 @@ export function moveWaveBlocksToAdjacentPage(editor:Editor,direction:"previous"|
    // section, never just one nested paragraph or its media. A selection
    // crossing top-level siblings remains ineligible for this fallback.
    const {$from,$to}=state.selection;
-   if($from.depth<1||$to.depth<1||$from.node(1)!==$to.node(1))return false;
+   if($from.depth<1||$to.depth<1||$from.node(1)!==$to.node(1)||$from.start(1)!==$to.start(1))return false;
    pos=$from.before(1);
    resolved=doc.resolve(pos);
   }
@@ -395,7 +404,8 @@ export function moveWaveBlocksToAdjacentPage(editor:Editor,direction:"previous"|
  if(destinationIndex<0||destinationIndex>=pages.length)return false;
  const destination=direction==="previous"?pages[current].start:pages[destinationIndex].bodyStart;
  if(destination>=from&&destination<=to)return false;
- let tr=state.tr.delete(from,to);
+ let tr=removePageTransferSource(state,from,to,current===0&&from===0&&to===pages[0].end);
+ if(!tr)return false;
  const mapped=tr.mapping.map(destination,-1);
  const $at=tr.doc.resolve(mapped);
  if($at.parent!==tr.doc||!tr.doc.canReplace($at.index(),$at.index(),content))return false;
@@ -425,7 +435,7 @@ export function copyWaveBlocksToPage(editor:Editor,targetPage:number,edge:"start
   let resolved=doc.resolve(pos);
   if(resolved.depth!==0){
    const {$from,$to}=selection;
-   if($from.depth<1||$to.depth<1||$from.node(1)!==$to.node(1))return false;
+   if($from.depth<1||$to.depth<1||$from.node(1)!==$to.node(1)||$from.start(1)!==$to.start(1))return false;
    pos=$from.before(1);resolved=doc.resolve(pos);
   }
   if(resolved.depth!==0||resolved.index()>=doc.childCount)return false;
@@ -469,7 +479,7 @@ export function moveWaveBlocksToPage(editor:Editor,targetPage:number,edge:"start
   let resolved=doc.resolve(pos);
   if(resolved.depth!==0){
    const {$from,$to}=state.selection;
-   if($from.depth<1||$to.depth<1||$from.node(1)!==$to.node(1))return false;
+   if($from.depth<1||$to.depth<1||$from.node(1)!==$to.node(1)||$from.start(1)!==$to.start(1))return false;
    pos=$from.before(1);
    resolved=doc.resolve(pos);
   }
@@ -483,7 +493,8 @@ export function moveWaveBlocksToPage(editor:Editor,targetPage:number,edge:"start
  if(source<0||source===target||to>pages[source].end)return false;
  const destination=edge==="start"?pages[target].bodyStart:pages[target].end;
  if(destination>=from&&destination<=to)return false;
- let tr=state.tr.delete(from,to);
+ let tr=removePageTransferSource(state,from,to,source===0&&from===0&&to===pages[0].end);
+ if(!tr)return false;
  const at=tr.mapping.map(destination,-1),$at=tr.doc.resolve(at);
  if($at.parent!==tr.doc||!tr.doc.canReplace($at.index(),$at.index(),content))return false;
  tr=tr.insert(at,content);
@@ -509,7 +520,7 @@ export function moveWaveBlocksToPageEdge(editor:Editor,edge:"start"|"end"):boole
   let resolved=doc.resolve(pos);
   if(resolved.depth!==0){
    const {$from,$to}=state.selection;
-   if($from.depth<1||$to.depth<1||$from.node(1)!==$to.node(1))return false;
+   if($from.depth<1||$to.depth<1||$from.node(1)!==$to.node(1)||$from.start(1)!==$to.start(1))return false;
    pos=$from.before(1);
    resolved=doc.resolve(pos);
   }

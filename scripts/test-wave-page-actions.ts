@@ -2,8 +2,9 @@ import {strict as assert} from "node:assert";
 import {readFileSync} from "node:fs";
 import {Schema} from "@tiptap/pm/model";
 import {EditorState,TextSelection,NodeSelection} from "@tiptap/pm/state";
+import {history,undo,redo} from "@tiptap/pm/history";
 import {noteCurrentPage} from "../src/lib/note-outline";
-import {duplicateCurrentPage,moveCurrentPage,moveCurrentPageToIndex,topLevelPageRanges,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithNext,removeAllEmptyPages,removeEmptyCurrentPage,isEmptyPageBody,splitPageAtCaret} from "../src/lib/wave-page-actions";
+import {duplicateCurrentPage,moveCurrentPage,moveCurrentPageToIndex,topLevelPageRanges,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithNext,removeAllEmptyPages,removeEmptyCurrentPage,isEmptyPageBody,splitPageAtCaret,splitPageBeforeBlock,pageCopyLabel} from "../src/lib/wave-page-actions";
 const schema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},wavePageBreak:{group:"block",atom:true,attrs:{label:{default:""}}},waveFold:{group:"block",content:"block+"},text:{group:"inline"}},marks:{}});
 const p=(s:string)=>schema.nodes.paragraph.create(null,schema.text(s));
 const page=(s:string)=>schema.nodes.wavePageBreak.create({label:s});
@@ -381,3 +382,24 @@ const beforeUi=readFileSync("src/routes/editor.$id.tsx","utf8");
 for(const marker of ['aria-label="Добавить три пустые страницы перед текущей"',
  'aria-label="Добавить пять пустых страниц перед текущей"',
  'insertBlankPagesBefore(editor,3)','insertBlankPagesBefore(editor,5)'])assert.ok(beforeUi.includes(marker),marker);
+
+const originalBlocks=schema.nodes.doc.create(null,[p("first"),schema.nodes.waveFold.create(null,[p("nested")]),p("last")]);
+let blockState=EditorState.create({schema,doc:originalBlocks,plugins:[history()]});
+const blockEditor={isEditable:true,isDestroyed:false,get state(){return blockState;},view:{dispatch(tr:any){blockState=blockState.apply(tr);}}} as any;
+const foldAt=originalBlocks.child(0).nodeSize;
+blockState=blockState.apply(blockState.tr.setSelection(NodeSelection.create(blockState.doc,foldAt)));
+assert.equal(splitPageBeforeBlock(blockEditor),true);
+assert.equal(topLevelPageRanges(blockState.doc).length,2);
+assert.ok(blockState.selection instanceof NodeSelection);
+assert.equal((blockState.selection as NodeSelection).node.type.name,"waveFold");
+assert.equal(blockState.doc.textContent,originalBlocks.textContent);
+assert.equal(splitPageBeforeBlock(blockEditor),false,"Already first block");
+assert.equal(undo(blockState,tr=>{blockState=blockState.apply(tr);}),true);
+assert.deepEqual(blockState.doc.toJSON(),originalBlocks.toJSON());
+assert.equal(redo(blockState,tr=>{blockState=blockState.apply(tr);}),true);
+assert.equal(topLevelPageRanges(blockState.doc).length,2);
+assert.equal(blockState.doc.check(),undefined);
+assert.equal(pageCopyLabel("А".repeat(80)," — копия 3").length,80);
+assert.ok(pageCopyLabel("А".repeat(80)," — копия 3").endsWith(" — копия 3"));
+assert.equal(pageCopyLabel("A".repeat(71)+"😀"," — копия").includes("\uD83D —"),false);
+assert.ok(editorUi.includes("splitPageBeforeBlock(editor)"));
