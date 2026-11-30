@@ -995,7 +995,7 @@ export function moveSelectedNotesToFolder(noteIds:readonly string[],destinationI
  if(!ids.size)return 0;
  let changed=0;
  const next=state.notes.map(note=>{
-  if(!ids.has(note.id)||note.folderId===destinationId)return note;
+  if(!ids.has(note.id)||(note.folderId??"all")===destinationId)return note;
   changed++;
   return {...note,folderId:destinationId};
  });
@@ -1023,6 +1023,52 @@ export function setSelectedNotesCardColor(noteIds:readonly string[],color:string
  return changed;
 }
 
+/** A reversible card action contains only the changed field, not an old
+ * full note snapshot. Undo must preserve subsequent text and attachments. */
+export type NoteCardField="pinned"|"cardColor"|"folderId";
+type CardValue=string|boolean|undefined;
+export type NoteCardChange={id:string;before:CardValue;after:CardValue};
+export function noteCardFieldValue(note:Note,field:NoteCardField):CardValue{
+ if(field==="pinned")return Boolean(note.pinned);
+ if(field==="folderId")return note.folderId??"all";
+ return note.cardColor;
+}
+export function noteCardUndoEntries(notes:readonly Note[],field:NoteCardField,after:CardValue):NoteCardChange[]{
+ return notes.flatMap(note=>{
+  const before=noteCardFieldValue(note,field);
+  return before===after?[]:[{id:note.id,before,after}];
+ });
+}
+/** All-or-nothing Undo for one previously committed card operation.
+ * Reject stale/deleted notes or folders, never restore their full contents. */
+export function undoNoteCardChanges(field:NoteCardField,entries:readonly NoteCardChange[]):number{
+ ensureReadyForMutation();
+ if(!["pinned","cardColor","folderId"].includes(field)||!entries.length)return 0;
+ const valid=(value:CardValue)=>field==="pinned"?typeof value==="boolean":
+  field==="folderId"?typeof value==="string"&&value.length<=128&&folderExists(value):
+  value===undefined||typeof value==="string"&&/^#[0-9a-f]{6}$/i.test(value);
+ const changes=new Map<string,NoteCardChange>();
+ for(const entry of entries){
+  if(changes.has(entry.id)||entry.before===entry.after||!valid(entry.before)||!valid(entry.after))
+   throw Error("Отмена недоступна: папка или параметры изменились");
+  changes.set(entry.id,entry);
+ }
+ let matched=0;
+ const next=state.notes.map(note=>{
+  const entry=changes.get(note.id);
+  if(!entry)return note;
+  if(noteCardFieldValue(note,field)!==entry.after)throw Error("Заметка уже изменена. Отмена не выполнена.");
+  matched++;
+  if(field==="pinned")return {...note,pinned:entry.before as boolean};
+  if(field==="folderId")return {...note,folderId:entry.before as string};
+  return {...note,cardColor:entry.before as string|undefined};
+ });
+ if(matched!==changes.size)throw Error("Заметка удалена. Отмена не выполнена.");
+ persistNotes(next);
+ commit({notes:next,hydrated:true,status:"ready",error:null});
+ return matched;
+}
+
 /** Move the notes out of a folder BEFORE its tab is removed. */
 export function moveNotesToFolder(sourceId: string, destinationId = "all") {
   ensureReadyForMutation();
@@ -1042,6 +1088,10 @@ export async function clearAll(): Promise<void> {
   const [{ deletePdfFile }, { audioIdsInHtml, deleteAudioFile }, { imageIdsInHtml,deleteImageFile }] = await Promise.all([
     import("./pdf-files"), import("./audio-files"), import("./image-files"),
   ]);
+  // A save/import may complete while loading the binary stores. Do not
+  // delete a newer list using an older snapshot of attachment identities.
+  ensureReadyForMutation();
+  if(state.notes!==before)throw Error("Заметки изменились. Подтвердите очистку заново.");
   // Save the empty list before removing binary attachments: failed writes leave
   // existing notes and their files intact. Await cleanup before reporting success.
   persistNotes([]);

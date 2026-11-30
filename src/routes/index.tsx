@@ -82,6 +82,9 @@ import {
   acceptReturnedNote,
   completeOverdueReminders,
   setSelectedNotesPinned,
+  noteCardUndoEntries,
+  undoNoteCardChanges,
+  type NoteCardField,
   setSort,
   setView,
   useHydrated,
@@ -233,6 +236,19 @@ function Index() {
       : navigate({ to: "/editor/$id", params: { id: note.id }, search: { folder: undefined } });
 
   const selectedNotes = notes.filter((n) => selected.has(n.id));
+  // Retain only small field snapshots for Undo, never a previous note body.
+  const notifyCardChange=(message:string,field:NoteCardField,value:string|boolean|undefined)=>{
+    const entries=noteCardUndoEntries(selectedNotes,field,value);
+    let used=false;
+    toast.success(message,{action:{label:"Отменить",onClick:()=>{
+      if(used)return;
+      try{
+        const count=undoNoteCardChanges(field,entries);
+        used=true;
+        if(count)toast.success("Изменение отменено");
+      }catch(error){toast.error(error instanceof Error?error.message:"Не удалось отменить изменение");}
+    }}});
+  };
   const selectedFolderId=selectedNotes.length&&selectedNotes.every(note=>
     (note.folderId??"all")===(selectedNotes[0].folderId??"all"))
     ?(selectedNotes[0].folderId??"all"):null;
@@ -570,10 +586,10 @@ function Index() {
                       <DropdownMenuItem disabled={transferBusy||selectedNotes.length>10} onClick={()=>setExportDialog(true)} className="min-h-10 gap-2">
                         <Download className="h-4 w-4"/>{selectedNotes.length===1?"Экспорт в файл":selectedNotes.length>10?"Экспорт (до 10 заметок)":"Экспорт выбранных в ZIP"}
                       </DropdownMenuItem>}
-                      <DropdownMenuItem onClick={()=>{try{const count=setSelectedNotesPinned([...selected],true);setSelected(new Set());if(count)toast.success("Закреплено заметок: "+count);}catch(error){toast.error(error instanceof Error?error.message:"Не удалось закрепить заметки");}}} className="min-h-10 gap-2">
+                      <DropdownMenuItem disabled={copyBusy||transferBusy||selectedNotes.every(note=>note.pinned)} onClick={()=>{try{const count=setSelectedNotesPinned([...selected],true);if(count){notifyCardChange("Закреплено заметок: "+count,"pinned",true);setSelected(new Set());}}catch(error){toast.error(error instanceof Error?error.message:"Не удалось закрепить заметки");}}} className="min-h-10 gap-2">
                         Закрепить выбранные
                       </DropdownMenuItem>
-                      <DropdownMenuItem onClick={()=>{try{const count=setSelectedNotesPinned([...selected],false);setSelected(new Set());if(count)toast.success("Откреплено заметок: "+count);}catch(error){toast.error(error instanceof Error?error.message:"Не удалось открепить заметки");}}} className="min-h-10 gap-2">
+                      <DropdownMenuItem disabled={copyBusy||transferBusy||selectedNotes.every(note=>!note.pinned)} onClick={()=>{try{const count=setSelectedNotesPinned([...selected],false);if(count){notifyCardChange("Откреплено заметок: "+count,"pinned",false);setSelected(new Set());}}catch(error){toast.error(error instanceof Error?error.message:"Не удалось открепить заметки");}}} className="min-h-10 gap-2">
                         Открепить выбранные
                       </DropdownMenuItem>
                       <DropdownMenuItem onClick={()=>{try{const count=moveSelectedNotesToEdge([...selected],"top");setSelected(new Set());if(count)toast.success("Заметки перемещены вверх");}catch(error){toast.error(error instanceof Error?error.message:"Не удалось изменить порядок");}}} className="min-h-10 gap-2">
@@ -588,15 +604,15 @@ function Index() {
                       <DropdownMenuItem onClick={()=>{try{const count=moveSelectedNotesByOne([...selected],"down");if(count)toast.success("Опущено заметок: "+count);else toast("Выбранные заметки уже внизу");}catch(error){toast.error(error instanceof Error?error.message:"Не удалось опустить заметки");}}} className="min-h-10 gap-2">
                         Выбранные на одну ниже
                       </DropdownMenuItem>
-                      <DropdownMenuItem onClick={()=>setColorDialog(true)} className="min-h-10 gap-2">
+                      <DropdownMenuItem disabled={copyBusy||transferBusy} onClick={()=>setColorDialog(true)} className="min-h-10 gap-2">
                         <Palette className="h-4 w-4"/>Цвет карточки
                       </DropdownMenuItem>
-                      <DropdownMenuItem disabled={!parentDestination}
-                        onClick={()=>{if(!parentDestination)return;try{const count=moveSelectedNotesToFolder([...selected],parentDestination);if(count){setSelected(new Set());toast.success("Перенесено в родительскую папку: "+count);}else toast("Заметки уже в этой папке");}catch(error){toast.error(error instanceof Error?error.message:"Не удалось перенести заметки");}}}
+                      <DropdownMenuItem disabled={!parentDestination||copyBusy||transferBusy}
+                        onClick={()=>{if(!parentDestination)return;try{const count=moveSelectedNotesToFolder([...selected],parentDestination);if(count){notifyCardChange("Перенесено в родительскую папку: "+count,"folderId",parentDestination);setSelected(new Set());}else toast("Заметки уже в этой папке");}catch(error){toast.error(error instanceof Error?error.message:"Не удалось перенести заметки");}}}
                         className="min-h-10 gap-2">
                         <FolderInput className="h-4 w-4"/>Переместить на уровень выше
                       </DropdownMenuItem>
-                      <DropdownMenuItem onClick={()=>setMoveDialog(true)} className="min-h-10 gap-2">
+                      <DropdownMenuItem disabled={copyBusy||transferBusy} onClick={()=>setMoveDialog(true)} className="min-h-10 gap-2">
                         <FolderInput className="h-4 w-4"/>Переместить в папку
                       </DropdownMenuItem>
                     </DropdownMenuContent>
@@ -919,8 +935,12 @@ function Index() {
           <div className="grid grid-cols-5 gap-3">
             {["", "#FDE68A", "#DCE8E1", "#DCE6F3", "#FFE1D7", "#EDE0F7", "#303947", "#293D33", "#3A3046", "#EFE8DF"].map(color=>
               <button type="button" key={color} aria-label={color?"Выбрать цвет "+color:"Вернуть стандартный цвет"}
+                aria-pressed={selectedNotes.length>0&&selectedNotes.every(note=>note.cardColor===(color||undefined))}
+                disabled={!selectedNotes.length||copyBusy||transferBusy}
                 onClick={()=>{
-                  try{setSelectedNotesCardColor(selectedNotes.map(note=>note.id),color||undefined);setSelected(new Set());setColorDialog(false);toast.success("Цвет карточки изменён");}
+                  try{const count=setSelectedNotesCardColor(selectedNotes.map(note=>note.id),color||undefined);
+                    if(count){notifyCardChange("Цвет изменён: "+count,"cardColor",color||undefined);setSelected(new Set());setColorDialog(false);}
+                    else toast("Этот цвет уже выбран");}
                   catch(error){toast.error(error instanceof Error?error.message:"Не удалось изменить цвет");}
                 }}
                 className="h-11 rounded-xl border border-border shadow-sm"
@@ -935,11 +955,19 @@ function Index() {
           <Input aria-label="Найти папку для переноса" placeholder="Поиск папки…" maxLength={80}
             value={moveSearch} onChange={event=>setMoveSearch(event.target.value)}/>
           <div className="max-h-64 space-y-1 overflow-y-auto">
-            {folderNavigationRows(folders,new Set(),moveSearch).map(({folder,path})=><button type="button" key={folder.id} onClick={()=>{
-              try{moveSelectedNotesToFolder(selectedNotes.map(note=>note.id),folder.id);setSelected(new Set());setMoveDialog(false);setMoveSearch("");toast.success("Заметки перемещены");}
+            {folderNavigationRows(folders,new Set(),moveSearch).map(({folder,path})=><button type="button" key={folder.id}
+              disabled={!selectedNotes.length||copyBusy||transferBusy||selectedNotes.every(note=>(note.folderId??"all")===folder.id)}
+              onClick={()=>{
+              try{
+                if(!folderExists(folder.id))throw Error("Папка больше не существует. Выберите другую.");
+                const count=moveSelectedNotesToFolder(selectedNotes.map(note=>note.id),folder.id);
+                if(count){notifyCardChange("Перемещено заметок: "+count,"folderId",folder.id);setSelected(new Set());setMoveDialog(false);setMoveSearch("");}
+                else toast("Заметки уже в этой папке");
+              }
               catch(error){toast.error(error instanceof Error?error.message:"Не удалось переместить");}
             }} className="flex min-h-11 w-full items-center rounded-lg px-3 text-left text-sm hover:bg-secondary"
-              title={folderDisplayPath(folders,folder.id)}>{path==="ALL"?localizedFolderName(folder):path}</button>)}
+              title={folderDisplayPath(folders,folder.id)}>{path==="ALL"?localizedFolderName(folder):path}
+              {selectedNotes.length>0&&selectedNotes.every(note=>(note.folderId??"all")===folder.id)&&<span className="ml-auto text-xs text-muted-foreground">Текущая</span>}</button>)}
             {!folderNavigationRows(folders,new Set(),moveSearch).some(r=>r.folder.id!=="all")&&moveSearch.trim()&&
               <p className="px-3 py-2 text-xs text-muted-foreground">Папки не найдены</p>}
           </div>
