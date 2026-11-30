@@ -6,7 +6,7 @@ import {
 } from "@tiptap/react";
 import { useEffect, useRef, useState } from "react";
 import { Pause, Play, Trash2 } from "lucide-react";
-import { boundedAudioPosition } from "@/lib/wave-audio-position";
+import { boundedAudioPosition,claimAudioPlayback,ownsAudioPlayback,releaseAudioPlayback,validAudioRate } from "@/lib/wave-audio-position";
 import { loadAudioFile } from "@/lib/audio-files";
 
 declare module "@tiptap/core" {
@@ -79,10 +79,12 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
   const [progress, setProgress] = useState(0);
 
   useEffect(() => {
-    audioRef.current?.pause();
+    const player=audioRef.current;
+    if(player){releaseAudioPlayback(player);player.pause();}
     setPlaying(false);setDuration(0);setProgress(0);setAudioError("");
     if (!src.startsWith("audiodb:")) {
       setPlaybackSrc(src);
+      if(reloadToken>0&&player)player.load();
       return;
     }
     let disposed = false;
@@ -92,6 +94,7 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
     void loadAudioFile(src.slice("audiodb:".length)).then((blob) => {
       if (disposed) return;
       if(!blob){setAudioError("Аудиофайл не найден");return;}
+      if(!blob.size){setAudioError("Аудиофайл пуст");return;}
       objectUrl = URL.createObjectURL(blob);
       setPlaybackSrc(objectUrl);
     }).catch((error) => {console.error("Unable to load audio attachment", error);if(!disposed)setAudioError("Не удалось загрузить аудио");});
@@ -102,10 +105,16 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
   }, [src,reloadToken]);
 
   useEffect(() => {
+    const player=audioRef.current;
+    const pauseHidden=()=>{
+      if(document.hidden&&player){releaseAudioPlayback(player);player.pause();}
+    };
+    document.addEventListener("visibilitychange",pauseHidden);
     return () => {
+      document.removeEventListener("visibilitychange",pauseHidden);
       if (rafRef.current!==null) cancelAnimationFrame(rafRef.current);
       rafRef.current=null;
-      audioRef.current?.pause();
+      if(player){releaseAudioPlayback(player);player.pause();}
       try {void ctxRef.current?.close().catch(()=>undefined);} catch {}
       ctxRef.current=null;sourceRef.current=null;analyserRef.current=null;
     };
@@ -120,11 +129,13 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
     ctx.clearRect(0, 0, width, height);
     const bars = 48;
     const barW = width / bars;
-    ctx.fillStyle = "rgba(255,255,255,0.35)";
+    ctx.fillStyle = getComputedStyle(cvs).color;
+    ctx.globalAlpha=.35;
     for (let i = 0; i < bars; i++) {
       const h = 4 + Math.abs(Math.sin(i * 0.6)) * (height * 0.4);
       ctx.fillRect(i * barW + 1, (height - h) / 2, barW - 2, h);
     }
+    ctx.globalAlpha=1;
   };
 
   useEffect(() => {
@@ -176,12 +187,11 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
       for (let i = 0; i < bars; i++) {
         const v = data[i] / 255;
         const h = Math.max(3, v * height);
-        const grad = ctx2d.createLinearGradient(0, 0, 0, height);
-        grad.addColorStop(0, "rgba(255,255,255,0.95)");
-        grad.addColorStop(1, "rgba(255,255,255,0.35)");
-        ctx2d.fillStyle = grad;
+        ctx2d.fillStyle = getComputedStyle(cvs).color;
+        ctx2d.globalAlpha=.35+.6*v;
         ctx2d.fillRect(i * barW + 1, (height - h) / 2, barW - 2, h);
       }
+      ctx2d.globalAlpha=1;
       rafRef.current = requestAnimationFrame(tick);
     };
     tick();
@@ -196,13 +206,21 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
   const toggle = async () => {
     const audio = audioRef.current;
     if (!audio||!playbackSrc) return;
-    if (!audio.paused) {
-      audio.pause();
+    if (!audio.paused||ownsAudioPlayback(audio)) {
+      releaseAudioPlayback(audio);audio.pause();
     } else {
-      try {
-        await ctxRef.current?.resume();
-      } catch {}
-      try{await audio.play();setAudioError("");}catch(error){console.error("Audio playback failed",error);setAudioError("Не удалось воспроизвести аудио");}
+      claimAudioPlayback(audio);
+      // Keep play in the original click gesture on Android WebView.
+      void ctxRef.current?.resume().catch(()=>undefined);
+      try{
+        await audio.play();
+        if(!ownsAudioPlayback(audio)||audioRef.current!==audio){audio.pause();return;}
+        setAudioError("");
+      }catch(error){
+        if(!ownsAudioPlayback(audio)||audioRef.current!==audio)return;
+        releaseAudioPlayback(audio);
+        console.error("Audio playback failed",error);setAudioError("Не удалось воспроизвести аудио");
+      }
     }
   };
 
@@ -224,6 +242,7 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
   return (
     <NodeViewWrapper
       className="my-3"
+      style={{color:"var(--wave-note-caret,#000000)"}}
       contentEditable={false}
       data-drag-handle={false}
     >
@@ -258,7 +277,7 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
                 className="block w-full"/>
             </label>
             <select aria-label="Скорость воспроизведения" className="rounded-md bg-secondary p-1"
-              value={speed} onChange={event=>{const rate=Number(event.target.value);setSpeed(rate);if(audioRef.current)audioRef.current.playbackRate=rate;}}>
+              value={speed} onChange={event=>{const rate=Number(event.target.value);if(!validAudioRate(rate))return;setSpeed(rate);if(audioRef.current)audioRef.current.playbackRate=rate;}}>
               {[0.75,1,1.25,1.5,2].map(rate=><option key={rate} value={rate}>{rate}×</option>)}
             </select>
           </div>
@@ -272,9 +291,9 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
           </div>
           {audioError&&<div role="alert" className="mt-1 flex items-center gap-2 text-xs text-amber-300">
             <span>{audioError}</span>
-            {src.startsWith("audiodb:")&&<button type="button" onClick={()=>setReloadToken(v=>v+1)} className="underline">Повторить</button>}
+            <button type="button" onClick={()=>setReloadToken(v=>v+1)} className="underline">Повторить</button>
           </div>}
-          <div className="mt-1 flex items-center justify-between font-mono text-[10px] uppercase tracking-widest text-white/60">
+          <div className="mt-1 flex items-center justify-between font-mono text-[10px] uppercase tracking-widest opacity-70">
             <span>Аудио</span>
             <span>
               {fmt(progress)} / {fmt(duration)}
@@ -288,7 +307,7 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
             audioRef.current?.pause();
             if (editor.isEditable) deleteNode();
           }}
-          className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20"
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/10 hover:bg-white/20"
           aria-label="Удалить аудио"
         >
           <Trash2 className="h-4 w-4" />
@@ -299,17 +318,22 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
           src={playbackSrc||undefined}
           preload="metadata"
           onLoadedMetadata={(e) => {setDuration(e.currentTarget.duration);e.currentTarget.playbackRate=speed;setAudioError("");}}
+          onDurationChange={e=>{const next=e.currentTarget.duration;if(Number.isFinite(next)&&next>0)setDuration(next);}}
           onError={()=>setAudioError(playbackSrc?"Не удалось прочитать аудиофайл":"")}
           onTimeUpdate={(e) => setProgress(e.currentTarget.currentTime)}
-          onPlay={() => {
+          onPlay={event => {
+            if(!ownsAudioPlayback(event.currentTarget)){event.currentTarget.pause();return;}
             setPlaying(true);
             startVisualizer();
           }}
-          onPause={() => {
+          onPause={event => {
+            if(!event.currentTarget.paused)return;
+            releaseAudioPlayback(event.currentTarget);
             setPlaying(false);
             stopVisualizer();
           }}
-          onEnded={() => {
+          onEnded={event => {
+            releaseAudioPlayback(event.currentTarget);
             setPlaying(false);
             stopVisualizer();
           }}

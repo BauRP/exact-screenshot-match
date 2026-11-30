@@ -50,3 +50,8 @@ assert.ok(editor.includes("startingAudioRef.current=true;setStartingAudio(true);
 assert.ok(editor.includes("acquired?.getTracks().forEach(track=>track.stop())"));
 assert.ok(editor.includes("}finally{startingAudioRef.current=false;setStartingAudio(false);}"));
 assert.ok(editor.includes("rec.onstop=null;recorderRef.current=null"));
+
+assert.ok(editor.includes("startingAudioRef.current&&nativeAudioAvailable()"));
+assert.ok(editor.includes("imageSessionRef.current=true;discardingRef.current=false;"));
+assert.equal(editor.split("else if(audioWrite)await audioWrite;").length-1,2,"Both save paths propagate synchronous recorder stop failure");
+assert.ok(editor.includes("savingRef.current||discardingRef.current"));

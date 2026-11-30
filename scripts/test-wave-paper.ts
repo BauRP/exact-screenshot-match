@@ -50,3 +50,13 @@ assert.ok(paperAppearance("lavender","margin").backgroundImage?.includes("216,79
 
 assert.ok(e.includes("paperAppearance(paperMood,rule.id,canvasBg)"));
 assert.ok(e.includes("aria-pressed={paperRule===rule.id}"));
+
+assert.equal(noteCaretColor("#0000"),"#000000","Transparent black over white is white");
+assert.equal(noteCaretColor("#fff0","#111827"),"#FFFFFF");
+assert.equal(noteCaretColor("rgba(0,0,0,0.1)"),"#000000");
+assert.equal(noteCaretColor("rgb(100% 100% 100% / 75%)","#000"),"#000000");
+assert.equal(noteCaretColor("rgb(0 0 0 / 90%)"),"#FFFFFF");
+assert.equal(noteCaretColor("rgb(255 255 255)"),"#000000");
+assert.equal(noteCaretColor("rgb(256 0 0)"),"#FFFFFF");
+assert.equal(paperAppearance("mist","grid").backgroundSize,"24px 24px,24px 24px,auto");
+assert.equal(paperAppearance("mist","margin").backgroundSize,"auto,auto,auto");

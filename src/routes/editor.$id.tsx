@@ -153,6 +153,7 @@ function EditorPage() {
   const nativeRecordingRef = useRef(false);
   const [startingAudio,setStartingAudio]=useState(false);
   const startingAudioRef=useRef(false);
+  const discardingRef=useRef(false);
   const chunksRef = useRef<Blob[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
   // Recording is not committed to the note until the binary is safely stored.
@@ -434,6 +435,9 @@ function EditorPage() {
         recordingWriteRef.current=null;
         void cancelNativeAudio().catch(error=>console.error("Microphone discard failed",error));
       }
+      if(startingAudioRef.current&&nativeAudioAvailable()){
+        void cancelNativeAudio().catch(error=>console.error("Microphone permission cancellation failed",error));
+      }
       if (!committedNoteRef.current) {
         void Promise.allSettled([...pendingImagesRef.current]).then(()=>
           Promise.allSettled([...createdImageIdsRef.current].map(id=>deleteImageFile(id))));
@@ -583,12 +587,16 @@ function EditorPage() {
 
   /** Back = discard: nothing typed in this session reaches the notes list. */
   const handleDiscard = async () => {
-    if(savingRef.current)return;
+    if(savingRef.current||discardingRef.current)return;
+    discardingRef.current=true;
     imageSessionRef.current=false;
-    if(nativeRecordingRef.current){
-      nativeRecordingRef.current=false;setRecording(false);
+    if(nativeRecordingRef.current||(startingAudioRef.current&&nativeAudioAvailable())){
       try{await cancelNativeAudio();}
-      catch(error){console.error("Unable to discard native audio",error);toast.error("Не удалось выключить микрофон");return;}
+      catch(error){
+        imageSessionRef.current=true;discardingRef.current=false;
+        console.error("Unable to discard native audio",error);toast.error("Не удалось выключить микрофон");return;
+      }
+      nativeRecordingRef.current=false;setRecording(false);
       settleRecordingRef.current?.resolve();
       settleRecordingRef.current=null;recordingWriteRef.current=null;
     }else if(recorderRef.current?.state==="recording")stopRecording();
@@ -602,12 +610,14 @@ function EditorPage() {
 
   /** Save icon commits the draft to local storage; back still discards. */
   const saveSeparateCopy=async()=>{
-    if(isNew||!editor||savingRef.current)return;
+    if(isNew||!editor||savingRef.current||discardingRef.current)return;
     savingRef.current=true;setSaving(true);
     try{
       if(startingAudioRef.current)throw Error("Подождите, пока микрофон включится");
+      const audioWrite=recordingWriteRef.current;
       if(recorderRef.current?.state==="recording"||nativeRecordingRef.current)stopRecording();
       if(recordingWriteRef.current)await recordingWriteRef.current;
+      else if(audioWrite)await audioWrite;
       await Promise.allSettled([...pendingImagesRef.current]);
       const body=editor.getHTML();
       const copy=saveDraftAfterExternalChange(id,{
@@ -630,7 +640,7 @@ function EditorPage() {
     finally{savingRef.current=false;setSaving(false);}
   };
   const handleSave = async () => {
-    if (savingRef.current) return;
+    if (savingRef.current||discardingRef.current) return;
     setExternalConflict(false);
     savingRef.current = true;
     setSaving(true);
@@ -638,8 +648,10 @@ function EditorPage() {
     // Stop MediaRecorder and wait for its final ondataavailable/onstop events.
     // Without this, a fast checkmark saves HTML before the audio node exists.
     if (startingAudioRef.current) throw new Error("Подождите, пока микрофон включится.");
+    const audioWrite=recordingWriteRef.current;
     if (recorderRef.current?.state === "recording" || nativeRecordingRef.current) stopRecording();
     if (recordingWriteRef.current) await recordingWriteRef.current;
+    else if(audioWrite)await audioWrite;
     // Never commit note markup before pending camera/gallery/clipboard writes settle.
     await Promise.allSettled([...pendingImagesRef.current]);
     const body = editor?.getHTML() ?? "";
@@ -802,7 +814,7 @@ function EditorPage() {
     }
   };
   const startRecording = async () => {
-    if (recording || startingAudioRef.current || recordingWriteRef.current) return;
+    if (recording || startingAudioRef.current || recordingWriteRef.current||discardingRef.current||savingRef.current||!imageSessionRef.current) return;
     if (nativeAudioAvailable()) {
       startingAudioRef.current=true;setStartingAudio(true);
       try {
