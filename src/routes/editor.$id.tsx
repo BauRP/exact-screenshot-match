@@ -95,7 +95,7 @@ import {replaceOneInNote,replaceAllInNote} from "@/lib/wave-find-replace";
 import { readEditorPreferences,saveEditorPreferences,toolbarPreset,EDITOR_PREFS_CHANGED,SPELLCHECK_LANGUAGES,validSpellcheckLanguage,type EditorTool } from "@/lib/editor-preferences";
 import { WaveChecklistItem, type CheckShape } from "@/lib/wave-checklist";
 import {setAllChecklistItems,checklistCounts} from "@/lib/wave-checklist-batch";
-import {setSelectedChecklistShape,setSelectedTasksDone,continueSelectedListItem,insertUncheckedChecklistBefore,insertUncheckedChecklistAfter,insertUncheckedChecklistRowsAfter,insertUncheckedChecklistRowsBefore,continueSelectedChecklistRows,convertSelectedChecklistBlocks,selectedSectionTaskCounts,setSelectedSectionTasksDone,currentPageTaskCounts,setCurrentPageTasksDone} from "@/lib/wave-checklist-actions";
+import {setSelectedChecklistShape,setSelectedTasksDone,continueSelectedListItem,insertUncheckedChecklistBefore,insertUncheckedChecklistAfter,insertUncheckedChecklistRowsAfter,insertUncheckedChecklistRowsBefore,continueSelectedChecklistRows,convertSelectedChecklistBlocks,convertSelectedListItemsToTasks,selectedSectionTaskCounts,setSelectedSectionTasksDone,currentPageTaskCounts,setCurrentPageTasksDone} from "@/lib/wave-checklist-actions";
 import {setAllFoldSections,setFoldSectionsToDepth,setCurrentPageFoldSections,setSelectedFoldSubsections,countFoldSections} from "@/lib/wave-section-batch";
 import { PAPER_MOODS,PAPER_RULES,paperAppearance,type PaperMood,type PaperRule } from "@/lib/note-paper";
 import { WaveCallout, WaveFold, WaveTape, closeRevealedTape, type CalloutKind } from "@/lib/wave-blocks";
@@ -1196,6 +1196,14 @@ function EditorPage() {
                     if(count)toast.success("Преобразовано в задачи: "+count);
                     else toast("Выделите обычные абзацы без картинок и разделителей страниц");
                   }}>Выделенные абзацы → задачи</button>
+                <button type="button" onMouseDown={event=>event.preventDefault()}
+                  aria-label="Превратить выбранные пункты обычного списка в задачи"
+                  className="w-full rounded-md bg-secondary px-2 py-2 text-left text-xs"
+                  onClick={()=>{if(!editor)return;
+                    const count=convertSelectedListItemsToTasks(editor,checkShape);
+                    if(count)toast.success("Преобразовано в задачи: "+count);
+                    else toast("Выберите простые пункты одного обычного списка");
+                  }}>Пункты списка → задачи</button>
                 <button type="button" onMouseDown={event=>event.preventDefault()}
                   aria-label="Превратить выбранные задачи в абзацы"
                   className="w-full rounded-md bg-secondary px-2 py-2 text-left text-xs"

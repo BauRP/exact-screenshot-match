@@ -1,7 +1,7 @@
 import {strict as assert} from "node:assert";
 import {Schema} from "@tiptap/pm/model";
 import {EditorState,TextSelection,NodeSelection} from "@tiptap/pm/state";
-import {setFoldSectionsToDepth,setCurrentPageFoldSections,setSelectedFoldSubsections,appendLiveFoldChild,setLiveFoldAttributes,setAllFoldSections} from "../src/lib/wave-section-batch";
+import {setFoldSectionsToDepth,setCurrentPageFoldSections,setSelectedFoldSubsections,appendLiveFoldChild,setLiveFoldAttributes,setAllFoldSections,selectLiveFold} from "../src/lib/wave-section-batch";
 import {topLevelPageRanges} from "../src/lib/wave-page-actions";
 const schema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},waveFold:{group:"block",content:"block+",attrs:{collapsed:{default:false}}},wavePageBreak:{group:"block",atom:true},text:{group:"inline"}},marks:{}});
 const p=(v:string)=>schema.nodes.paragraph.create(null,schema.text(v));
@@ -90,3 +90,18 @@ branchState.doc.descendants((node,pos)=>{if(node.type.name==="waveFold")deepest=
 assert.equal(appendLiveFoldChild(branchEditor,deepest,branchState.doc.nodeAt(deepest)!),false);
 assert.equal(setFoldSectionsToDepth(branchEditor,4),1);
 assert.equal(setFoldSectionsToDepth(branchEditor,5),1);
+
+branchState=EditorState.create({schema,doc:schema.nodes.doc.create(null,[p("outside"),fold([p("selectable"),fold([p("child")])])])});
+const selectedAt=branchState.doc.child(0).nodeSize,live=branchState.doc.nodeAt(selectedAt)!;
+const beforeSelection=branchState.doc.toJSON(),beforeSelect=branchWrites;
+assert.equal(selectLiveFold(branchEditor,selectedAt,live),true);
+assert.ok(branchState.selection instanceof NodeSelection);
+assert.equal(branchState.selection.from,selectedAt);
+assert.deepEqual(branchState.doc.toJSON(),beforeSelection);
+assert.equal(branchWrites,beforeSelect+1);
+assert.equal(selectLiveFold(branchEditor,selectedAt,live),true);
+assert.equal(branchWrites,beforeSelect+1,"Selecting the same header is a no-op");
+assert.equal(selectLiveFold(branchEditor,0,live),false,"Stale or wrong node rejected");
+assert.equal(setSelectedFoldSubsections(branchEditor,true),1);
+assert.equal(branchState.doc.child(1).attrs.collapsed,false);
+assert.equal(branchState.doc.child(1).child(1).attrs.collapsed,true);

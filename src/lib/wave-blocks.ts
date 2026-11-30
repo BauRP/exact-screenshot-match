@@ -1,6 +1,6 @@
 import { Node, Mark, mergeAttributes } from "@tiptap/core";
 import { Plugin } from "@tiptap/pm/state";
-import {appendLiveFoldChild,setLiveFoldAttributes} from "./wave-section-batch";
+import {appendLiveFoldChild,setLiveFoldAttributes,selectLiveFold} from "./wave-section-batch";
 
 export type CalloutKind = "important" | "tip" | "warning" | "info";
 const KINDS:CalloutKind[]=["important","tip","warning","info"];
@@ -46,6 +46,9 @@ export const WaveFold=Node.create({
    toggle.setAttribute("aria-label","Свернуть или развернуть раздел");
    const title=document.createElement("span");
    title.className="wave-fold-title";
+   title.setAttribute("role","button");
+   title.setAttribute("tabindex","0");
+   title.setAttribute("aria-label","Выбрать раздел");
    const rename=document.createElement("button");
    rename.type="button";
    rename.className="wave-fold-rename";
@@ -95,6 +98,14 @@ export const WaveFold=Node.create({
    };
    heading.addEventListener("pointerdown",e=>{
      if(!(e.target instanceof HTMLInputElement))e.preventDefault();
+   });
+   const selectHeader=()=>{
+     const pos=position();
+     if(typeof pos==="number")selectLiveFold(editor,pos,current);
+   };
+   title.addEventListener("click",e=>{e.preventDefault();e.stopPropagation();selectHeader();});
+   title.addEventListener("keydown",e=>{
+     if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();selectHeader();}
    });
    toggle.addEventListener("click",e=>{
      e.preventDefault();e.stopPropagation();

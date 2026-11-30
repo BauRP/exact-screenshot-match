@@ -102,3 +102,15 @@ console.log("Atomic page copies, nested slash sections, page batches, PDF run is
  assert.ok(navState.doc.eq(navDoc));
  assert.ok(edit.includes("editor.state.doc!==pageRename.doc"));
  assert.ok(edit.includes('aria-label="Перейти к последней странице"'));
+
+ const closed=schema.nodes.waveFold.create({title:"Closed",collapsed:true},[p("hidden")]);
+ const closedDoc=schema.nodes.doc.create(null,[p("first"),mark("Folded"),closed]);
+ navState=EditorState.create({schema,doc:closedDoc});
+ const foldPos=topLevelPageRanges(closedDoc)[1].bodyStart;
+ for(const edge of ["start","end"] as const){
+  assert.equal(navigateWavePage(navEditor,1,edge),true);
+  assert.ok(navState.selection instanceof NodeSelection);
+  assert.equal(navState.selection.from,foldPos);
+  assert.equal(navState.doc.nodeAt(foldPos)?.attrs.collapsed,true);
+  assert.ok(navState.doc.eq(closedDoc));
+ }

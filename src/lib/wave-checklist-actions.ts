@@ -422,3 +422,57 @@ export function continueSelectedListItem(editor:Editor):boolean{
   editor.view.dispatch(tr.scrollIntoView());
  });
 }
+
+/** Convert the selected consecutive simple items of ONE ordinary list to
+ * independent checklist rows. Preserve the unselected portions of the list,
+ * including the starting number of a remaining ordered-list suffix.
+ * Refuse nested/multi-paragraph selected items instead of flattening them. */
+export function convertSelectedListItemsToTasks(editor:Editor,shape:CheckShape="square"):number{
+ if(!editor.isEditable||editor.isDestroyed||!["square","circle","diamond","check"].includes(shape))return 0;
+ const {state}=editor,{selection}=state;
+ if(!(selection instanceof TextSelection))return 0;
+ const {$from,$to}=selection,depth=$from.depth-2;
+ if(depth<1||$to.depth!==$from.depth)return 0;
+ const list=$from.node(depth),parent=$from.node(depth-1);
+ if(!["bulletList","orderedList"].includes(list.type.name)||
+    !["doc","waveFold","waveCallout","blockquote"].includes(parent.type.name)||
+    $to.node(depth)!==list||$from.start(depth)!==$to.start(depth)||
+    $from.parent.type.name!=="paragraph"||$to.parent.type.name!=="paragraph")return 0;
+ const first=$from.index(depth),last=$to.index(depth);
+ if(first<0||last<first||last>=list.childCount)return 0;
+ const task=state.schema.nodes.waveChecklistItem;
+ if(!task)return 0;
+ const before:PMNode[]=[],after:PMNode[]=[],converted:PMNode[]=[];
+ for(let i=0;i<list.childCount;i++){
+  const item=list.child(i);
+  if(i<first){before.push(item);continue;}
+  if(i>last){after.push(item);continue;}
+  const para=item.firstChild;
+  if(item.type.name!=="listItem"||item.childCount!==1||!para||para.type.name!=="paragraph"||
+     !task.validContent(para.content))return 0;
+  converted.push(task.create({...para.attrs,shape,done:false},para.content,para.marks));
+ }
+ const listPos=$from.before(depth),index=$from.index(depth-1);
+ const output:PMNode[]=[];
+ const prefix=before.length?list.type.create(list.attrs,Fragment.fromArray(before),list.marks):undefined;
+ if(prefix)output.push(prefix);
+ output.push(...converted);
+ if(after.length){
+  const attrs={...list.attrs};
+  if(list.type.name==="orderedList"){
+   const start=Number(attrs.start??1);
+   if(!Number.isSafeInteger(start)||!Number.isSafeInteger(start+last+1))return 0;
+   attrs.start=start+last+1;
+  }
+  output.push(list.type.create(attrs,Fragment.fromArray(after),list.marks));
+ }
+ const fragment=Fragment.fromArray(output);
+ if(!parent.canReplace(index,index+1,fragment))return 0;
+ const firstPos=listPos+(prefix?.nodeSize??0);
+ const lastPos=firstPos+converted.slice(0,-1).reduce((sum,node)=>sum+node.nodeSize,0);
+ const left=firstPos+1+$from.parentOffset,right=lastPos+1+$to.parentOffset;
+ const tr=state.tr.replaceWith(listPos,listPos+list.nodeSize,fragment);
+ tr.setSelection(TextSelection.create(tr.doc,selection.anchor<=selection.head?left:right,selection.anchor<=selection.head?right:left));
+ editor.view.dispatch(tr.scrollIntoView());
+ return converted.length;
+}

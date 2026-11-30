@@ -26,10 +26,18 @@ export function navigateWavePage(editor:Editor,index:number,edge:"start"|"end"="
  if(!page)return false;
  const boundary=edge==="start"?page.bodyStart:page.end;
  const found=page.bodyStart<page.end?Selection.findFrom(doc.resolve(boundary),edge==="start"?1:-1):null;
- const selection=found&&found.from>=page.bodyStart&&found.from<page.end&&found.to<=page.end
+ let selection=found&&found.from>=page.bodyStart&&found.from<page.end&&found.to<=page.end
   ?found:index>0&&doc.nodeAt(page.start)?.type.name==="wavePageBreak"
    ?NodeSelection.create(doc,page.start):null;
  if(!selection)return false;
+ // A page jump must not put the caret inside a collapsed section. Select
+ // its outermost visible header instead, without changing saved fold state.
+ for(let depth=1;depth<=selection.$from.depth;depth++){
+  const ancestor=selection.$from.node(depth);
+  if(ancestor.type.name==="waveFold"&&ancestor.attrs.collapsed===true&&NodeSelection.isSelectable(ancestor)){
+   selection=NodeSelection.create(doc,selection.$from.before(depth));break;
+  }
+ }
  view.dispatch(state.tr.setSelection(selection).setMeta("addToHistory",false).scrollIntoView());
  view.focus();
  return true;

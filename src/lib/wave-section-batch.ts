@@ -156,3 +156,20 @@ export function selectedFoldSection(editor:Editor):{node:PMNode;pos:number}|unde
  }
  return undefined;
 }
+
+/** Select the real section header without opening, editing or adding an
+ * Undo entry. Header selection also enables existing section task actions. */
+export function selectLiveFold(editor:Editor,pos:number,expected:PMNode):boolean{
+ if(editor.isDestroyed||!Number.isSafeInteger(pos)||pos<0||pos>=editor.state.doc.content.size)return false;
+ const {state}=editor,node=state.doc.nodeAt(pos);
+ if(node!==expected||node.type.name!=="waveFold"||!NodeSelection.isSelectable(node))return false;
+ const resolved=state.doc.resolve(pos);
+ for(let depth=1;depth<=resolved.depth;depth++){
+  const ancestor=resolved.node(depth);
+  if(ancestor.type.name==="waveFold"&&ancestor.attrs.collapsed)return false;
+ }
+ const selection=NodeSelection.create(state.doc,pos);
+ if(state.selection.eq(selection))return true;
+ editor.view.dispatch(state.tr.setSelection(selection).setMeta("addToHistory",false).scrollIntoView());
+ return true;
+}
