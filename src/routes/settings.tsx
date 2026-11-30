@@ -42,7 +42,7 @@ import {
   biometricAvailability,
 } from "@/lib/app-lock";
 import { pinIsValid } from "@/lib/pin-security";
-import { readEditorPreferences,saveEditorPreferences,TOOLBAR_TOOLS,moveToolbarTool,toolbarPreset,SPELLCHECK_LANGUAGES,validSpellcheckLanguage } from "@/lib/editor-preferences";
+import { readEditorPreferences,saveEditorPreferences,TOOLBAR_TOOLS,moveToolbarTool,toolbarPreset,SPELLCHECK_LANGUAGES,validSpellcheckLanguage,EDITOR_PREFS_CHANGED } from "@/lib/editor-preferences";
 
 export const Route = createFileRoute("/settings")({
   head: () => ({ meta: [
@@ -187,6 +187,11 @@ function SettingsPage() {
   const [automaticBackup, setAutomaticBackup] = useState(false);
   const [editorPrefs,setEditorPrefs]=useState(()=>readEditorPreferences());
   const changePref=(patch:Partial<typeof editorPrefs>)=>{try{setEditorPrefs(saveEditorPreferences(patch));}catch(e){console.error(e);toast.error("Не удалось сохранить настройку");}};
+  useEffect(()=>{
+    const refresh=()=>setEditorPrefs(readEditorPreferences());
+    window.addEventListener(EDITOR_PREFS_CHANGED,refresh);window.addEventListener("storage",refresh);
+    return ()=>{window.removeEventListener(EDITOR_PREFS_CHANGED,refresh);window.removeEventListener("storage",refresh);};
+  },[]);
   useEffect(()=>{setAutomaticBackup(isAutomaticBackupEnabled());},[]);
   const [adPrivacyAvailable, setAdPrivacyAvailable] = useState(false);
   const [adPrivacyLoading, setAdPrivacyLoading] = useState(false);

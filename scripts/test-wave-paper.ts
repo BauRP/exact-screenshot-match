@@ -1,6 +1,6 @@
 import {strict as assert} from "node:assert";
 import {readFileSync} from "node:fs";
-import {PAPER_MOODS,PAPER_RULES,paperAppearance,validPaperMood,validPaperRule} from "../src/lib/note-paper";
+import {PAPER_MOODS,PAPER_RULES,paperAppearance,paperMoodBackground,validPaperMood,validPaperRule} from "../src/lib/note-paper";
 import {noteCaretColor} from "../src/lib/note-caret-color";
 assert.equal(PAPER_MOODS.length,6);
 assert.equal(PAPER_RULES.length,5);
@@ -60,3 +60,10 @@ assert.equal(noteCaretColor("rgb(255 255 255)"),"#000000");
 assert.equal(noteCaretColor("rgb(256 0 0)"),"#FFFFFF");
 assert.equal(paperAppearance("mist","grid").backgroundSize,"24px 24px,24px 24px,auto");
 assert.equal(paperAppearance("mist","margin").backgroundSize,"auto,auto,auto");
+
+const custom="#183746";
+assert.equal(paperMoodBackground("solid",custom),custom);
+for(const mood of PAPER_MOODS.filter(m=>m.id!=="solid"))assert.equal(paperMoodBackground(mood.id,custom),mood.background);
+assert.ok(e.includes("solidBackgroundRef.current=c"));
+assert.ok(e.includes("paperMoodBackground(mood,solidBackgroundRef.current)"));
+assert.ok(e.includes("aria-pressed={paperMood===mood.id}"));

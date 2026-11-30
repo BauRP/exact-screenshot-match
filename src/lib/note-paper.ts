@@ -46,3 +46,10 @@ export function paperAppearance(mood:PaperMood,rule:PaperRule,background?:string
  return {backgroundImage:layers.length?layers.join(","):undefined,
    backgroundSize:sizes.length?sizes.join(","):undefined};
 }
+
+/** Switching to a decorative mood must not forget a custom solid colour
+ * chosen earlier during the same editor session. No storage-schema change. */
+export function paperMoodBackground(mood:PaperMood,solidBackground:string):string{
+ if(mood==="solid")return solidBackground;
+ return PAPER_MOODS.find(item=>item.id===mood)?.background??solidBackground;
+}

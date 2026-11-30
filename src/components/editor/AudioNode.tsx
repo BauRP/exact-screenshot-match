@@ -6,7 +6,7 @@ import {
 } from "@tiptap/react";
 import { useEffect, useRef, useState } from "react";
 import { Pause, Play, Trash2 } from "lucide-react";
-import { boundedAudioPosition,claimAudioPlayback,ownsAudioPlayback,releaseAudioPlayback,validAudioRate } from "@/lib/wave-audio-position";
+import { boundedAudioPosition,claimAudioPlayback,ownsAudioPlayback,releaseAudioPlayback,validAudioRate,formatAudioTime } from "@/lib/wave-audio-position";
 import { loadAudioFile } from "@/lib/audio-files";
 
 declare module "@tiptap/core" {
@@ -71,6 +71,7 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
   const ctxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const sourceRef = useRef<MediaElementAudioSourceNode | null>(null);
+  const playAttempt=useRef(0);
   const [playing, setPlaying] = useState(false);
   const [audioError,setAudioError]=useState("");
   const [reloadToken,setReloadToken]=useState(0);
@@ -80,6 +81,7 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
 
   useEffect(() => {
     const player=audioRef.current;
+    playAttempt.current++;
     if(player){releaseAudioPlayback(player);player.pause();}
     setPlaying(false);setDuration(0);setProgress(0);setAudioError("");
     if (!src.startsWith("audiodb:")) {
@@ -107,10 +109,18 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
   useEffect(() => {
     const player=audioRef.current;
     const pauseHidden=()=>{
-      if(document.hidden&&player){releaseAudioPlayback(player);player.pause();}
+      if(player&&(document.hidden||player.closest('[data-collapsed="true"]'))){
+        playAttempt.current++;
+        releaseAudioPlayback(player);player.pause();
+      }
     };
     document.addEventListener("visibilitychange",pauseHidden);
+    // Folding a section hides its content without necessarily unmounting
+    // audio nodes. Stop hidden playback after the editor updates the DOM.
+    editor.on("transaction",pauseHidden);
     return () => {
+      playAttempt.current++;
+      editor.off("transaction",pauseHidden);
       document.removeEventListener("visibilitychange",pauseHidden);
       if (rafRef.current!==null) cancelAnimationFrame(rafRef.current);
       rafRef.current=null;
@@ -118,7 +128,7 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
       try {void ctxRef.current?.close().catch(()=>undefined);} catch {}
       ctxRef.current=null;sourceRef.current=null;analyserRef.current=null;
     };
-  }, []);
+  }, [editor]);
 
   const drawIdle = () => {
     const cvs = canvasRef.current;
@@ -147,25 +157,22 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
     const cvs = canvasRef.current;
     if (!audio || !cvs) return;
 
-    if (!ctxRef.current) {
-      const AC = window.AudioContext ||
-        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      // Old WebViews may play audio but expose no Web Audio API. In that case
-      // playback remains functional with the static waveform.
-      if(!AC)return;
+    const context=ctxRef.current;
+    // Creating a MediaElementSource reroutes the actual sound. Do not
+    // connect it to a suspended context: plain HTML playback must work
+    // even when the WebView refuses Web Audio.
+    if(!context||context.state!=="running")return;
+    if(!sourceRef.current){
       try{
-        const context=new AC();
-        const source=context.createMediaElementSource(audio);
         const analyser=context.createAnalyser();
         analyser.fftSize=128;
-        source.connect(analyser);
         analyser.connect(context.destination);
-        ctxRef.current=context;
+        const source=context.createMediaElementSource(audio);
+        source.connect(analyser);
         sourceRef.current=source;
         analyserRef.current=analyser;
       }catch(error){
         console.warn("Audio visualization is unavailable on this WebView",error);
-        // Avoid cancelling native HTMLAudioElement playback.
         return;
       }
     }
@@ -175,8 +182,6 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
     const ctx2d = cvs.getContext("2d");
     if(!ctx2d)return;
     if(rafRef.current!==null)cancelAnimationFrame(rafRef.current);
-    void ctxRef.current?.resume().catch(()=>undefined);
-
     const tick = () => {
       if(audio.paused||audio.ended){rafRef.current=null;return;}
       analyser.getByteFrequencyData(data);
@@ -184,10 +189,10 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
       ctx2d.clearRect(0, 0, width, height);
       const bars = data.length;
       const barW = width / bars;
+      ctx2d.fillStyle = getComputedStyle(cvs).color;
       for (let i = 0; i < bars; i++) {
         const v = data[i] / 255;
         const h = Math.max(3, v * height);
-        ctx2d.fillStyle = getComputedStyle(cvs).color;
         ctx2d.globalAlpha=.35+.6*v;
         ctx2d.fillRect(i * barW + 1, (height - h) / 2, barW - 2, h);
       }
@@ -205,20 +210,31 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
 
   const toggle = async () => {
     const audio = audioRef.current;
-    if (!audio||!playbackSrc) return;
+    if (!audio||!playbackSrc||document.hidden||audio.closest('[data-collapsed="true"]')) return;
+    const attempt=++playAttempt.current;
     if (!audio.paused||ownsAudioPlayback(audio)) {
-      releaseAudioPlayback(audio);audio.pause();
+      releaseAudioPlayback(audio);audio.pause();setPlaying(false);stopVisualizer();
     } else {
       claimAudioPlayback(audio);
-      // Keep play in the original click gesture on Android WebView.
-      void ctxRef.current?.resume().catch(()=>undefined);
+      // Request Web Audio unlock in the real click gesture, without
+      // delaying normal media playback. Only connect after it is running.
+      try{
+        const AC=window.AudioContext||(window as unknown as {webkitAudioContext?:typeof AudioContext}).webkitAudioContext;
+        if(!ctxRef.current&&AC)ctxRef.current=new AC();
+        const context=ctxRef.current;
+        if(context&&context.state!=="running")void context.resume().then(()=>{
+          if(playAttempt.current===attempt&&ownsAudioPlayback(audio)&&!audio.paused&&!audio.ended)startVisualizer();
+        }).catch(()=>undefined);
+      }catch{}
       try{
         await audio.play();
+        if(playAttempt.current!==attempt)return;
         if(!ownsAudioPlayback(audio)||audioRef.current!==audio){audio.pause();return;}
         setAudioError("");
+        if(ctxRef.current?.state==="running")startVisualizer();
       }catch(error){
-        if(!ownsAudioPlayback(audio)||audioRef.current!==audio)return;
-        releaseAudioPlayback(audio);
+        if(playAttempt.current!==attempt||!ownsAudioPlayback(audio)||audioRef.current!==audio)return;
+        releaseAudioPlayback(audio);setPlaying(false);stopVisualizer();
         console.error("Audio playback failed",error);setAudioError("Не удалось воспроизвести аудио");
       }
     }
@@ -232,12 +248,7 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
     try{player.currentTime=at;setProgress(at);}catch{setAudioError("Не удалось изменить позицию записи");}
   };
   const skipBy=(seconds:number)=>{const player=audioRef.current;if(player)seekTo(player.currentTime+seconds);};
-  const fmt = (s: number) => {
-    if (!isFinite(s)) return "0:00";
-    const m = Math.floor(s / 60);
-    const r = Math.floor(s % 60);
-    return `${m}:${r.toString().padStart(2, "0")}`;
-  };
+  const fmt=formatAudioTime;
 
   return (
     <NodeViewWrapper
@@ -304,10 +315,13 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
         <button
           type="button"
           onClick={() => {
-            audioRef.current?.pause();
-            if (editor.isEditable) deleteNode();
+            if(!editor.isEditable||editor.isDestroyed)return;
+            playAttempt.current++;
+            if(audioRef.current){releaseAudioPlayback(audioRef.current);audioRef.current.pause();}
+            deleteNode();
           }}
           className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/10 hover:bg-white/20"
+          disabled={!editor.isEditable}
           aria-label="Удалить аудио"
         >
           <Trash2 className="h-4 w-4" />
@@ -319,7 +333,10 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
           preload="metadata"
           onLoadedMetadata={(e) => {setDuration(e.currentTarget.duration);e.currentTarget.playbackRate=speed;setAudioError("");}}
           onDurationChange={e=>{const next=e.currentTarget.duration;if(Number.isFinite(next)&&next>0)setDuration(next);}}
-          onError={()=>setAudioError(playbackSrc?"Не удалось прочитать аудиофайл":"")}
+          onError={event=>{
+            playAttempt.current++;releaseAudioPlayback(event.currentTarget);event.currentTarget.pause();
+            setPlaying(false);stopVisualizer();setAudioError(playbackSrc?"Не удалось прочитать аудиофайл":"");
+          }}
           onTimeUpdate={(e) => setProgress(e.currentTarget.currentTime)}
           onPlay={event => {
             if(!ownsAudioPlayback(event.currentTarget)){event.currentTarget.pause();return;}

@@ -1,6 +1,6 @@
 import {strict as assert} from "node:assert";import {readFileSync} from "node:fs";
 const audio=readFileSync("src/components/editor/AudioNode.tsx","utf8");
-for(const key of ["audioError","setReloadToken","Аудиофайл не найден","Не удалось воспроизвести аудио","onError={()=>setAudioError"])assert.ok(audio.includes(key),key);
+for(const key of ["audioError","setReloadToken","Аудиофайл не найден","Не удалось воспроизвести аудио","onError={event=>{"])assert.ok(audio.includes(key),key);
 console.log("Audio missing-file, playback error and retry UI wired");
 import {boundedAudioPosition} from "../src/lib/wave-audio-position";
 assert.equal(boundedAudioPosition(-10,24.6),0);
@@ -33,3 +33,15 @@ assert.ok(audio.includes("claimAudioPlayback(audio)"));
 assert.ok(audio.includes('document.addEventListener("visibilitychange",pauseHidden)'));
 assert.ok(audio.includes("if(!blob.size)"));
 assert.ok(audio.includes("onDurationChange="));
+
+import {formatAudioTime} from "../src/lib/wave-audio-position";
+for(const invalid of [-1,NaN,Infinity])assert.equal(formatAudioTime(invalid),"0:00");
+assert.equal(formatAudioTime(0),"0:00");
+assert.equal(formatAudioTime(65.9),"1:05");
+assert.equal(formatAudioTime(3661),"1:01:01");
+assert.ok(audio.includes('if(!context||context.state!=="running")return;'));
+assert.ok(audio.indexOf('if(!context||context.state!=="running")return;')<audio.indexOf("context.createMediaElementSource(audio)"));
+assert.ok(audio.includes('editor.on("transaction",pauseHidden)'));
+assert.ok(audio.includes('player.closest(\'[data-collapsed="true"]\')'));
+assert.ok(audio.includes("playAttempt.current!==attempt"));
+assert.ok(audio.includes("releaseAudioPlayback(event.currentTarget);event.currentTarget.pause()"));

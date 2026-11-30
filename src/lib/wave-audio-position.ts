@@ -21,3 +21,12 @@ export function releaseAudioPlayback(player:AudioPlayer):void{
 export function validAudioRate(rate:unknown):rate is number{
  return typeof rate==="number"&&[0.75,1,1.25,1.5,2].includes(rate);
 }
+
+/** Media can report Infinity or NaN until metadata is available. Show an
+ * unambiguous time for long recordings and never render negative time. */
+export function formatAudioTime(seconds:number):string{
+ if(!Number.isFinite(seconds)||seconds<0)return "0:00";
+ const whole=Math.floor(seconds),hours=Math.floor(whole/3600),minutes=Math.floor(whole/60)%60,remainder=whole%60;
+ const two=(n:number)=>String(n).padStart(2,"0");
+ return hours?hours+":"+two(minutes)+":"+two(remainder):minutes+":"+two(remainder);
+}

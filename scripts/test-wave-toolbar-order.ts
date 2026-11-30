@@ -30,3 +30,8 @@ assert.deepEqual(toolbarVisibilityPatch(["audio"],"audio",false),{hiddenToolbar:
 assert.deepEqual(toolbarVisibilityPatch([],"pageActions",false),{hiddenToolbar:["pageActions"]});
 assert.ok(editor.includes('aria-label="Показать или скрыть инструмент"'));
 assert.ok(editor.includes("toolbarVisibilityPatch(latest.hiddenToolbar"));
+
+assert.ok(editor.includes('aria-label="Инструмент для изменения порядка"'));
+assert.ok(editor.includes("moveToolbarTool(latest.toolbarOrder,toolbarMoveTarget,direction)"));
+assert.ok(settings.includes("window.addEventListener(EDITOR_PREFS_CHANGED,refresh)"));
+assert.ok(settings.includes("window.removeEventListener(EDITOR_PREFS_CHANGED,refresh)"));

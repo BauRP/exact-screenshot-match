@@ -92,12 +92,12 @@ import { useT } from "@/lib/i18n";
 import { APP_FONTS, fontNameFromCss } from "@/lib/app-fonts";
 import { InNoteSearch, noteSearchKey, findWords } from "@/lib/in-note-search";
 import {replaceOneInNote,replaceAllInNote} from "@/lib/wave-find-replace";
-import { readEditorPreferences,saveEditorPreferences,toolbarPreset,toolbarVisibilityPatch,TOOLBAR_TOOLS,EDITOR_PREFS_CHANGED,SPELLCHECK_LANGUAGES,validSpellcheckLanguage,type EditorTool } from "@/lib/editor-preferences";
+import { readEditorPreferences,saveEditorPreferences,toolbarPreset,toolbarVisibilityPatch,moveToolbarTool,TOOLBAR_TOOLS,EDITOR_PREFS_CHANGED,SPELLCHECK_LANGUAGES,validSpellcheckLanguage,type EditorTool } from "@/lib/editor-preferences";
 import { WaveChecklistItem, type CheckShape } from "@/lib/wave-checklist";
 import {setAllChecklistItems,checklistCounts} from "@/lib/wave-checklist-batch";
 import {setSelectedChecklistShape,setSelectedTasksDone,continueSelectedListItem,insertUncheckedChecklistBefore,insertUncheckedChecklistAfter,insertUncheckedChecklistRowsAfter,insertUncheckedChecklistRowsBefore,continueSelectedChecklistRows,convertSelectedChecklistBlocks,convertSelectedListItemsToTasks,convertSelectedTasksToList,selectedSectionTaskCounts,setSelectedSectionTasksDone,currentPageTaskCounts,setCurrentPageTasksDone} from "@/lib/wave-checklist-actions";
 import {setAllFoldSections,setFoldSectionsToDepth,setCurrentPageFoldSections,setSelectedFoldSubsections,setSelectedFoldBranch,countFoldSections} from "@/lib/wave-section-batch";
-import { PAPER_MOODS,PAPER_RULES,paperAppearance,type PaperMood,type PaperRule } from "@/lib/note-paper";
+import { PAPER_MOODS,PAPER_RULES,paperAppearance,paperMoodBackground,type PaperMood,type PaperRule } from "@/lib/note-paper";
 import { WaveCallout, WaveFold, WaveTape, closeRevealedTape, type CalloutKind } from "@/lib/wave-blocks";
 import {openExternalUrl,normalizedSafeNoteLink} from "@/lib/external-links";
 import {hasMeaningfulNoteContent} from "@/lib/note-content";
@@ -184,6 +184,7 @@ function EditorPage() {
   const [findActive,setFindActive]=useState(0);
   const [checkShape,setCheckShape]=useState<CheckShape>("square");
   const [prefs,setPrefs]=useState(()=>readEditorPreferences());
+  const [toolbarMoveTarget,setToolbarMoveTarget]=useState<EditorTool>("audio");
   useEffect(()=>{
     const refresh=()=>setPrefs(readEditorPreferences());
     window.addEventListener(EDITOR_PREFS_CHANGED,refresh);
@@ -205,6 +206,7 @@ function EditorPage() {
   const [canvasBg, setCanvasBg] = useState<string>(editorBackground(isNew,note?.style?.background));
   const [paperMood,setPaperMood]=useState<PaperMood>(note?.style?.paperMood??"solid");
   const [paperRule,setPaperRule]=useState<PaperRule>(note?.style?.paperRule??"plain");
+  const solidBackgroundRef=useRef(canvasBg);
 
   // Sync local state once the note hydrates from storage.
   const syncedRef = useRef(false);
@@ -216,7 +218,10 @@ function EditorPage() {
     setReminderAt(toReminderInput(note.reminderAt));
     setReminderRepeat(note.reminderRepeat??"none");
     setFolderId(note.folderId ?? "all");
-    if (note.style?.background) setCanvasBg(note.style.background);
+    if (note.style?.background){
+      setCanvasBg(note.style.background);
+      if(!note.style.paperMood||note.style.paperMood==="solid")solidBackgroundRef.current=note.style.background;
+    }
     if (note.style?.paperMood) setPaperMood(note.style.paperMood);
     if (note.style?.paperRule) setPaperRule(note.style.paperRule);
     if (note.style?.color) setCurrentColor(note.style.color);
@@ -475,7 +480,11 @@ function EditorPage() {
 
   const handleFolder = (fid: string) => setFolderId(fid);
 
-  const handleCanvasBg = (c: string) => {setCanvasBg(c);setPaperMood("solid");};
+  const handleCanvasBg = (c: string) => {solidBackgroundRef.current=c;setCanvasBg(c);setPaperMood("solid");};
+  const handlePaperMood=(mood:PaperMood)=>{
+    if(paperMood==="solid")solidBackgroundRef.current=canvasBg;
+    setPaperMood(mood);setCanvasBg(paperMoodBackground(mood,solidBackgroundRef.current));
+  };
   const hits=findOpen&&editor?findWords(editor.state.doc,findQuery,prefs.caseSensitive):[];
   const allOutline=outlineOpen&&editor?filterNoteOutline(collectNoteOutline(editor.state.doc),outlineQuery,outlineFilter):[];
   const pagePositions=editor?notePagePositions(editor.state.doc):[0];
@@ -1287,9 +1296,9 @@ function EditorPage() {
             <PopoverContent align="start" className="w-56 rounded-xl p-2">
               <p className="px-2 py-1 text-xs font-semibold">Спокойное оформление</p>
               {PAPER_MOODS.map(mood=><button type="button" key={mood.id}
-                onClick={()=>{setPaperMood(mood.id);if(mood.id!=="solid")setCanvasBg(mood.background);}}
+                aria-pressed={paperMood===mood.id} onClick={()=>handlePaperMood(mood.id)}
                 className={`flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-secondary ${paperMood===mood.id?"text-primary":""}`}>
-                <span className="h-6 w-6 shrink-0 rounded-md border border-border" style={{backgroundColor:mood.id==="solid"?canvasBg:mood.background,...paperAppearance(mood.id,paperRule,mood.id==="solid"?canvasBg:mood.background)}}/>
+                <span className="h-6 w-6 shrink-0 rounded-md border border-border" style={{backgroundColor:paperMoodBackground(mood.id,paperMood==="solid"?canvasBg:solidBackgroundRef.current),...paperAppearance(mood.id,paperRule,paperMoodBackground(mood.id,paperMood==="solid"?canvasBg:solidBackgroundRef.current))}}/>
                 {mood.name}
               </button>)}
             </PopoverContent>
@@ -1758,6 +1767,21 @@ function EditorPage() {
              <option value="" disabled>Видимость кнопок…</option>
              {TOOLBAR_TOOLS.filter(tool=>tool.id!=="pageActions").map(tool=><option key={tool.id} value={tool.id}>{prefs.hiddenToolbar.includes(tool.id)?"Показать: ":"Скрыть: "}{tool.label}</option>)}
            </select>
+           <div className="flex flex-wrap items-center gap-1">
+             <select aria-label="Инструмент для изменения порядка" value={toolbarMoveTarget}
+               onChange={event=>{const tool=TOOLBAR_TOOLS.find(t=>t.id===event.target.value&&t.id!=="pageActions");if(tool)setToolbarMoveTarget(tool.id);}}
+               className="max-w-40 rounded-md border border-border bg-background px-2 py-1 text-xs">
+               {prefs.toolbarOrder.filter(id=>id!=="pageActions").map(id=><option key={id} value={id}>{TOOLBAR_TOOLS.find(t=>t.id===id)?.label}</option>)}
+             </select>
+             {(["first","up","down","last"] as const).map(direction=><button type="button" key={direction}
+               aria-label={direction==="first"?"Инструмент в начало":direction==="up"?"Инструмент левее":direction==="down"?"Инструмент правее":"Инструмент в конец"}
+               disabled={direction==="first"||direction==="up"?prefs.toolbarOrder.indexOf(toolbarMoveTarget)===0:prefs.toolbarOrder.indexOf(toolbarMoveTarget)===prefs.toolbarOrder.length-2}
+               onMouseDown={event=>event.preventDefault()}
+               className="rounded-md border px-2 py-1 text-xs disabled:opacity-30"
+               onClick={()=>{try{const latest=readEditorPreferences();saveEditorPreferences({toolbarOrder:moveToolbarTool(latest.toolbarOrder,toolbarMoveTarget,direction)});}catch{toast.error("Не удалось сохранить порядок инструментов");}}}>
+               {direction==="first"?"⇤":direction==="up"?"←":direction==="down"?"→":"⇥"}
+             </button>)}
+           </div>
             </div>
           </details>
         </div>}
