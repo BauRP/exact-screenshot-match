@@ -1,5 +1,5 @@
 import {strict as assert} from "node:assert";
-import {filterNoteOutline,outlineOnPage,type OutlineItem} from "../src/lib/note-outline";
+import {filterNoteOutline,outlineOnPage,currentOutlinePosition,type OutlineItem} from "../src/lib/note-outline";
 import {readFileSync} from "node:fs";
 const items:OutlineItem[]=[
  {pos:0,depth:1,title:"Рабочий план",type:"heading"},
@@ -36,3 +36,17 @@ assert.deepEqual(outlineOnPage(pageItems,doc,1).map(x=>x.pos),[0]);
 assert.deepEqual(outlineOnPage(pageItems,doc,2).map(x=>x.pos),[divider,divider+1]);
 assert.deepEqual(outlineOnPage(pageItems,doc,3),[]);
 assert.ok(ui.includes("Только текущая страница"));
+
+assert.equal(currentOutlinePosition(doc,1),undefined);
+assert.equal(currentOutlinePosition(doc,divider),divider);
+assert.equal(currentOutlinePosition(doc,divider+2),divider);
+assert.equal(currentOutlinePosition(doc,-1),undefined);
+const nestedSchema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},heading:{group:"block",content:"text*"},waveFold:{group:"block",content:"block+"},text:{group:"inline"}}});
+const nestedHeading=nestedSchema.nodes.heading.create(null,nestedSchema.text("Title"));
+const nestedParagraph=nestedSchema.nodes.paragraph.create(null,nestedSchema.text("Body"));
+const nestedFold=nestedSchema.nodes.waveFold.create(null,[nestedHeading,nestedParagraph]);
+const nestedDoc=nestedSchema.nodes.doc.create(null,[nestedFold]);
+assert.equal(currentOutlinePosition(nestedDoc,0),0);
+assert.equal(currentOutlinePosition(nestedDoc,2),1);
+assert.equal(currentOutlinePosition(nestedDoc,2+nestedHeading.nodeSize),0);
+assert.ok(ui.includes('aria-current={item.pos===activeOutlinePos?"location":undefined}'));

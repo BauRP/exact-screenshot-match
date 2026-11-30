@@ -246,3 +246,20 @@ export function paintInk(ctx:CanvasRenderingContext2D,encoded:string,x:number,y:
  }
  ctx.restore();
 }
+
+/** Move one stroke relative to the original gesture position. */
+export function moveInkStrokeAt(strokes:readonly InkStroke[],index:number,dx:number,dy:number):InkStroke[]|null{
+ if(!Number.isSafeInteger(index)||index<0||index>=strokes.length)return null;
+ const moved=translateInkStrokes([strokes[index]],dx,dy);
+ if(!moved)return null;
+ return strokes.map((stroke,i)=>i===index?moved[0]:stroke);
+}
+/** Restyle a selected stroke and validate serialization before committing. */
+export function prepareInkStyle(strokes:readonly InkStroke[],index:number,patch:{color?:string;width?:number}):{strokes:InkStroke[];encoded:string}|null{
+ if(!Number.isSafeInteger(index)||index<0||index>=strokes.length)return null;
+ const current=strokes[index],color=patch.color??current.color,width=patch.width??current.width;
+ if(!COLORS.has(color)||!Number.isFinite(width)||width<1||width>28||
+    (color===current.color&&width===current.width))return null;
+ const next=strokes.map((stroke,i)=>i===index?{...stroke,color,width}:stroke);
+ try{return {strokes:next,encoded:serializeInk(next)};}catch{return null;}
+}

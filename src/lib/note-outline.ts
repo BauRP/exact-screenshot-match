@@ -110,3 +110,16 @@ export function outlineOnPage(items:readonly OutlineItem[],doc:PMNode,pageNumber
  const page=topLevelPageRanges(doc)[pageNumber-1];
  return page?items.filter(item=>item.pos>=page.start&&item.pos<page.end):[];
 }
+
+/** Resolve the current outline location using actual document structure. */
+export function currentOutlinePosition(doc:PMNode,pos:number):number|undefined{
+ if(!Number.isSafeInteger(pos)||pos<0||pos>doc.content.size)return undefined;
+ const at=doc.resolve(pos),next=at.nodeAfter;
+ if(next&&(next.type.name==="heading"||next.type.name==="waveFold"||
+    (next.type.name==="wavePageBreak"&&at.depth===0)))return pos;
+ for(let depth=at.depth;depth>0;depth--){
+  const node=at.node(depth);
+  if(node.type.name==="heading"||node.type.name==="waveFold")return at.before(depth);
+ }
+ return currentPageBreakPos(doc,pos);
+}

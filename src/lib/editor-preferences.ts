@@ -115,3 +115,10 @@ export function toolbarPreset(mode:"writing"|"media"|"tasks"|"pages"|"all"):Pick
  };
  return {hiddenToolbar:[],toolbarOrder:all};
 }
+
+/** Update one tool without resetting layout or spelling preferences. */
+export function toolbarVisibilityPatch(hidden:readonly EditorTool[],tool:EditorTool,visible:boolean):Pick<EditorPreferences,"hiddenToolbar">{
+ const next=validHiddenToolbar(hidden);
+ if(!ALL.has(tool))return {hiddenToolbar:next};
+ return {hiddenToolbar:visible?next.filter(id=>id!==tool):validHiddenToolbar([...next,tool])};
+}

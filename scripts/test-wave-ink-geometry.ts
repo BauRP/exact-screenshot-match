@@ -1,6 +1,6 @@
 import {strict as assert} from "node:assert";
 import {readFileSync} from "node:fs";
-import {appendInkPoint,arrowInkPoints,duplicateInkStrokeAt,ellipseInkPoints,inkStrokeAt,inkStrokeAlong,inkStrokeIndicesAlong,paintInk,parseInk,prepareInkTransform,serializeInk,transformInkStrokes,translateInkStrokes,type InkStroke,type InkPoint} from "../src/lib/wave-ink";
+import {appendInkPoint,arrowInkPoints,duplicateInkStrokeAt,ellipseInkPoints,inkStrokeAt,inkStrokeAlong,inkStrokeIndicesAlong,paintInk,parseInk,prepareInkStyle,moveInkStrokeAt,prepareInkTransform,serializeInk,transformInkStrokes,translateInkStrokes,type InkStroke,type InkPoint} from "../src/lib/wave-ink";
 const line:InkStroke={tool:"pen",color:"#161b22",width:4,points:[[0,0],[1000,0]]};
 assert.equal(inkStrokeAt([line],[500,5],5),0);
 assert.equal(inkStrokeAt([line],[500,100],5),-1);
@@ -254,3 +254,27 @@ assert.ok(transformHandler.indexOf("prepareInkTransform")<transformHandler.index
 const commitHandler=canvas.slice(canvas.indexOf("const commitEdit"),canvas.indexOf("const position"));
 assert.ok(commitHandler.indexOf("publish(next,encoded)")<commitHandler.indexOf("past.current="),
  "History changes only after the parent accepts the serialized drawing");
+
+const styled=prepareInkStyle([line,box,oval],1,{color:"#e11d48",width:14});
+assert.ok(styled);
+assert.equal(styled.strokes[0],line);
+assert.equal(styled.strokes[2],oval);
+assert.equal(styled.strokes[1].color,"#e11d48");
+assert.equal(styled.strokes[1].width,14);
+assert.deepEqual(styled.strokes[1].points,box.points);
+assert.deepEqual(parseInk(styled.encoded),styled.strokes);
+assert.equal(prepareInkStyle([box],0,{color:box.color,width:box.width}),null);
+assert.equal(prepareInkStyle([box],0,{color:"url(evil)"}),null);
+assert.equal(prepareInkStyle([box],0,{width:29}),null);
+assert.equal(prepareInkStyle([box],2,{width:4}),null);
+const dragged=moveInkStrokeAt([line,box,oval],1,30,40);
+assert.ok(dragged);
+assert.equal(dragged[0],line);
+assert.equal(dragged[2],oval);
+assert.deepEqual(dragged[1].points,box.points.map(([x,y])=>[x+30,y+40]));
+assert.equal(moveInkStrokeAt([box],0,0,0),null);
+assert.equal(moveInkStrokeAt([box],-1,20,0),null);
+assert.deepEqual(parseInk(serializeInk(dragged)),dragged);
+assert.ok(canvas.includes("moveInkStrokeAt(before.strokes,drag.index"));
+assert.ok(canvas.includes("prepareInkStyle(current.current,selectedStroke,patch)"));
+assert.ok(canvas.includes("current.current===before.strokes"));

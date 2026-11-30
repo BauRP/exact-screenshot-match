@@ -1,5 +1,5 @@
 import {strict as assert} from "node:assert";
-import {validToolbarOrder,moveToolbarTool,TOOLBAR_TOOLS} from "../src/lib/editor-preferences";
+import {validToolbarOrder,moveToolbarTool,toolbarVisibilityPatch,TOOLBAR_TOOLS} from "../src/lib/editor-preferences";
 import {readFileSync} from "node:fs";
 const original=TOOLBAR_TOOLS.map(x=>x.id);
 assert.deepEqual(validToolbarOrder(null),original);
@@ -23,3 +23,10 @@ const last=moveToolbarTool(original,"audio","last");
 assert.deepEqual(last,[...original.filter(id=>id!=="audio"&&id!=="pageActions"),"audio","pageActions"]);
 assert.deepEqual(moveToolbarTool(original,"pageActions","first"),original);
 assert.ok(settings.includes("Сбросить порядок"));
+
+assert.deepEqual(toolbarVisibilityPatch(["audio","camera"],"audio",true),{hiddenToolbar:["camera"]});
+assert.deepEqual(toolbarVisibilityPatch(["audio"],"camera",false),{hiddenToolbar:["audio","camera"]});
+assert.deepEqual(toolbarVisibilityPatch(["audio"],"audio",false),{hiddenToolbar:["audio"]});
+assert.deepEqual(toolbarVisibilityPatch([],"pageActions",false),{hiddenToolbar:["pageActions"]});
+assert.ok(editor.includes('aria-label="Показать или скрыть инструмент"'));
+assert.ok(editor.includes("toolbarVisibilityPatch(latest.hiddenToolbar"));

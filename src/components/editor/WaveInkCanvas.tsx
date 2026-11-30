@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from "react";
 import type {PointerEvent as ReactPointerEvent} from "react";
-import {appendInkPoint,arrowInkPoints,ellipseInkPoints,inkStrokeAt,inkStrokeIndicesAlong,parseInk,serializeInk,prepareInkTransform,translateInkStrokes,duplicateInkStrokeAt,type InkTransform,type InkPoint,type InkStroke} from "@/lib/wave-ink";
+import {appendInkPoint,arrowInkPoints,ellipseInkPoints,inkStrokeAt,inkStrokeIndicesAlong,parseInk,serializeInk,prepareInkTransform,prepareInkStyle,moveInkStrokeAt,translateInkStrokes,duplicateInkStrokeAt,type InkTransform,type InkPoint,type InkStroke} from "@/lib/wave-ink";
 type InkTool="select"|"pen"|"marker"|"line"|"arrow"|"rectangle"|"ellipse"|"eraser";
 
 /** Per-drawing undo/redo also works for ink layered over a photograph. */
@@ -20,6 +20,7 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
  const gestureBefore=useRef<{strokes:InkStroke[];past:InkStroke[][];future:InkStroke[][]}|null>(null);
  const lastEraserPoint=useRef<InkPoint|null>(null);
  const shapeStart=useRef<InkPoint|null>(null);
+ const selectedDrag=useRef<{index:number;start:InkPoint}|null>(null);
  const mode=useRef<InkTool>("pen");
  const lastEmitted=useRef<string|null>(null);
  const [tool,setTool]=useState<InkTool>("pen");
@@ -27,9 +28,16 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
  const [size,setSize]=useState(4);
  const [eraserRadius,setEraserRadius]=useState(16);
  useEffect(()=>{
-   if(gesture.current!==null)return;
    // A local emission must not erase our undo history when React re-renders.
    if(value===lastEmitted.current){lastEmitted.current=null;return;}
+   // A genuine parent edit during a gesture must not be overwritten.
+   if(gesture.current!==null){
+     const pointer=gesture.current;
+     gesture.current=null;gestureBefore.current=null;gestureChanged.current=false;
+     selectedDrag.current=null;lastEraserPoint.current=null;shapeStart.current=null;
+     const canvas=canvasRef.current;
+     if(canvas?.hasPointerCapture(pointer))canvas.releasePointerCapture(pointer);
+   }
    const next=parseInk(value);
    current.current=next;setStrokes(next);setSelectedStroke(null);
    past.current=[];future.current=[];setHistoryVersion(v=>v+1);
@@ -41,7 +49,7 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
  useEffect(()=>{
    if((editable&&active)||gesture.current===null)return;
    const pointer=gesture.current;
-   gesture.current=null;lastEraserPoint.current=null;shapeStart.current=null;
+   gesture.current=null;lastEraserPoint.current=null;shapeStart.current=null;selectedDrag.current=null;
    const before=gestureBefore.current;
    gestureBefore.current=null;
    if(before&&gestureChanged.current){
@@ -110,7 +118,13 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
   if(e.pointerType==="mouse"&&e.button!==0)return;
   if(tool==="select"){
    e.preventDefault();e.stopPropagation();
-   setSelectedStroke(inkStrokeAt(current.current,position(e),28));
+   const index=inkStrokeAt(current.current,position(e),28);
+   setSelectedStroke(index>=0?index:null);
+   if(index<0)return;
+   gesture.current=e.pointerId;gestureChanged.current=false;mode.current="select";
+   gestureBefore.current={strokes:current.current,past:past.current,future:future.current};
+   selectedDrag.current={index,start:position(e)};
+   e.currentTarget.setPointerCapture(e.pointerId);
    return;
   }
   setSelectedStroke(null);
@@ -129,6 +143,14 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
  const move=(e:ReactPointerEvent<SVGSVGElement>)=>{
   if(gesture.current!==e.pointerId)return;
   e.preventDefault();const point=position(e);
+  if(mode.current==="select"){
+   const drag=selectedDrag.current,before=gestureBefore.current;
+   if(!drag||!before)return;
+   const next=moveInkStrokeAt(before.strokes,drag.index,point[0]-drag.start[0],point[1]-drag.start[1]);
+   if(next){markChanged();replace(next);}
+   else if(gestureChanged.current)replace(before.strokes);
+   return;
+  }
   if(mode.current==="eraser"){erase(point,lastEraserPoint.current);lastEraserPoint.current=point;}
   else{
    const previous=current.current,last=previous[previous.length-1];
@@ -167,9 +189,13 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
   // Android can deliver the final coordinate only on pointerup (especially
   // for quick strokes and eraser swipes). Apply that segment before saving.
   move(e);
-  e.preventDefault();gesture.current=null;lastEraserPoint.current=null;shapeStart.current=null;
+  e.preventDefault();gesture.current=null;lastEraserPoint.current=null;shapeStart.current=null;selectedDrag.current=null;
   const before=gestureBefore.current;
   if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);
+  if(before&&gestureChanged.current&&current.current===before.strokes){
+   past.current=before.past;future.current=before.future;
+   gestureChanged.current=false;setHistoryVersion(v=>v+1);
+  }
   const saved=!gestureChanged.current||emit(current.current);
   if(!saved&&before){
    replace(before.strokes);
@@ -184,7 +210,7 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
  const cancel=(e:ReactPointerEvent<SVGSVGElement>)=>{
   if(gesture.current!==e.pointerId)return;
   e.preventDefault();
-  gesture.current=null;lastEraserPoint.current=null;shapeStart.current=null;
+  gesture.current=null;lastEraserPoint.current=null;shapeStart.current=null;selectedDrag.current=null;
   const before=gestureBefore.current;
   gestureBefore.current=null;
   if(before&&gestureChanged.current){
@@ -233,6 +259,12 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
    if(!next)return;
    commitEdit(next,next.length-1);
  };
+ const changeSelectedStyle=(patch:{color?:string;width?:number})=>{
+   if(!editable||!active||gesture.current!==null||selectedStroke===null)return;
+   const prepared=prepareInkStyle(current.current,selectedStroke,patch);
+   if(prepared)commitEdit(prepared.strokes,selectedStroke,prepared.encoded);
+ };
+ const selectedStyle=tool==="select"&&selectedStroke!==null?strokes[selectedStroke]:undefined;
  const clear=()=>{
    if(!editable||!active||gesture.current!==null||current.current.length===0)return;
    commitEdit([],null);
@@ -316,15 +348,16 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
        onClick={undo} className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">↶</button>
      <button type="button" aria-label="Вернуть штрих" title="Вернуть штрих" disabled={!future.current.length}
        onClick={redo} className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">↷</button>
-     {tool!=="eraser"&&tool!=="select"&&<>
+     {tool!=="eraser"&&(tool!=="select"||selectedStyle)&&<>
        <div className="flex items-center gap-1" aria-label="Цвет пера">
          {(["#161b22","#e11d48","#2563eb","#16a34a","#f8fafc","#f59e0b","#7c3aed","#0d9488","#ca8a04","#64748b","#f97316","#be185d"] as const).map(ink=>
-           <button key={ink} type="button" aria-label={"Цвет "+ink} aria-pressed={color===ink}
-             onClick={()=>setColor(ink)} className="h-6 w-6 rounded-full border-2"
-             style={{backgroundColor:ink,borderColor:color===ink?"#64748b":"transparent"}}/>)}
+           <button key={ink} type="button" aria-label={"Цвет "+ink} aria-pressed={(selectedStyle?.color??color)===ink}
+             onClick={()=>selectedStyle?changeSelectedStyle({color:ink}):setColor(ink)} className="h-6 w-6 rounded-full border-2"
+             style={{backgroundColor:ink,borderColor:(selectedStyle?.color??color)===ink?"#64748b":"transparent"}}/>)}
        </div>
-       <select aria-label="Толщина линии" value={size} onChange={e=>setSize(Number(e.target.value))}
-         className="rounded-lg bg-secondary px-1 py-1 text-xs">{[1,2,4,8,14,24,28].map(v=><option value={v} key={v}>{v}px</option>)}</select>
+       <select aria-label={selectedStyle?"Толщина выбранной линии":"Толщина линии"} value={selectedStyle?.width??size}
+         onChange={e=>selectedStyle?changeSelectedStyle({width:Number(e.target.value)}):setSize(Number(e.target.value))}
+         className="rounded-lg bg-secondary px-1 py-1 text-xs">{Array.from(new Set([1,2,4,8,14,24,28,selectedStyle?.width??size])).sort((a,b)=>a-b).map(v=><option value={v} key={v}>{v}px</option>)}</select>
      </>}
      {tool==="eraser"&&<label className="flex items-center gap-1 text-xs">
        <span>Размер ластика</span>

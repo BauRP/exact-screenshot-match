@@ -71,7 +71,7 @@ import { WaveImage } from "@/components/editor/WaveImage";
 import { WaveDrawing } from "@/components/editor/WaveDrawing";
 import {WavePageBreak} from "@/lib/wave-page-break";
 import {WaveTextDirection,setWaveTextDirection} from "@/lib/wave-text-direction";
-import {collectNoteOutline,filterNoteOutline,outlineOnPage,type OutlineFilter,notePagePositions,noteCurrentPage,renameCurrentPage,pageDisplayNames} from "@/lib/note-outline";
+import {collectNoteOutline,filterNoteOutline,outlineOnPage,currentOutlinePosition,type OutlineFilter,notePagePositions,noteCurrentPage,renameCurrentPage,pageDisplayNames} from "@/lib/note-outline";
 import {moveSelectedWaveBlock,moveWaveBlocksToAdjacentPage,moveWaveBlocksToPage,copyWaveBlocksToPage,moveWaveBlocksToPageEdge,liftSelectedWaveBlocks,wrapSelectedWaveBlocks,nestSelectedWaveBlock,duplicateSelectedWaveBlock,setSelectedCalloutKind,moveContainingWaveSection,duplicateContainingWaveSection,moveWaveBlocksToSectionEdge} from "@/lib/wave-block-motion";
 import {navigateWavePage,duplicateCurrentPage,duplicateCurrentPageMultiple,moveCurrentPage,moveCurrentPageToEdge,moveCurrentPageToIndex,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithPrevious,mergeCurrentPageWithNext,removeAllEmptyPages,removeEmptyCurrentPage,splitPageAtCaret} from "@/lib/wave-page-actions";
 import {revealOutlinePosition} from "@/lib/wave-outline-navigation";
@@ -92,7 +92,7 @@ import { useT } from "@/lib/i18n";
 import { APP_FONTS, fontNameFromCss } from "@/lib/app-fonts";
 import { InNoteSearch, noteSearchKey, findWords } from "@/lib/in-note-search";
 import {replaceOneInNote,replaceAllInNote} from "@/lib/wave-find-replace";
-import { readEditorPreferences,saveEditorPreferences,toolbarPreset,EDITOR_PREFS_CHANGED,SPELLCHECK_LANGUAGES,validSpellcheckLanguage,type EditorTool } from "@/lib/editor-preferences";
+import { readEditorPreferences,saveEditorPreferences,toolbarPreset,toolbarVisibilityPatch,TOOLBAR_TOOLS,EDITOR_PREFS_CHANGED,SPELLCHECK_LANGUAGES,validSpellcheckLanguage,type EditorTool } from "@/lib/editor-preferences";
 import { WaveChecklistItem, type CheckShape } from "@/lib/wave-checklist";
 import {setAllChecklistItems,checklistCounts} from "@/lib/wave-checklist-batch";
 import {setSelectedChecklistShape,setSelectedTasksDone,continueSelectedListItem,insertUncheckedChecklistBefore,insertUncheckedChecklistAfter,insertUncheckedChecklistRowsAfter,insertUncheckedChecklistRowsBefore,continueSelectedChecklistRows,convertSelectedChecklistBlocks,convertSelectedListItemsToTasks,convertSelectedTasksToList,selectedSectionTaskCounts,setSelectedSectionTasksDone,currentPageTaskCounts,setCurrentPageTasksDone} from "@/lib/wave-checklist-actions";
@@ -459,6 +459,7 @@ function EditorPage() {
   const pagePositions=editor?notePagePositions(editor.state.doc):[0];
   const currentPage=editor?noteCurrentPage(editor.state.doc,editor.state.selection.from):1;
   const outline=editor&&outlineCurrentPage?outlineOnPage(allOutline,editor.state.doc,currentPage):allOutline;
+  const activeOutlinePos=outlineOpen&&editor?currentOutlinePosition(editor.state.doc,editor.state.selection.from):undefined;
   const setSearchDecoration=(query:string,active:number)=>{
     if(editor)editor.view.dispatch(editor.state.tr.setMeta(noteSearchKey,{query,active,caseSensitive:prefs.caseSensitive}));
   };
@@ -1706,8 +1707,8 @@ function EditorPage() {
              onChange={event=>{
                const mode=event.target.value;
                if(mode==="writing"||mode==="media"||mode==="tasks"||mode==="pages"||mode==="all"){
-                 saveEditorPreferences(toolbarPreset(mode));
-                 toast.success("Панель инструментов обновлена");
+                 try{saveEditorPreferences(toolbarPreset(mode));toast.success("Панель инструментов обновлена");}
+                 catch{toast.error("Не удалось сохранить профиль инструментов");}
                }
                event.target.value="";
              }}>
@@ -1717,6 +1718,19 @@ function EditorPage() {
              <option value="tasks">Для задач</option>
               <option value="pages">Для страниц</option>
              <option value="all">Все инструменты</option>
+           </select>
+           <select aria-label="Показать или скрыть инструмент" defaultValue=""
+             className="max-w-44 rounded-md border border-border bg-background px-2 py-1 text-xs"
+             onChange={event=>{
+               const tool=TOOLBAR_TOOLS.find(item=>item.id===event.target.value);
+               if(tool){
+                 try{const latest=readEditorPreferences();saveEditorPreferences(toolbarVisibilityPatch(latest.hiddenToolbar,tool.id,latest.hiddenToolbar.includes(tool.id)));}
+                 catch{toast.error("Не удалось сохранить видимость инструмента");}
+               }
+               event.target.value="";
+             }}>
+             <option value="" disabled>Видимость кнопок…</option>
+             {TOOLBAR_TOOLS.filter(tool=>tool.id!=="pageActions").map(tool=><option key={tool.id} value={tool.id}>{prefs.hiddenToolbar.includes(tool.id)?"Показать: ":"Скрыть: "}{tool.label}</option>)}
            </select>
             </div>
           </details>
@@ -1781,7 +1795,8 @@ function EditorPage() {
           </div>
           {outline.length===0?<p className="px-2 py-3 text-xs text-muted-foreground">{outlineQuery||outlineCurrentPage||outlineFilter!=="all"?"Нет совпадений":"Добавьте заголовок или сворачиваемый раздел."}</p>:
             outline.map(item=><button key={item.pos} type="button"
-              className="block w-full truncate rounded-lg px-3 py-2 text-left text-xs hover:bg-secondary"
+              aria-current={item.pos===activeOutlinePos?"location":undefined}
+              className={"block w-full truncate rounded-lg px-3 py-2 text-left text-xs hover:bg-secondary "+(item.pos===activeOutlinePos?"bg-secondary font-semibold":"")}
               style={{paddingLeft:Math.min(item.depth,5)*8+8}}
               onClick={()=>{
                 if(!editor)return;
