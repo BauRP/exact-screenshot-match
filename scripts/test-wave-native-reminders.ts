@@ -44,3 +44,10 @@ assert.deepEqual(reminderSchedule([dupe("one",1)],Number.NaN),[]);
 assert.deepEqual(reminderSchedule([dupe("one",1)],Number.POSITIVE_INFINITY),[]);
 assert.deepEqual(reminderSchedule([{...dupe("one",1),reminderAt:now+60_000.5}],now),[],"Noninteger due timestamps are rejected");
 
+
+assert.ok(native.includes('intent.putExtra("noteId",e.optString("id",""))'));
+assert.ok(native.includes('at!=intent.getLongExtra("at",-1L)'));
+assert.ok(native.includes('item.put("at",next>now?next:0L)'));
+assert.ok(native.includes('synchronized(NativeReminderPlugin.class)'));
+const receive=native.slice(native.indexOf("public static class AlarmReceiver"));
+assert.ok(receive.indexOf('commit())return;')<receive.indexOf("manager.notify(BASE+slot"));

@@ -35,3 +35,15 @@ assert.equal(db.getNote(changing.id)?.body,"unchanged");
 assert.ok((db.getNote(changing.id)?.updatedAt||0)>=previousModified);
 const trackedFields=readFileSync("src/lib/notes-store.ts","utf8");
 assert.ok(trackedFields.includes('field === "reminderAt" || field === "reminderRepeat"'));
+
+const originalTZ=process.env.TZ;
+try{
+ process.env.TZ="America/New_York";
+ const springDue=new Date(2026,2,7,2,30).getTime();
+ const springNow=new Date(2026,2,8,4,0).getTime();
+ const following=nextRecurringReminder(springDue,"daily",springNow);
+ assert.ok(following!==undefined);
+ assert.equal(new Date(following).getDate(),9);
+ assert.equal(new Date(following).getHours(),2);
+ assert.equal(new Date(following).getMinutes(),30);
+}finally{if(originalTZ===undefined)delete process.env.TZ;else process.env.TZ=originalTZ;}

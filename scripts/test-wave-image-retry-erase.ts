@@ -20,7 +20,7 @@ const finishing=image.slice(image.indexOf("onPointerUp={e=>{"),image.indexOf("on
 const stopping=image.slice(image.indexOf("onPointerCancel={e=>{"),image.indexOf("onKeyDown={e=>{"));
 assert.ok(dragging.includes("setPreviewWidth(imageWidthForDrag"));
 assert.ok(!dragging.includes("updateAttributes("),"Pointer moves must not flood Undo history");
-assert.ok(finishing.includes("if(editor.isEditable&&!editor.isDestroyed&&next!==width)updateAttributes({width:next})"));
+assert.ok(finishing.includes("drag.id===id&&drag.width===width&&drag.align===align&&next!==width)updateAttributes({width:next})"));
 assert.ok(!stopping.includes("updateAttributes("),"Cancel/lost capture must not persist changes");
 assert.ok(image.includes("drag.pointerId!==e.pointerId"),"Only the captured pointer can resize");
 assert.ok(image.includes("onLostPointerCapture={e=>{"),"Capture loss discards previews");
@@ -48,3 +48,11 @@ assert.deepEqual(PHOTO_WIDTH_PRESETS.map(p=>photoWidthPreset(p.id)),[160,320,480
 assert.equal(photoWidthPreset("unknown"),null);
 assert.ok(image.includes("onError={()=>{setError(true);setSrc(\"\");}}"));
 assert.ok(image.includes("photoWidthPreset(preset.id)"));
+
+assert.equal(imageWidthForDrag(320,100,150,"center"),420);
+assert.equal(imageWidthForDrag(320,100,150,"right"),270);
+assert.equal(imageWidthForDrag(323,100,100,"right"),323);
+assert.equal(imageWidthForDrag(320,100,-900,"right"),720);
+assert.ok(image.includes('align==="right"?"left-1":"right-1"'));
+assert.ok(image.includes("drag.align===align"));
+assert.ok(image.includes("},[id,width,align,annotating,editor.isEditable]);"));

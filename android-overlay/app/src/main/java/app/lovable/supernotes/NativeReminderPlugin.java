@@ -47,6 +47,7 @@ public class NativeReminderPlugin extends Plugin {
  @PluginMethod public void sync(PluginCall call){
   JSArray incoming=call.getArray("entries");
   if(incoming==null){call.reject("Нет расписания напоминаний");return;}
+  synchronized(NativeReminderPlugin.class){
   try{
    JSONArray next=new JSONArray();
    HashSet<String> seenIds=new HashSet<>();
@@ -70,6 +71,7 @@ public class NativeReminderPlugin extends Plugin {
    JSObject result=new JSObject();result.put("count",next.length());
    result.put("granted",allowed(getContext()));call.resolve(result);
   }catch(Exception e){call.reject("Ошибка расписания",e);}
+  }
  }
  /** Advance by CALENDAR days in local time so a 9:00 reminder stays at
   * 9:00 across daylight-saving changes, including when the phone was off. */
@@ -77,16 +79,18 @@ public class NativeReminderPlugin extends Plugin {
   int step="daily".equals(repeat)?1:"weekly".equals(repeat)?7:0;
   if(step==0||previous<=0||previous>=4102444800000L)return -1L;
   if(previous>now)return previous;
-  Calendar cal=Calendar.getInstance();
-  cal.setTimeInMillis(previous);
   long passed=Math.max(0,(now-previous)/(86400000L*step)-2L);
-  int advance=(int)Math.min(passed,30000L);
-  if(advance>0)cal.add(Calendar.DAY_OF_YEAR,advance*step);
-  for(int i=0;i<8&&cal.getTimeInMillis()<=now;i++)cal.add(Calendar.DAY_OF_YEAR,step);
-  long result=cal.getTimeInMillis();
-  return result>now&&result<4102444800000L?result:-1L;
+  int advance=(int)Math.min(passed,40000L);
+  for(int i=0;i<9;i++){
+   Calendar cal=Calendar.getInstance();
+   cal.setTimeInMillis(previous);
+   cal.add(Calendar.DAY_OF_YEAR,(advance+i)*step);
+   long result=cal.getTimeInMillis();
+   if(result>now&&result<4102444800000L)return result;
+  }
+  return -1L;
  }
- static void restore(Context c){
+ static synchronized void restore(Context c){
   try{
    SharedPreferences prefs=c.getSharedPreferences(PREF,Context.MODE_PRIVATE);
    JSONArray items=new JSONArray(prefs.getString(KEY,"[]"));
@@ -119,7 +123,11 @@ public class NativeReminderPlugin extends Plugin {
   for(int i=0;i<entries.length();i++){
    JSONObject e=entries.optJSONObject(i);if(e==null)continue;
    long at=e.optLong("at",0);if(at<=System.currentTimeMillis())continue;
-   PendingIntent p=alarm(c,BASE+i);
+   Intent intent=new Intent(c,AlarmReceiver.class);
+   intent.putExtra("id",BASE+i);
+   intent.putExtra("noteId",e.optString("id",""));
+   intent.putExtra("at",at);
+   PendingIntent p=PendingIntent.getBroadcast(c,BASE+i,intent,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
    if(Build.VERSION.SDK_INT>=23)manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,p);
    else manager.set(AlarmManager.RTC_WAKEUP,at,p);
   }
@@ -152,20 +160,26 @@ public class NativeReminderPlugin extends Plugin {
     .setContentIntent(click).setAutoCancel(true);
    int slot=intent==null?-1:intent.getIntExtra("id",-1)-BASE;
    if(slot<0||slot>=MAX)return;
-   manager.notify(BASE+slot,builder.build());
-   // Repeating reminders must also fire after the app is closed. Persist
-   // only ID, recurrence and timestamp; never copy note text into alarms.
-   try{
-    SharedPreferences prefs=c.getSharedPreferences(PREF,Context.MODE_PRIVATE);
-    JSONArray list=new JSONArray(prefs.getString(KEY,"[]"));
-    JSONObject item=list.optJSONObject(slot);
-    if(item==null)return;
-    long next=futureOccurrence(item.optLong("at",0),item.optString("repeat",""),System.currentTimeMillis());
-    if(next>System.currentTimeMillis()){
-     item.put("at",next);
-     if(prefs.edit().putString(KEY,list.toString()).commit())schedule(c,list);
-    }
-   }catch(Exception e){android.util.Log.w("WaveNotes","Unable to advance reminder",e);}
+   // An already queued broadcast may outlive a schedule change. Validate
+   // its exact identity and time against the persisted schedule, then consume
+   // it once before notifying. The same lock serializes sync and restore.
+   synchronized(NativeReminderPlugin.class){
+    try{
+     SharedPreferences prefs=c.getSharedPreferences(PREF,Context.MODE_PRIVATE);
+     JSONArray list=new JSONArray(prefs.getString(KEY,"[]"));
+     JSONObject item=list.optJSONObject(slot);
+     long now=System.currentTimeMillis();
+     if(item==null)return;
+     long at=item.optLong("at",0);
+     if(at<=0||at>now||at!=intent.getLongExtra("at",-1L)||
+        !item.optString("id","").equals(intent.getStringExtra("noteId")))return;
+     long next=futureOccurrence(at,item.optString("repeat",""),now);
+     item.put("at",next>now?next:0L);
+     if(!prefs.edit().putString(KEY,list.toString()).commit())return;
+     manager.notify(BASE+slot,builder.build());
+     if(next>now)schedule(c,list);
+    }catch(Exception e){android.util.Log.w("WaveNotes","Unable to advance reminder",e);}
+   }
   }
  }
 }

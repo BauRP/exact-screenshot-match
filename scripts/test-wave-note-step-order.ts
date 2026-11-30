@@ -54,7 +54,17 @@ console.log("Multi-selection moves one position in own folder/pin group, atomica
  assert.deepEqual(allSorted().map(n=>n.folderId==="work"&&!n.pinned?"work":n.id),slots);
  assert.ok(allSorted().some(n=>n.id===between.id));
 
-// A failed durable write is intentionally terminal for this store session.
+// Single-card reorder must also preserve interleaved folder slots.
+ db.setSort("alpha");
+ const singleBaseline=db.sortNotes(JSON.parse(saved.get("sn.notes.v1")!),"alpha");
+ const singleSlots=singleBaseline.map(n=>n.folderId==="work"&&!n.pinned?"work":n.id);
+ const singleWrites=writes;
+ assert.equal(db.moveNoteBefore(a.id,b.id),false,"Already before the next sibling is a no-op");
+ assert.equal(writes,singleWrites);
+ assert.equal(db.moveNoteBefore(d.id,a.id),true);
+ assert.deepEqual(allSorted().map(n=>n.folderId==="work"&&!n.pinned?"work":n.id),singleSlots);
+ // Restore the original failure scenario: A must have a following sibling.
+ // A failed durable write is intentionally terminal for this store session.
 const oldBytes=saved.get("sn.notes.v1"),oldSort=saved.get("sn.sort.v1");
 refuseSort=true;
 assert.throws(()=>db.moveSelectedNotesByOne([a.id],"down"),/Unable to save notes/);

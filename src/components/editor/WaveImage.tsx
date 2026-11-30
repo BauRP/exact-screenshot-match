@@ -24,11 +24,17 @@ function ImageView({node,updateAttributes,deleteNode,editor,getPos}:NodeViewProp
  // slider must still stay inside the supported image size.
  const width=Math.max(120,Math.min(720,Number(node.attrs.width)||320));
  const align=(["left","center","right"].includes(String(node.attrs.align))?node.attrs.align:"center") as "left"|"center"|"right";
- const resizeStart=useRef<{pointerId:number;x:number;width:number}|null>(null);
+ const resizeStart=useRef<{pointerId:number;x:number;width:number;align:typeof align;id:string}|null>(null);
  const [previewWidth,setPreviewWidth]=useState<number|null>(null);
  const [sliderPreview,setSliderPreview]=useState<number|null>(null);
  const sliderGesture=useRef<{pointerId:number;width:number}|null>(null);
  const shownWidth=sliderPreview??previewWidth??width;
+ // A saved change (Undo, another toolbar action, or a replacement photo)
+ // invalidates the previous gesture instead of overwriting the new state.
+ useEffect(()=>{
+  resizeStart.current=null;sliderGesture.current=null;
+  setPreviewWidth(null);setSliderPreview(null);
+ },[id,width,align,annotating,editor.isEditable]);
  const [src,setSrc]=useState("");
  const [error,setError]=useState(false);
  const [retry,setRetry]=useState(0);
@@ -52,12 +58,12 @@ function ImageView({node,updateAttributes,deleteNode,editor,getPos}:NodeViewProp
           onChange={ink=>updateAttributes({ink})}/>
       </div>
       {editor.isEditable&&!annotating&&<div role="button" tabIndex={0} aria-label="Изменить размер фото перетаскиванием"
-        className="absolute bottom-1 right-1 z-10 h-7 w-7 touch-none rounded border-2 border-white bg-primary/80 shadow"
+        className={"absolute bottom-1 z-10 h-7 w-7 touch-none rounded border-2 border-white bg-primary/80 shadow "+(align==="right"?"left-1":"right-1")}
         onPointerDown={e=>{
-          if(resizeStart.current||!editor.isEditable||editor.isDestroyed||
+          if(resizeStart.current||sliderGesture.current||!editor.isEditable||editor.isDestroyed||
              (e.pointerType==="mouse"&&e.button!==0))return;
           e.preventDefault();e.stopPropagation();
-          resizeStart.current={pointerId:e.pointerId,x:e.clientX,width};
+          resizeStart.current={pointerId:e.pointerId,x:e.clientX,width,align,id};
           setPreviewWidth(width);
           e.currentTarget.setPointerCapture(e.pointerId);
         }}
@@ -65,19 +71,19 @@ function ImageView({node,updateAttributes,deleteNode,editor,getPos}:NodeViewProp
           const drag=resizeStart.current;
           if(!drag||drag.pointerId!==e.pointerId)return;
           e.preventDefault();
-          setPreviewWidth(imageWidthForDrag(drag.width,drag.x,e.clientX));
+          setPreviewWidth(imageWidthForDrag(drag.width,drag.x,e.clientX,drag.align));
         }}
         onPointerUp={e=>{
           const drag=resizeStart.current;
           if(!drag||drag.pointerId!==e.pointerId)return;
           e.preventDefault();
-          const next=imageWidthForDrag(drag.width,drag.x,e.clientX);
+          const next=imageWidthForDrag(drag.width,drag.x,e.clientX,drag.align);
           resizeStart.current=null;
           setPreviewWidth(null);
           if(e.currentTarget.hasPointerCapture(e.pointerId))
             e.currentTarget.releasePointerCapture(e.pointerId);
           // One document edit and one Undo entry per completed drag.
-          if(editor.isEditable&&!editor.isDestroyed&&next!==width)updateAttributes({width:next});
+          if(editor.isEditable&&!editor.isDestroyed&&drag.id===id&&drag.width===width&&drag.align===align&&next!==width)updateAttributes({width:next});
         }}
         onPointerCancel={e=>{
           if(resizeStart.current?.pointerId!==e.pointerId)return;
@@ -90,7 +96,13 @@ function ImageView({node,updateAttributes,deleteNode,editor,getPos}:NodeViewProp
           // Android system gestures are not successful image resizes.
           resizeStart.current=null;setPreviewWidth(null);
         }}
-        onKeyDown={e=>{if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();updateAttributes({width:Math.max(120,Math.min(720,width+(e.key==="ArrowLeft"?-20:20)))})}}}/>
+        onKeyDown={e=>{
+          if(!editor.isEditable||editor.isDestroyed||resizeStart.current||sliderGesture.current)return;
+          if(!["ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;
+          e.preventDefault();e.stopPropagation();
+          const next=e.key==="Home"?120:e.key==="End"?720:Math.max(120,Math.min(720,width+(e.key==="ArrowLeft"?-20:20)));
+          if(next!==width)updateAttributes({width:next});
+        }}/>
       }
     </div>:
       <div role="status" className="rounded-xl border border-border p-5 text-sm text-muted-foreground">
@@ -100,13 +112,14 @@ function ImageView({node,updateAttributes,deleteNode,editor,getPos}:NodeViewProp
       <label className="flex items-center gap-2 text-xs text-muted-foreground">
         Ширина <input type="range" min={120} max={720} step={20} value={sliderPreview??width}
           aria-label="Ширина фотографии"
+          disabled={annotating||previewWidth!==null}
           onPointerDown={e=>{
-            if(!editor.isEditable||editor.isDestroyed||
+            if(resizeStart.current||sliderGesture.current||annotating||!editor.isEditable||editor.isDestroyed||
                (e.pointerType==="mouse"&&e.button!==0))return;
             sliderGesture.current={pointerId:e.pointerId,width};
           }}
           onChange={e=>{
-            if(!editor.isEditable||editor.isDestroyed)return;
+            if(!editor.isEditable||editor.isDestroyed||annotating||resizeStart.current)return;
             const next=Math.max(120,Math.min(720,Number(e.target.value)||320));
             if(sliderGesture.current){
               sliderGesture.current.width=next;
@@ -165,7 +178,8 @@ function ImageView({node,updateAttributes,deleteNode,editor,getPos}:NodeViewProp
           className="min-w-0 w-40 max-w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs"/>
       </label>
       <select aria-label="Расположение фотографии" value={align}
-        onChange={e=>updateAttributes({align:e.target.value})}
+        disabled={annotating||previewWidth!==null||sliderPreview!==null}
+        onChange={e=>{if(editor.isEditable&&!editor.isDestroyed&&!resizeStart.current&&!sliderGesture.current)updateAttributes({align:e.target.value});}}
         className="rounded-lg border border-border bg-background px-2 py-2 text-xs">
         <option value="left">Слева</option><option value="center">По центру</option><option value="right">Справа</option>
       </select>

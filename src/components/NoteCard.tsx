@@ -62,7 +62,7 @@ export function NoteCard({
   const isFavorite = isPdf ? !!note.pdf?.favorite : !!note.pinned;
   const pressTimer = useRef<number | null>(null);
   const longPressed = useRef(false);
-  const dragging=useRef(false);
+  const dragging=useRef<number|null>(null);
   const dropTarget=useRef<string|null>(null);
   const startPos = useRef({ x: 0, y: 0 });
 
@@ -137,17 +137,28 @@ export function NoteCard({
       {selectionMode && <button type="button" aria-label="Перетащить заметку"
         className="absolute left-1.5 top-2 z-20 grid h-10 w-9 touch-none place-items-center rounded-lg text-muted-foreground hover:bg-secondary/70"
         onClick={e=>e.stopPropagation()}
-        onPointerDown={e=>{e.stopPropagation();e.preventDefault();clearPress();dragging.current=true;dropTarget.current=null;e.currentTarget.setPointerCapture(e.pointerId);}}
+        onPointerDown={e=>{if(dragging.current!==null||(e.pointerType==="mouse"&&e.button!==0))return;e.stopPropagation();e.preventDefault();clearPress();dragging.current=e.pointerId;dropTarget.current=null;e.currentTarget.setPointerCapture(e.pointerId);}}
         onPointerMove={e=>{
-          if(!dragging.current)return;e.stopPropagation();e.preventDefault();
+          if(dragging.current!==e.pointerId)return;e.stopPropagation();e.preventDefault();
           const target=document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-wave-note-id]");
           const id=target?.getAttribute("data-wave-note-id");
-          if(id&&id!==note.id)dropTarget.current=id;
+          dropTarget.current=id&&id!==note.id?id:null;
           const scroll=e.currentTarget.closest("main") as HTMLElement|null;
           if(scroll){const bounds=scroll.getBoundingClientRect();if(e.clientY<bounds.top+48)scroll.scrollTop-=13;else if(e.clientY>bounds.bottom-48)scroll.scrollTop+=13;}
         }}
-        onPointerUp={e=>{e.stopPropagation();e.preventDefault();const dest=dropTarget.current;dragging.current=false;dropTarget.current=null;if(dest)onMove(dest);}}
-        onPointerCancel={e=>{e.stopPropagation();dragging.current=false;dropTarget.current=null;}}>
+        onPointerUp={e=>{
+          if(dragging.current!==e.pointerId)return;
+          e.stopPropagation();e.preventDefault();
+          // The final pointer coordinate wins; dropping on whitespace, an
+          // advertisement or the original card is an intentional no-op.
+          const target=document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-wave-note-id]");
+          const dest=target?.getAttribute("data-wave-note-id");
+          dragging.current=null;dropTarget.current=null;
+          if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);
+          if(dest&&dest!==note.id)onMove(dest);
+        }}
+        onPointerCancel={e=>{if(dragging.current!==e.pointerId)return;e.stopPropagation();dragging.current=null;dropTarget.current=null;}}
+        onLostPointerCapture={e=>{if(dragging.current===e.pointerId){dragging.current=null;dropTarget.current=null;}}}>
         <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
       </button>}
       {selectionMode&&selected&&<div role="group" aria-label="Изменить порядок заметки"

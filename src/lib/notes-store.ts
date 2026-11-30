@@ -530,8 +530,17 @@ export function moveNoteBefore(sourceId:string,targetId:string):boolean{
  if(from<0||to<0)return false;
  if(Boolean(ordered[from].pinned)!==Boolean(ordered[to].pinned)||
     (ordered[from].folderId??"all")!==(ordered[to].folderId??"all"))return false;
- const [moving]=ordered.splice(from,1);
- ordered.splice(ordered.findIndex(x=>x.id===targetId),0,moving);
+ // Preserve every slot of other folders and pin groups, exactly as the
+ // multi-note reorder commands do. A drop before the current successor
+ // changes nothing and must not switch sorting or consume a storage write.
+ const group=ordered.filter(n=>(n.folderId??"all")===(ordered[from].folderId??"all")&&Boolean(n.pinned)===Boolean(ordered[from].pinned));
+ const source=group.findIndex(n=>n.id===sourceId),target=group.findIndex(n=>n.id===targetId);
+ if(source+1===target)return false;
+ const groupIds=new Set(group.map(n=>n.id));
+ const slots=ordered.flatMap((n,i)=>groupIds.has(n.id)?[i]:[]);
+ const [moving]=group.splice(source,1);
+ group.splice(group.findIndex(n=>n.id===targetId),0,moving);
+ slots.forEach((slot,i)=>{ordered[slot]=group[i];});
  const ranks=new Map(ordered.map((note,k)=>[note.id,k]));
  const next=state.notes.map(note=>({...note,manualOrder:ranks.get(note.id)}));
  persistManualOrder(next);

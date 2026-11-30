@@ -92,9 +92,13 @@ export function nextRecurringReminder(dueValue:unknown,repeat:ReminderRepeat,now
     !Number.isFinite(now)||due>now)return undefined;
  const days=repeat==="daily"?1:7;
  const approximate=Math.max(0,Math.floor((now-due)/(days*86400000))-2);
- const next=new Date(due);
- next.setDate(next.getDate()+approximate*days);
- for(let i=0;i<8&&next.getTime()<=now;i++)next.setDate(next.getDate()+days);
- const result=validReminderTime(next.getTime());
- return result!==undefined&&result>now?result:undefined;
+ // Calculate each candidate from the original appointment, not the
+ // previous candidate: a DST gap must not shift later normal days.
+ for(let i=0;i<9;i++){
+  const next=new Date(due);
+  next.setDate(next.getDate()+(approximate+i)*days);
+  const result=validReminderTime(next.getTime());
+  if(result!==undefined&&result>now)return result;
+ }
+ return undefined;
 }
