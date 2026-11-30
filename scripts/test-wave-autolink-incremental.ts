@@ -4,8 +4,8 @@ import {EditorState} from "@tiptap/pm/state";
 import {AutoLinkExtras} from "../src/lib/editor-extensions";
 
 const schema=new Schema({
- nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},text:{}},
- marks:{link:{attrs:{href:{}},inclusive:false},waveTape:{}}
+ nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},codeBlock:{group:"block",content:"text*",code:true,marks:""},text:{}},
+ marks:{link:{attrs:{href:{}},inclusive:false},waveTape:{},code:{code:true}}
 });
 const paragraph=(s:string)=>schema.nodes.paragraph.create(null,schema.text(s));
 const create=(lines:string[])=>EditorState.create({
@@ -87,3 +87,17 @@ assert.deepEqual(hrefs(long,0),[],"Invalid long emails may not become outbound l
 let tooLongPhone=create(["Call "+"1234567890123456789012345"]);
 tooLongPhone=tooLongPhone.apply(tooLongPhone.tr.insertText(".",tooLongPhone.doc.content.size-1));
 assert.deepEqual(hrefs(tooLongPhone,0),[],"Invalid long phone numbers may not become outbound links");
+
+const codeText="code@example.org +1 415 555 1234";
+let codeState=create(["initial"]);
+codeState=codeState.apply(codeState.tr.replaceWith(0,codeState.doc.content.size,schema.nodes.codeBlock.create(null,schema.text(codeText))));
+assert.deepEqual(hrefs(codeState,0),[]);
+let inlineCode=create(["initial"]);
+inlineCode=inlineCode.apply(inlineCode.tr.replaceWith(1,inlineCode.doc.content.size-1,schema.text(codeText,[schema.marks.code.create()])));
+assert.deepEqual(hrefs(inlineCode,0),[]);
+let falseAddress=create(["https://example.org/user@example.org and bad@user@example.org"]);
+falseAddress=falseAddress.apply(falseAddress.tr.insertText("!",falseAddress.doc.content.size-1));
+assert.deepEqual(hrefs(falseAddress,0),[]);
+let splitDigits=create(["1234    5678"]);
+splitDigits=splitDigits.apply(splitDigits.tr.insertText("!",splitDigits.doc.content.size-1));
+assert.deepEqual(hrefs(splitDigits,0),[]);

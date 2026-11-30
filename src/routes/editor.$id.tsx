@@ -77,7 +77,7 @@ import {navigateWavePage,duplicateCurrentPage,duplicateCurrentPageMultiple,moveC
 import {revealOutlinePosition} from "@/lib/wave-outline-navigation";
 import { saveImageFile,deleteImageFile,imageIdsInHtml } from "@/lib/image-files";
 import {verifiedNoteImage,takeNotePhoto,clipboardImage,droppedImage} from "@/lib/note-image-import";
-import {safeBrowserClipboardHtml,structuredPlainClipboardHtml,structuredMarkdownClipboardHtml} from "@/lib/wave-smart-paste";
+import {safeBrowserClipboardHtml,structuredPlainClipboardHtml,structuredMarkdownClipboardHtml,literalPlainClipboardHtml} from "@/lib/wave-smart-paste";
 import {DOMParser as PMDOMParser,type Node as PMNode} from "@tiptap/pm/model";
 import { useFolders, type Folder } from "@/lib/folders-store";
 import {folderNavigationRows} from "@/lib/folder-navigation";
@@ -289,11 +289,14 @@ function EditorPage() {
     editorProps: {
       handleClick(_view,_pos,event){
         const element=event.target instanceof Element?event.target:null;
+        // Tape owns the gesture even if the concealed answer contains
+        // a saved link. Revealing an answer must never launch an app.
+        if(element?.closest("[data-wave-tape]"))return false;
         const anchor=element?.closest("a[href]");
         if(!anchor)return false;
         const href=anchor.getAttribute("href");
-        if(!href || !normalizedSafeNoteLink(href))return false;
         event.preventDefault();
+        if(!href || !normalizedSafeNoteLink(href)){toast.error("Неподдерживаемая ссылка");return true;}
         void openExternalUrl(href).catch(error=>{
           console.error("External browser failed",error);
           toast.error("Не удалось открыть ссылку в браузере телефона");
@@ -301,6 +304,17 @@ function EditorPage() {
         return true;
       },
       handlePaste(_view,event){
+        if(!_view.editable){event.preventDefault();return true;}
+        // Code blocks preserve literal source, not interpreted HTML,
+        // checkboxes, images or Markdown commands.
+        const inCode=!!_view.state.selection.$from.parent.type.spec.code&&_view.state.selection.$from.sameParent(_view.state.selection.$to);
+        if(inCode){
+          event.preventDefault();
+          const plain=event.clipboardData?.getData("text/plain")||"";
+          if(plain.length&&plain.length<=250_000)_view.dispatch(_view.state.tr.insertText(plain.replace(/\r\n?/g,"\n")).scrollIntoView());
+          else if(event.clipboardData?.getData("text/html")||plain.length)toast.error("Скопируйте обычный текст для блока кода");
+          return true;
+        }
         const file=clipboardImage(event);
         if(file){event.preventDefault();enqueueImageRef.current?.(()=>Promise.resolve(file));return true;}
         const html=event.clipboardData?.getData("text/html")||"";
@@ -324,9 +338,17 @@ function EditorPage() {
         const pastePlain=()=>{
           event.preventDefault();
           const plain=event.clipboardData?.getData("text/plain")||"";
-          if(plain.length>0&&plain.length<=250_000)
-            _view.dispatch(_view.state.tr.insertText(plain).scrollIntoView());
-          else toast.error("Не удалось безопасно вставить HTML. Скопируйте обычный текст.");
+          if(plain.length>0&&plain.length<=250_000){
+            try{if(/[\r\n]/.test(plain)){
+              const literal=literalPlainClipboardHtml(plain);
+              if(!literal){toast.error("Слишком много строк для безопасной вставки");return true;}
+              const container=document.createElement("div");container.innerHTML=literal;
+              const slice=PMDOMParser.fromSchema(_view.state.schema).parseSlice(container,{preserveWhitespace:"full"});
+              if(!slice.content.size){toast.error("Не удалось вставить обычный текст");return true;}
+              _view.dispatch(_view.state.tr.replaceSelection(slice).scrollIntoView());
+            }else _view.dispatch(_view.state.tr.insertText(plain).scrollIntoView());}
+            catch{toast.error("Не удалось вставить обычный текст");}
+          }else toast.error("Не удалось безопасно вставить HTML. Скопируйте обычный текст.");
           return true;
         };
         try{

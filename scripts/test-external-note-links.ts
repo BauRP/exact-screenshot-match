@@ -40,3 +40,11 @@ assert.ok(plugin.includes("Intent.ACTION_SENDTO"),"Email opens composer");
 assert.ok(plugin.includes("Intent.ACTION_DIAL"),"Phone opens dialer");
 assert.ok(!plugin.includes("Intent.ACTION_CALL"),"No automatic phone calls");
 assert.ok(editor.includes("normalizedSafeNoteLink(href)"));
+
+for(const value of ["https:example.org","https:///example.org","https://example.org\\secret","https://example.org/\u202eabc","https://example.org/\u200babc","https://example.org/\u00a0abc"])
+ assert.equal(normalizedSafeNoteLink(value),"",value);
+assert.equal(normalizedSafeNoteLink("https://example.org/Қазақша"),"https://example.org/%D2%9A%D0%B0%D0%B7%D0%B0%D2%9B%D1%88%D0%B0");
+assert.ok(editor.includes('if(element?.closest("[data-wave-tape]"))return false;'));
+const click=editor.slice(editor.indexOf("handleClick(_view,_pos,event)"),editor.indexOf("handlePaste(_view,event)"));
+assert.ok(click.indexOf("event.preventDefault()")<click.indexOf("!normalizedSafeNoteLink(href)"));
+assert.ok(plugin.includes("Character.isSpaceChar(c)"));

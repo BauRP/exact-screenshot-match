@@ -121,8 +121,9 @@ export function safeBrowserClipboardHtml(html:string):string{
  if(tag==="TH"||tag==="TD"){
   for(const attr of ["rowspan","colspan"]){const raw=element.getAttribute(attr)||"";if(/^\d{1,2}$/.test(raw)&&Number(raw)>=1&&Number(raw)<=20)out.setAttribute(attr,raw);}
  }
- if(tag==="SPAN"){
-   // Preserve only safe text formatting from copied browser spans.
+ if(tag==="SPAN"||textBlock.has(tag)||tag==="LI"||tag==="TH"||tag==="TD"||tag==="A"||tag==="STRONG"||tag==="EM"||tag==="B"||tag==="I"||tag==="U"||tag==="S"||tag==="DEL"){
+   // Preserve the same allowlisted inline formatting when browsers put
+   // it directly on a paragraph, list item, heading or semantic mark.
    const ink=safeClipboardColor(element.style.color);
    if(ink)out.style.color=ink;
    const highlight=safeClipboardColor(element.style.backgroundColor);
@@ -244,7 +245,7 @@ export function structuredPlainClipboardHtml(input:string):string{
  if(isNumbered){
   // HTML <ol> does not retain "01.", "02." marker formatting.
   // Do not silently rewrite padded numbers as 1., 2.
-  if(numberedItems.some(m=>/^0\d/.test(m![1])))return "";
+  if(numberedItems.some(m=>/^0\d/.test(m![1])||Number(m![1])<1))return "";
   const sequence=numberedItems.map(m=>Number(m![1]));
   // Never silently replace intentional numbering (e.g. 1, 3, 8).
   if(sequence.some((number,i)=>i>0&&number!==sequence[i-1]+1))return "";
@@ -315,7 +316,7 @@ export function structuredMarkdownClipboardHtml(input:string):string{
  if(lines.length<2)return "";
  const safe=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;")
   .replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
- const heading=/^\s{0,3}(#{1,4})\s+(.+?)\s*$/;
+ const heading=/^\s{0,3}(#{1,6})\s+(.+?)\s*$/;
  const quote=/^\s{0,3}>\s+(.+)$/;
  const checkbox=/^\s{0,3}[-*•]\s+\[([ xX])\]\s+(.+)$/;
  const unordered=/^\s{0,3}[-*•]\s+(.+)$/;
@@ -346,8 +347,9 @@ export function structuredMarkdownClipboardHtml(input:string):string{
      '" data-shape="square"'+clipboardRtlAttribute(check[2])+'>'+safeMarkdownInline(check[2])+"</div>";
    meaningful++;continue;
   }
-  if(h){close();html+="<h"+h[1].length+clipboardRtlAttribute(h[2])+">"+safeMarkdownInline(h[2])+"</h"+h[1].length+">";meaningful++;continue;}
+  if(h){if(!h[2].trim())return "";close();html+="<h"+h[1].length+clipboardRtlAttribute(h[2])+">"+safeMarkdownInline(h[2])+"</h"+h[1].length+">";meaningful++;continue;}
   if(q){
+   if(!q[1].trim())return "";
    close();const rows=[q[1]];
    while(i+1<lines.length){
     const next=quote.exec(lines[i+1]);
@@ -388,6 +390,7 @@ export function structuredMarkdownClipboardHtml(input:string):string{
    // Do not discard zero-padded list markers copied from Markdown.
    if(/^0\d/.test(o[1]))return "";
    const num=Number(o[1]);
+   if(num<1||num>99999)return "";
    if(listType!=="ol"||num!==expected){
     close();html+='<ol'+(num!==1?' start="'+num+'"':"")+">";listType="ol";
    }
@@ -398,4 +401,15 @@ export function structuredMarkdownClipboardHtml(input:string):string{
  }
  close();
  return meaningful>=2?html:"";
+}
+
+/** Keep literal text literal, including blank lines, whitespace and markup.
+ * A rejected rich clipboard must not collapse every line into one paragraph.
+ * No inline Markdown interpretation or external-resource loading here. */
+export function literalPlainClipboardHtml(input:string):string{
+ if(typeof input!=="string"||!input.length||input.length>250_000)return "";
+ const rows=input.replace(/\r\n?/g,"\n").split("\n");
+ if(rows.length>MAX_PASTE_NODES)return "";
+ const escape=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+ return rows.map(line=>"<p"+clipboardRtlAttribute(line)+">"+escape(line)+"</p>").join("");
 }

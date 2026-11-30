@@ -1,5 +1,5 @@
 import {strict as assert} from "node:assert";import {readFileSync} from "node:fs";
-import {clipboardDirection,safeClipboardColor,safeMarkdownInline} from "../src/lib/wave-smart-paste";
+import {clipboardDirection,safeClipboardColor,safeMarkdownInline,literalPlainClipboardHtml} from "../src/lib/wave-smart-paste";
 const paste=readFileSync("src/lib/wave-smart-paste.ts","utf8");
 const editor=readFileSync("src/routes/editor.$id.tsx","utf8");
 for(const name of ["safeBrowserClipboardHtml","SCRIPT","IFRAME","PICTURE","normalizedSafeNoteLink","MAX_PASTE_HTML"])assert.ok(paste.includes(name),name);
@@ -64,3 +64,12 @@ assert.equal(safeMarkdownInline("[Нельзя](mailto:broken-address)"),
  "[Нельзя](mailto:broken-address)");
 assert.ok(!safeMarkdownInline("[Нельзя](javascript:alert(1))").includes("<a "));
 assert.ok(!safeMarkdownInline("[Нельзя](https://user:pass@example.kz)").includes("<a "));
+
+assert.equal(literalPlainClipboardHtml("  A\r\n\r\nשלום <x>&"),'<p>  A</p><p></p><p dir="rtl">שלום &lt;x&gt;&amp;</p>');
+assert.equal(literalPlainClipboardHtml("- [x] text\n<script>"),"<p>- [x] text</p><p>&lt;script&gt;</p>");
+assert.equal(literalPlainClipboardHtml(""),"");
+assert.equal(literalPlainClipboardHtml("a\n".repeat(4096)),"");
+assert.ok(paste.includes('tag==="SPAN"||textBlock.has(tag)'));
+assert.ok(editor.includes('parseSlice(container,{preserveWhitespace:"full"})'));
+assert.ok(editor.includes('literalPlainClipboardHtml(plain)'));
+assert.ok(editor.includes('if(inCode){'));

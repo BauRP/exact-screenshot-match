@@ -104,3 +104,7 @@ for(const [kind,expected] of [["TIP","tip"],["WARNING","warning"],["IMPORTANT","
 }
 assert.ok(structuredMarkdownClipboardHtml("> [!NOTE]\n> <script>alert(1)</script>")
  .includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
+
+assert.ok(structuredMarkdownClipboardHtml("##### Level five\n###### Level six").includes("<h5>Level five</h5><h6>Level six</h6>"));
+assert.equal(structuredMarkdownClipboardHtml("# Plan\n0. Zero\n1. One"),"");
+assert.equal(structuredMarkdownClipboardHtml("# Plan\n##    "),"");

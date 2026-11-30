@@ -20,7 +20,9 @@ public class ExternalNoteLinkPlugin extends Plugin {
             }
             for (int i = 0; i < raw.length(); i++) {
                 char c = raw.charAt(i);
-                if (c <= 0x20 || c == 0x7f) {
+                if (c <= 0x20 || (c >= 0x7f && c <= 0x9f) ||
+                    Character.isWhitespace(c) || Character.isSpaceChar(c) ||
+                    Character.getType(c) == Character.FORMAT || c == '\\') {
                     call.reject("Недопустимая ссылка");
                     return;
                 }
@@ -29,6 +31,7 @@ public class ExternalNoteLinkPlugin extends Plugin {
             String scheme = target.getScheme();
             Intent intent;
             if (("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme)) &&
+                raw.matches("(?is)^https?://[^/].*") &&
                 target.getHost() != null && !target.getHost().isEmpty() &&
                 target.getUserInfo() == null) {
                 intent = new Intent(Intent.ACTION_VIEW, target);
