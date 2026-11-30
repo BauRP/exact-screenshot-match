@@ -1,7 +1,8 @@
 import {strict as assert} from "node:assert";
 import {Schema} from "@tiptap/pm/model";
 import {EditorState,TextSelection} from "@tiptap/pm/state";
-import {convertSelectedChecklistBlocks,convertSelectedListItemsToTasks} from "../src/lib/wave-checklist-actions";
+import {history,undo,redo} from "@tiptap/pm/history";
+import {convertSelectedChecklistBlocks,convertSelectedListItemsToTasks,convertSelectedTasksToList} from "../src/lib/wave-checklist-actions";
 import {readFileSync} from "node:fs";
 const schema=new Schema({nodes:{
  doc:{content:"block+"},paragraph:{group:"block",content:"inline*",attrs:{textDirection:{default:"ltr"}}},
@@ -114,3 +115,37 @@ for(const name of ["bulletList","orderedList"]){
  assert.deepEqual(state.doc.toJSON(),protectedDoc);
 }
 assert.ok(ui.includes("convertSelectedListItemsToTasks(editor,checkShape)"));
+
+for(const kind of ["bulletList","orderedList"] as const){
+ const row=(value:string,done:boolean)=>schema.nodes.waveChecklistItem.create({done,shape:"diamond",textDirection:"rtl"},schema.text(value,[bold]));
+ const initial=schema.nodes.doc.create(null,[schema.nodes.waveCallout.create(null,[row("keep",true),row("convert first",true),row("convert last",false),row("tail",true)]),divider,paragraph("outside")]);
+ state=EditorState.create({schema,doc:initial,plugins:[history()]});
+ select(findText("convert last")+2,findText("convert first")+1);
+ const original=state.doc.toJSON(),before=edits;
+ assert.equal(convertSelectedTasksToList(mock,kind),2);
+ assert.equal(edits,before+1);
+ const inside=state.doc.child(0);
+ assert.equal(inside.childCount,3);
+ assert.equal(inside.child(0).attrs.done,true);
+ assert.equal(inside.child(2).attrs.done,true);
+ const list=inside.child(1);
+ assert.equal(list.type.name,kind);
+ assert.equal(list.childCount,2);
+ assert.equal(list.child(0).firstChild?.attrs.textDirection,"rtl");
+ assert.equal(list.child(0).firstChild?.firstChild?.marks[0].type.name,"strong");
+ assert.equal(state.doc.textContent,initial.textContent);
+ assert.equal(state.selection.anchor,findText("convert last")+2);
+ assert.equal(state.selection.head,findText("convert first")+1);
+ const converted=state.doc.toJSON();
+ assert.equal(undo(state,tr=>{state=state.apply(tr);}),true);
+ assert.deepEqual(state.doc.toJSON(),original,"Undo restores original completion flags");
+ assert.equal(redo(state,tr=>{state=state.apply(tr);}),true);
+ assert.deepEqual(state.doc.toJSON(),converted);
+ assert.equal(state.doc.check(),undefined);
+}
+state=EditorState.create({schema,doc:schema.nodes.doc.create(null,[schema.nodes.waveChecklistItem.create(null,schema.text("one")),divider,schema.nodes.waveChecklistItem.create(null,schema.text("two"))])});
+select(findText("one"),findText("two")+1);
+const across=state.doc.toJSON();
+assert.equal(convertSelectedTasksToList(mock,"bulletList"),0);
+assert.deepEqual(state.doc.toJSON(),across);
+assert.ok(ui.includes("convertSelectedTasksToList(editor,kind)"));

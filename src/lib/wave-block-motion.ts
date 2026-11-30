@@ -1,5 +1,6 @@
 import { Fragment, type Node as PMNode, type ResolvedPos } from "@tiptap/pm/model";
 import {topLevelPageRanges} from "./wave-page-actions";
+import {selectedFoldSection} from "./wave-section-batch";
 import {NodeSelection,TextSelection,Selection,type Transaction} from "@tiptap/pm/state";
 import type { Editor } from "@tiptap/react";
 
@@ -110,7 +111,7 @@ export function selectedWaveSiblingRange(editor:Editor):{from:number;to:number;s
  const {$from,$to}=selection;
  if(insideUnsupportedContainer($from)||insideUnsupportedContainer($to))return undefined;
  for(let depth=Math.min($from.depth,$to.depth);depth>=0;depth--){
-  if($from.node(depth)!==$to.node(depth))continue;
+  if($from.node(depth)!==$to.node(depth)||$from.start(depth)!==$to.start(depth))continue;
   const parent=$from.node(depth);
   if(parent.type.name!=="doc"&&parent.type.name!=="waveFold")continue;
   const base=$from.start(depth);
@@ -332,16 +333,7 @@ export function setSelectedCalloutKind(editor:Editor,kind:"important"|"tip"|"war
  * section. Otherwise moving/duplicating just the first section would silently
  * affect content the user did not select and leave the other side behind. */
 export function containingWaveSectionPos(editor:Editor):number|undefined{
- if(editor.isDestroyed)return undefined;
- const {selection}=editor.state,{$from,$to}=selection;
- for(let depth=$from.depth;depth>0;depth--){
-  const section=$from.node(depth);
-  if(section.type.name!=="waveFold")continue;
-  if(!selection.empty&&($to.depth<depth||$to.node(depth)!==section))
-   return undefined;
-  return $from.before(depth);
- }
- return undefined;
+ return selectedFoldSection(editor)?.pos;
 }
 export function moveContainingWaveSection(editor:Editor,direction:"up"|"down"):boolean{
  const pos=containingWaveSectionPos(editor);

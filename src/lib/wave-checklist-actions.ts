@@ -476,3 +476,39 @@ export function convertSelectedListItemsToTasks(editor:Editor,shape:CheckShape="
  editor.view.dispatch(tr.scrollIntoView());
  return converted.length;
 }
+
+/** Explicit inverse of list-to-task conversion. Convert only consecutive
+ * task siblings, preserving original inline content and text attributes.
+ * The ordinary list has no completion flags; Undo restores them exactly. */
+export function convertSelectedTasksToList(editor:Editor,kind:"bulletList"|"orderedList"):number{
+ if(!editor.isEditable||editor.isDestroyed||!["bulletList","orderedList"].includes(kind))return 0;
+ const {state}=editor,{selection}=state;
+ if(!(selection instanceof TextSelection)||selection.$from.parent.type.name!=="waveChecklistItem"||
+    selection.$to.parent.type.name!=="waveChecklistItem")return 0;
+ const rows=selectedChecklistRows(editor);
+ if(!rows.length)return 0;
+ const from=rows[0].pos,last=rows[rows.length-1],to=last.pos+last.node.nodeSize;
+ const at=state.doc.resolve(from),parent=at.parent,index=at.index();
+ if(!["doc","waveFold","waveCallout","blockquote"].includes(parent.type.name))return 0;
+ if(rows.some((row,i)=>parent.maybeChild(index+i)!==row.node||
+    (i>0&&row.pos!==rows[i-1].pos+rows[i-1].node.nodeSize)))return 0;
+ const paragraph=state.schema.nodes.paragraph,item=state.schema.nodes.listItem,list=state.schema.nodes[kind];
+ if(!paragraph||!item||!list)return 0;
+ const items:PMNode[]=[];
+ for(const {node} of rows){
+  if(!paragraph.validContent(node.content))return 0;
+  const p=paragraph.create(node.attrs,node.content,node.marks);
+  if(!item.validContent(Fragment.from(p)))return 0;
+  items.push(item.create(null,p));
+ }
+ const children=Fragment.fromArray(items);
+ if(!list.validContent(children))return 0;
+ const replacement=list.create(null,children);
+ if(!parent.canReplaceWith(index,index+rows.length,list))return 0;
+ const left=from+3+selection.$from.parentOffset;
+ const right=from+3+items.slice(0,-1).reduce((size,node)=>size+node.nodeSize,0)+selection.$to.parentOffset;
+ const tr=state.tr.replaceWith(from,to,replacement);
+ tr.setSelection(TextSelection.create(tr.doc,selection.anchor<=selection.head?left:right,selection.anchor<=selection.head?right:left));
+ editor.view.dispatch(tr.scrollIntoView());
+ return rows.length;
+}

@@ -1,7 +1,7 @@
 import {strict as assert} from "node:assert";
 import {Schema} from "@tiptap/pm/model";
 import {EditorState,TextSelection,NodeSelection} from "@tiptap/pm/state";
-import {setFoldSectionsToDepth,setCurrentPageFoldSections,setSelectedFoldSubsections,appendLiveFoldChild,setLiveFoldAttributes,setAllFoldSections,selectLiveFold} from "../src/lib/wave-section-batch";
+import {setFoldSectionsToDepth,setCurrentPageFoldSections,setSelectedFoldSubsections,appendLiveFoldChild,setLiveFoldAttributes,setAllFoldSections,selectLiveFold,setSelectedFoldBranch} from "../src/lib/wave-section-batch";
 import {topLevelPageRanges} from "../src/lib/wave-page-actions";
 const schema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},waveFold:{group:"block",content:"block+",attrs:{collapsed:{default:false}}},wavePageBreak:{group:"block",atom:true},text:{group:"inline"}},marks:{}});
 const p=(v:string)=>schema.nodes.paragraph.create(null,schema.text(v));
@@ -105,3 +105,19 @@ assert.equal(selectLiveFold(branchEditor,0,live),false,"Stale or wrong node reje
 assert.equal(setSelectedFoldSubsections(branchEditor,true),1);
 assert.equal(branchState.doc.child(1).attrs.collapsed,false);
 assert.equal(branchState.doc.child(1).child(1).attrs.collapsed,true);
+
+const wholeBranch=fold([p("root"),fold([p("child"),fold([p("leaf")])])]);
+branchState=EditorState.create({schema,doc:schema.nodes.doc.create(null,[wholeBranch,fold([p("unrelated")])])});
+assert.equal(selectLiveFold(branchEditor,0,branchState.doc.child(0)),true);
+const branchBefore=branchWrites;
+assert.equal(setSelectedFoldBranch(branchEditor,true),3);
+assert.equal(branchWrites,branchBefore+1);
+assert.equal(branchState.doc.child(0).attrs.collapsed,true);
+assert.equal(branchState.doc.child(0).child(1).child(1).attrs.collapsed,true);
+assert.equal(branchState.doc.child(1).attrs.collapsed,false);
+assert.equal(setSelectedFoldBranch(branchEditor,true),0);
+assert.equal(setSelectedFoldBranch(branchEditor,false),3);
+assert.equal(branchState.doc.child(0).attrs.collapsed,false);
+assert.equal(branchState.doc.child(0).child(1).child(1).attrs.collapsed,false);
+assert.equal(branchState.doc.textContent,"rootchildleafunrelated");
+assert.equal(branchState.doc.check(),undefined);

@@ -181,3 +181,25 @@ assert.equal(duplicateSectionState.doc.childCount,3);
 assert.equal(duplicateSectionState.selection.$from.parent.textContent,"inside");
 assert.ok(duplicateSectionState.selection.from>duplicateSectionState.doc.child(0).nodeSize);
 assert.equal(duplicateSectionState.doc.check(),undefined);
+
+const selectedSection=schema.nodes.waveFold.create(null,[p("selected header"),picture]);
+duplicateSectionState=EditorState.create({schema,doc:schema.nodes.doc.create(null,[p("before"),selectedSection,p("after")])});
+const sectionAt=duplicateSectionState.doc.child(0).nodeSize;
+duplicateSectionState=duplicateSectionState.apply(duplicateSectionState.tr.setSelection(NodeSelection.create(duplicateSectionState.doc,sectionAt)));
+assert.equal(moveContainingWaveSection(duplicateSectionEditor,"up"),true);
+assert.equal(duplicateSectionState.doc.child(0).type.name,"waveFold");
+assert.ok(duplicateSectionState.selection instanceof NodeSelection);
+assert.equal(duplicateSectionState.selection.from,0);
+assert.equal(duplicateContainingWaveSection(duplicateSectionEditor),true);
+assert.equal(duplicateSectionState.doc.child(1).child(1).attrs.imageId,"local-photo-id");
+assert.equal(duplicateSectionState.doc.child(2).textContent,"before");
+assert.equal(duplicateSectionState.doc.check(),undefined);
+// The same immutable node object can be inserted twice: identity alone
+// must not authorize operations on a selection spanning its two copies.
+const shared=schema.nodes.waveFold.create(null,[p("same")]);
+duplicateSectionState=EditorState.create({schema,doc:schema.nodes.doc.create(null,[shared,shared])});
+duplicateSectionState=duplicateSectionState.apply(duplicateSectionState.tr.setSelection(TextSelection.create(duplicateSectionState.doc,2,shared.nodeSize+3)));
+const sharedBefore=duplicateSectionState.doc.toJSON();
+assert.equal(duplicateContainingWaveSection(duplicateSectionEditor),false);
+assert.equal(moveContainingWaveSection(duplicateSectionEditor,"down"),false);
+assert.deepEqual(duplicateSectionState.doc.toJSON(),sharedBefore);

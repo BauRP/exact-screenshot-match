@@ -95,8 +95,8 @@ import {replaceOneInNote,replaceAllInNote} from "@/lib/wave-find-replace";
 import { readEditorPreferences,saveEditorPreferences,toolbarPreset,EDITOR_PREFS_CHANGED,SPELLCHECK_LANGUAGES,validSpellcheckLanguage,type EditorTool } from "@/lib/editor-preferences";
 import { WaveChecklistItem, type CheckShape } from "@/lib/wave-checklist";
 import {setAllChecklistItems,checklistCounts} from "@/lib/wave-checklist-batch";
-import {setSelectedChecklistShape,setSelectedTasksDone,continueSelectedListItem,insertUncheckedChecklistBefore,insertUncheckedChecklistAfter,insertUncheckedChecklistRowsAfter,insertUncheckedChecklistRowsBefore,continueSelectedChecklistRows,convertSelectedChecklistBlocks,convertSelectedListItemsToTasks,selectedSectionTaskCounts,setSelectedSectionTasksDone,currentPageTaskCounts,setCurrentPageTasksDone} from "@/lib/wave-checklist-actions";
-import {setAllFoldSections,setFoldSectionsToDepth,setCurrentPageFoldSections,setSelectedFoldSubsections,countFoldSections} from "@/lib/wave-section-batch";
+import {setSelectedChecklistShape,setSelectedTasksDone,continueSelectedListItem,insertUncheckedChecklistBefore,insertUncheckedChecklistAfter,insertUncheckedChecklistRowsAfter,insertUncheckedChecklistRowsBefore,continueSelectedChecklistRows,convertSelectedChecklistBlocks,convertSelectedListItemsToTasks,convertSelectedTasksToList,selectedSectionTaskCounts,setSelectedSectionTasksDone,currentPageTaskCounts,setCurrentPageTasksDone} from "@/lib/wave-checklist-actions";
+import {setAllFoldSections,setFoldSectionsToDepth,setCurrentPageFoldSections,setSelectedFoldSubsections,setSelectedFoldBranch,countFoldSections} from "@/lib/wave-section-batch";
 import { PAPER_MOODS,PAPER_RULES,paperAppearance,type PaperMood,type PaperRule } from "@/lib/note-paper";
 import { WaveCallout, WaveFold, WaveTape, closeRevealedTape, type CalloutKind } from "@/lib/wave-blocks";
 import {openExternalUrl,normalizedSafeNoteLink} from "@/lib/external-links";
@@ -1212,6 +1212,18 @@ function EditorPage() {
                     if(count)toast.success("Преобразовано в абзацы: "+count);
                     else toast("Выделите пункты списка дел");
                   }}>Выбранные задачи → абзацы</button>
+                <div className="grid grid-cols-2 gap-1">
+                  {(["bulletList","orderedList"] as const).map(kind=><button key={kind} type="button"
+                    onMouseDown={event=>event.preventDefault()}
+                    aria-label={kind==="bulletList"?"Преобразовать задачи в маркированный список":"Преобразовать задачи в нумерованный список"}
+                    title="Отметки выполнения снимаются; отмена восстанавливает их"
+                    className="rounded-md bg-secondary px-2 py-2 text-xs"
+                    onClick={()=>{if(!editor)return;
+                      const count=convertSelectedTasksToList(editor,kind);
+                      if(count)toast.success("Преобразовано пунктов: "+count+"; отметки сняты");
+                      else toast("Выделите соседние задачи одного раздела");
+                    }}>{kind==="bulletList"?"Задачи → •":"Задачи → 1."}</button>)}
+                </div>
               </div>
               <div className="mt-2 border-t border-border pt-2">
                 <label htmlFor="wave-current-check-shape" className="block px-2 pb-1 text-xs font-semibold">Изменить форму выделенных отметок</label>
@@ -1722,6 +1734,14 @@ function EditorPage() {
               aria-label="Свернуть вложенные подразделы выбранного раздела"
               onClick={()=>{if(!setSelectedFoldSubsections(editor,true))toast("Нет раскрытых подразделов");}}
               className="rounded-md border px-2 py-1.5 text-xs">Свернуть подразделы</button>
+            <button type="button" onMouseDown={event=>event.preventDefault()}
+              aria-label="Раскрыть выбранный раздел и все подразделы"
+              onClick={()=>{if(!setSelectedFoldBranch(editor,false))toast("Выберите свёрнутый раздел");}}
+              className="rounded-md border px-2 py-1.5 text-xs">Раскрыть ветку</button>
+            <button type="button" onMouseDown={event=>event.preventDefault()}
+              aria-label="Свернуть выбранный раздел и все подразделы"
+              onClick={()=>{if(!setSelectedFoldBranch(editor,true))toast("Выберите раскрытый раздел");}}
+              className="rounded-md border px-2 py-1.5 text-xs">Свернуть ветку</button>
             <button type="button" onMouseDown={event=>event.preventDefault()}
               onClick={()=>setCurrentPageFoldSections(editor,false)}
               className="rounded-md border px-2 py-1.5 text-xs">Раскрыть страницу</button>

@@ -120,7 +120,7 @@ export function setFoldSectionsToDepth(editor:Editor,visibleDepth:number):number
 
 /** Update only nested descendants of the innermost selected section.
  * Leave the selected section itself and other branches unchanged. One Undo. */
-export function setSelectedFoldSubsections(editor:Editor,collapsed:boolean):number{
+export function setSelectedFoldSubsections(editor:Editor,collapsed:boolean,includeSection=false):number{
  if(!editor.isEditable||editor.isDestroyed)return 0;
  const {state}=editor;
  const selected=selectedFoldSection(editor);
@@ -128,6 +128,8 @@ export function setSelectedFoldSubsections(editor:Editor,collapsed:boolean):numb
  const {node:section,pos}=selected;
  const start=pos+1;
  const changes:{pos:number;attrs:Record<string,unknown>}[]=[];
+ if(includeSection&&section.attrs.collapsed!==collapsed)
+  changes.push({pos,attrs:{...section.attrs,collapsed}});
  section.descendants((node,offset)=>{
   if(node.type.name==="waveFold"&&node.attrs.collapsed!==collapsed)
    changes.push({pos:start+offset,attrs:{...node.attrs,collapsed}});
@@ -172,4 +174,10 @@ export function selectLiveFold(editor:Editor,pos:number,expected:PMNode):boolean
  if(state.selection.eq(selection))return true;
  editor.view.dispatch(state.tr.setSelection(selection).setMeta("addToHistory",false).scrollIntoView());
  return true;
+}
+
+/** Apply the existing subtree command to the selected header as well.
+ * Other branches and pages are not affected. */
+export function setSelectedFoldBranch(editor:Editor,collapsed:boolean):number{
+ return setSelectedFoldSubsections(editor,collapsed,true);
 }
