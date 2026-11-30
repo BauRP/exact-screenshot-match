@@ -282,3 +282,33 @@ assert.equal(insertUncheckedChecklistRowsBefore(beforeBatchEditor,11),false);
 assert.equal(insertUncheckedChecklistRowsBefore(beforeBatchEditor,0),false);
 assert.equal(beforeBatchEdits,1);
 assert.equal(beforeBatch.doc.check(),undefined);
+
+const richSchema=new Schema({nodes:{
+ doc:{content:"block+"},paragraph:{group:"block",content:"inline*"},
+ waveChecklistItem:{group:"block",content:"inline*",attrs:{done:{default:false},shape:{default:"square"}}},
+ hardBreak:{inline:true,group:"inline"},text:{group:"inline"}
+},marks:{strong:{},waveTape:{},link:{}}});
+const strong=richSchema.marks.strong.create(),hidden=richSchema.marks.waveTape.create(),url=richSchema.marks.link.create();
+const formatted=richSchema.nodes.waveChecklistItem.create({done:true},richSchema.text("keep",[strong,hidden,url]));
+let richState=EditorState.create({schema:richSchema,doc:richSchema.nodes.doc.create(null,[formatted])});
+const richEditor={isEditable:true,isDestroyed:false,get state(){return richState;},
+ view:{dispatch(tr:any){richState=richState.apply(tr);}}} as any;
+for(const command of [continueSelectedChecklistItem,insertUncheckedChecklistBefore,insertUncheckedChecklistAfter,
+ (ed:any)=>insertUncheckedChecklistRowsBefore(ed,3),(ed:any)=>insertUncheckedChecklistRowsAfter(ed,3)]){
+ richState=EditorState.create({schema:richSchema,doc:richSchema.nodes.doc.create(null,[formatted])});
+ richState=richState.apply(richState.tr.setSelection(TextSelection.create(richState.doc,5)).setStoredMarks([strong,hidden,url]));
+ assert.equal(command(richEditor),true);
+ assert.deepEqual(richState.storedMarks?.map(m=>m.type.name),["strong"],"Carry styling, not secret or link");
+ assert.equal(richState.doc.textContent,"keep");
+ assert.equal(richState.doc.firstChild?.textContent==="keep"?richState.doc.firstChild.firstChild?.marks.length:richState.doc.lastChild?.firstChild?.marks.length,3);
+ assert.equal(richState.doc.check(),undefined);
+}
+const withBreak=richSchema.nodes.waveChecklistItem.create(null,richSchema.nodes.hardBreak.create());
+richState=EditorState.create({schema:richSchema,doc:richSchema.nodes.doc.create(null,[withBreak])});
+richState=richState.apply(richState.tr.setSelection(TextSelection.create(richState.doc,2)));
+assert.equal(continueSelectedChecklistItem(richEditor),true);
+assert.equal(richState.doc.childCount,2);
+assert.equal(richState.doc.firstChild?.type.name,"waveChecklistItem");
+assert.equal(richState.doc.firstChild?.firstChild?.type.name,"hardBreak");
+assert.equal(richState.doc.lastChild?.type.name,"waveChecklistItem");
+assert.equal(richState.doc.check(),undefined);

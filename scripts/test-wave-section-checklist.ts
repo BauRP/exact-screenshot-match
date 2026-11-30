@@ -68,3 +68,11 @@ assert.equal(state.doc.child(0).child(1).child(0).attrs.done,false);
 assert.equal(state.doc.child(1).child(0).attrs.done,false);
 assert.equal(state.doc.check(),undefined);
 console.log("Scoped checklist changes preserve sibling section tasks");
+
+choose("a","b");
+const crossNested=state.doc.toJSON(),nestedWrites=writes;
+assert.equal(selectedSectionTaskCounts(editor),undefined,"Parent-to-child selection is not one innermost section");
+assert.equal(setSelectedSectionTasksDone(editor,true),0);
+assert.equal(setSelectedSectionTasksDone(editor,false),0);
+assert.equal(writes,nestedWrites);
+assert.deepEqual(state.doc.toJSON(),crossNested);

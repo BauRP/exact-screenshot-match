@@ -1773,8 +1773,8 @@ function EditorPage() {
               style={{paddingLeft:Math.min(item.depth,5)*8+8}}
               onClick={()=>{
                 if(!editor)return;
-                if(!revealOutlinePosition(editor,Math.min(editor.state.doc.content.size,item.pos+(item.type==="page"?0:1))))return;
-                const targetPos=Math.min(editor.state.doc.content.size,item.pos+(item.type==="page"?0:1));
+                if(!revealOutlinePosition(editor,Math.min(editor.state.doc.content.size,item.pos+(item.type==="page"?0:1)),item.type==="fold"))return;
+                const targetPos=item.type==="fold"?item.pos:Math.min(editor.state.doc.content.size,item.pos+(item.type==="page"?0:1));
                 try{const dom=editor.view.domAtPos(targetPos).node;const el=dom instanceof Element?dom:dom.parentElement;el?.scrollIntoView({block:"nearest",behavior:"smooth"});}catch{/* the editor still moved the selection */}
               }}>
               {item.type==="page"?"▤ ":item.type==="fold"?"▸ ":"§ "}{item.title}

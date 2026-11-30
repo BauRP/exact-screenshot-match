@@ -2,7 +2,7 @@ import {strict as assert} from "node:assert";
 import {readFileSync} from "node:fs";
 import {WaveTextDirection,directionForText,setWaveTextDirection,visibleTextForDirection} from "../src/lib/wave-text-direction";
 import {Schema} from "@tiptap/pm/model";
-import {EditorState,TextSelection} from "@tiptap/pm/state";
+import {EditorState,TextSelection,NodeSelection} from "@tiptap/pm/state";
 assert.equal(directionForText("  مرحبا بالعالم"),"rtl");
 assert.equal(directionForText("שלום עולם"),"rtl");
 assert.equal(directionForText("Қазақ тілі"),"ltr");
@@ -263,3 +263,15 @@ assert.ok(editor.includes('setWaveTextDirection(editor,"ltr","page")'));
 
 assert.ok(editor.includes('setWaveTextDirection(editor,"rtl","document")'));
 assert.ok(editor.includes('setWaveTextDirection(editor,"ltr","document")'));
+
+sectionState=sectionState.apply(sectionState.tr.setSelection(NodeSelection.create(sectionState.doc,sectionStart)));
+assert.equal(setWaveTextDirection(sectionEditor,"ltr","section"),2,"Selected section header controls its contents");
+assert.equal(sectionState.doc.child(1).child(0).attrs.textDirection,"ltr");
+assert.equal(sectionState.doc.child(2).attrs.textDirection,"ltr");
+assert.ok(sectionState.selection instanceof NodeSelection);
+const sharedFold=sectionSchema.nodes.waveFold.create(null,[sectionParagraph("שלום")]);
+sectionState=EditorState.create({schema:sectionSchema,doc:sectionSchema.nodes.doc.create(null,[sharedFold,sharedFold])});
+sectionState=sectionState.apply(sectionState.tr.setSelection(TextSelection.create(sectionState.doc,2,sharedFold.nodeSize+2)));
+const beforeShared=sectionState.doc.toJSON();
+assert.equal(setWaveTextDirection(sectionEditor,"rtl","section"),0);
+assert.deepEqual(sectionState.doc.toJSON(),beforeShared);

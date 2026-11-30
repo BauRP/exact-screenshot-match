@@ -153,7 +153,13 @@ export function selectedFoldSection(editor:Editor):{node:PMNode;pos:number}|unde
  for(let depth=$from.depth;depth>0;depth--){
   const node=$from.node(depth);
   if(node.type.name!=="waveFold")continue;
-  if(!selection.empty&&($to.depth<depth||$to.node(depth)!==node||$from.start(depth)!==$to.start(depth)))return undefined;
+  if(!selection.empty){
+   // Both endpoints must have the same innermost fold, even if they
+   // share an outer fold. A shared immutable node is not a shared position.
+   let otherDepth=$to.depth;
+   while(otherDepth>0&&$to.node(otherDepth).type.name!=="waveFold")otherDepth--;
+   if(otherDepth!==depth||$to.node(otherDepth)!==node||$from.start(depth)!==$to.start(otherDepth))return undefined;
+  }
   return {node,pos:$from.before(depth)};
  }
  return undefined;

@@ -1,7 +1,7 @@
 import type {Editor} from "@tiptap/react";
 import {Fragment,type Node as PMNode} from "@tiptap/pm/model";
 import {waveChildOffset} from "./wave-block-motion";
-import {TextSelection,NodeSelection} from "@tiptap/pm/state";
+import {TextSelection,NodeSelection,type EditorState,type Transaction} from "@tiptap/pm/state";
 import {canSplit} from "@tiptap/pm/transform";
 import {splitListItem,liftListItem} from "@tiptap/pm/schema-list";
 import {selectedFoldSection} from "./wave-section-batch";
@@ -116,6 +116,13 @@ export function setSelectedTasksDone(editor:Editor,done:boolean):number{
  return rows.length;
 }
 
+/** Carry the active text formatting into an empty continuation, but never
+ * silently turn the next task into a concealed Tape answer or a hyperlink. */
+function keepTaskTypingMarks(state:EditorState,tr:Transaction):void{
+ const active=state.storedMarks??state.selection.$from.marks();
+ tr.ensureMarks(active.filter(mark=>mark.type.name!=="waveTape"&&mark.type.name!=="link"&&tr.selection.$from.parent.type.allowsMarkType(mark.type)));
+}
+
 /** Split the selected task at the actual caret, preserving both halves'
  * inline marks and text. The continuation is always unchecked. This function
  * is also exposed as a touch-friendly action for keyboards without Enter. */
@@ -131,7 +138,10 @@ export function continueSelectedChecklistItem(editor:Editor):boolean{
  const pos=from,$pos=tr.doc.resolve(pos);
  const parent=$pos.parent;
  if(parent.type.name!=="waveChecklistItem")return false;
- if(!parent.textContent.trim()){
+ // Inline atoms such as a hard break are content, not an empty task.
+ let onlyWhitespace=true;
+ parent.forEach(child=>{if(!child.isText||child.text?.trim())onlyWhitespace=false;});
+ if(onlyWhitespace){
   const paragraph=state.schema.nodes.paragraph;
   if(!paragraph)return false;
   // Preserve attributes shared with paragraphs, including RTL and alignment.
@@ -145,8 +155,9 @@ export function continueSelectedChecklistItem(editor:Editor):boolean{
   // paragraph in its place. Never dispatch an invalid document on Enter.
   const containerDepth=$pos.depth-1;
   const container=$pos.node(containerDepth),index=$pos.index(containerDepth);
-  if(!container.canReplaceWith(index,index+1,paragraph))return false;
+  if(!container.canReplaceWith(index,index+1,paragraph)||!paragraph.validContent(parent.content))return false;
   tr.setNodeMarkup($pos.before(),paragraph,sharedAttrs);
+  keepTaskTypingMarks(state,tr);
   editor.view.dispatch(tr.scrollIntoView());
   return true;
  }
@@ -157,6 +168,7 @@ export function continueSelectedChecklistItem(editor:Editor):boolean{
   if(!$at.parent.canReplaceWith($at.index(),$at.index(),parent.type))return false;
   tr.insert(before,parent.type.create({...parent.attrs,done:false}));
   tr.setSelection(TextSelection.create(tr.doc,before+1));
+  keepTaskTypingMarks(state,tr);
   editor.view.dispatch(tr.scrollIntoView());
   return true;
  }
@@ -164,6 +176,7 @@ export function continueSelectedChecklistItem(editor:Editor):boolean{
  if(!canSplit(tr.doc,pos,1,[spec]))return false;
  tr.split(pos,1,[spec]);
  tr.setSelection(TextSelection.near(tr.doc.resolve(pos+1)));
+ keepTaskTypingMarks(state,tr);
  editor.view.dispatch(tr.scrollIntoView());
  return true;
 }
@@ -182,6 +195,7 @@ export function insertUncheckedChecklistAfter(editor:Editor):boolean{
  const next=row.type.create({...row.attrs,done:false});
  const tr=state.tr.insert(at,next);
  tr.setSelection(TextSelection.create(tr.doc,at+1));
+ keepTaskTypingMarks(state,tr);
  editor.view.dispatch(tr.scrollIntoView());
  return true;
 }
@@ -196,6 +210,7 @@ export function insertUncheckedChecklistBefore(editor:Editor):boolean{
  if(!$at.parent.canReplaceWith($at.index(),$at.index(),row.type))return false;
  const tr=state.tr.insert(at,row.type.create({...row.attrs,done:false}));
  tr.setSelection(TextSelection.create(tr.doc,at+1));
+ keepTaskTypingMarks(state,tr);
  view.dispatch(tr.scrollIntoView());
  return true;
 }
@@ -213,6 +228,7 @@ export function insertUncheckedChecklistRowsAfter(editor:Editor,count:number):bo
  const tr=state.tr.insert(at,nodes);
  if(!tr.doc.type.validContent(tr.doc.content))return false;
  tr.setSelection(TextSelection.create(tr.doc,at+1));
+ keepTaskTypingMarks(state,tr);
  view.dispatch(tr.scrollIntoView());
  return true;
 }
@@ -230,6 +246,7 @@ export function insertUncheckedChecklistRowsBefore(editor:Editor,count:number):b
  const tr=state.tr.insert(at,rows);
  if(!tr.doc.type.validContent(tr.doc.content))return false;
  tr.setSelection(TextSelection.create(tr.doc,at+1));
+ keepTaskTypingMarks(state,tr);
  view.dispatch(tr.scrollIntoView());
  return true;
 }
