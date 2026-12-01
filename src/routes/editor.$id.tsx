@@ -95,7 +95,7 @@ import {replaceOneInNote,replaceAllInNote} from "@/lib/wave-find-replace";
 import { readEditorPreferences,saveEditorPreferences,toolbarPreset,toolbarVisibilityPatch,moveToolbarTool,TOOLBAR_TOOLS,EDITOR_PREFS_CHANGED,SPELLCHECK_LANGUAGES,validSpellcheckLanguage,editorSpellcheckLang,type EditorTool } from "@/lib/editor-preferences";
 import { WaveChecklistItem, type CheckShape } from "@/lib/wave-checklist";
 import {setAllChecklistItems,checklistCounts} from "@/lib/wave-checklist-batch";
-import {setSelectedChecklistShape,setSelectedTasksDone,continueSelectedListItem,insertUncheckedChecklistBefore,insertUncheckedChecklistAfter,insertUncheckedChecklistRowsAfter,insertUncheckedChecklistRowsBefore,continueSelectedChecklistRows,convertSelectedChecklistBlocks,convertSelectedListItemsToTasks,convertSelectedTasksToList,selectedSectionTaskCounts,setSelectedSectionTasksDone,currentPageTaskCounts,setCurrentPageTasksDone} from "@/lib/wave-checklist-actions";
+import {setSelectedChecklistShape,setSelectedTasksDone,continueSelectedListItem,insertEmptyListItems,insertUncheckedChecklistBefore,insertUncheckedChecklistAfter,insertUncheckedChecklistRowsAfter,insertUncheckedChecklistRowsBefore,continueSelectedChecklistRows,convertSelectedChecklistBlocks,convertSelectedListItemsToTasks,convertSelectedTasksToList,selectedSectionTaskCounts,setSelectedSectionTasksDone,currentPageTaskCounts,setCurrentPageTasksDone} from "@/lib/wave-checklist-actions";
 import {setAllFoldSections,setFoldSectionsToDepth,setCurrentPageFoldSections,setSelectedFoldSubsections,setSelectedFoldBranch,countFoldSections} from "@/lib/wave-section-batch";
 import { PAPER_MOODS,PAPER_RULES,paperAppearance,paperMoodBackground,rememberedSolidPaperColor,solidPaperColorForSave,type PaperMood,type PaperRule } from "@/lib/note-paper";
 import { WaveCallout, WaveFold, WaveTape, closeRevealedTape, type CalloutKind } from "@/lib/wave-blocks";
@@ -651,10 +651,12 @@ function EditorPage() {
       else if(audioWrite)await audioWrite;
       await Promise.allSettled([...pendingImagesRef.current]);
       const body=editor.getHTML();
+      const reminderValue=reminderAt?parseReminderInput(reminderAt):undefined;
+      if(reminderAt&&reminderValue===undefined)throw Error("Укажите правильную дату и время напоминания");
       const copy=saveDraftAfterExternalChange(id,{
         title:title.trim()||note?.title||"Заметка",body,
         folderId,pinned:false,style:{background:canvasBg,paperMood,paperRule,solidPaperColor:solidPaperColorForSave(paperMood,canvasBg,solidBackgroundRef.current)},
-        reminderAt:reminderAt?parseReminderInput(reminderAt):undefined,
+        reminderAt:reminderValue,
         reminderRepeat:reminderRepeat==="none"?undefined:reminderRepeat,
       });
       committedNoteRef.current=true;
@@ -1198,14 +1200,14 @@ function EditorPage() {
                  <button type="button" onMouseDown={e=>e.preventDefault()}
                    aria-label="Вставить пустую задачу перед текущей"
                    className="rounded-md border border-border px-2 py-2 text-xs"
-                   onClick={()=>{if(!editor||!insertUncheckedChecklistBefore(editor))toast("Установите курсор внутри задачи");}}>Пункт перед +</button>
+                   onClick={()=>{if(!editor||(!insertUncheckedChecklistBefore(editor)&&!insertEmptyListItems(editor,1,"before")))toast("Установите курсор внутри пункта списка или задачи");}}>Пункт перед +</button>
                  <button type="button" onMouseDown={e=>e.preventDefault()}
                    aria-label="Вставить пустую задачу после текущей"
                    className="rounded-md border border-border px-2 py-2 text-xs"
-                   onClick={()=>{if(!editor||!insertUncheckedChecklistAfter(editor))toast("Установите курсор внутри задачи");}}>Пункт после +</button>
+                   onClick={()=>{if(!editor||(!insertUncheckedChecklistAfter(editor)&&!insertEmptyListItems(editor,1,"after")))toast("Установите курсор внутри пункта списка или задачи");}}>Пункт после +</button>
                </div>
               <div className="mt-1 flex items-center gap-2">
-                <label className="text-xs text-muted-foreground" htmlFor="wave-quick-tasks">Новых задач</label>
+                <label className="text-xs text-muted-foreground" htmlFor="wave-quick-tasks">Новых пунктов</label>
                 <select id="wave-quick-tasks" aria-label="Количество новых задач" value={quickTaskCount}
                   onChange={event=>setQuickTaskCount(Number(event.target.value))}
                   className="min-w-0 rounded-md border border-border bg-background p-2 text-xs">
@@ -1213,11 +1215,11 @@ function EditorPage() {
                 </select>
                 <button type="button" onMouseDown={event=>event.preventDefault()}
                   aria-label="Добавить несколько пустых задач после текущей"
-                  onClick={()=>{if(!editor||!insertUncheckedChecklistRowsAfter(editor,quickTaskCount))toast("Установите курсор внутри задачи");}}
+                  onClick={()=>{if(!editor||(!insertUncheckedChecklistRowsAfter(editor,quickTaskCount)&&!insertEmptyListItems(editor,quickTaskCount,"after")))toast("Установите курсор внутри пункта списка или задачи");}}
                   className="flex-1 rounded-md border border-border px-2 py-2 text-xs">После +</button>
                 <button type="button" onMouseDown={event=>event.preventDefault()}
                   aria-label="Добавить несколько пустых задач перед текущей"
-                  onClick={()=>{if(!editor||!insertUncheckedChecklistRowsBefore(editor,quickTaskCount))toast("Установите курсор внутри задачи");}}
+                  onClick={()=>{if(!editor||(!insertUncheckedChecklistRowsBefore(editor,quickTaskCount)&&!insertEmptyListItems(editor,quickTaskCount,"before")))toast("Установите курсор внутри пункта списка или задачи");}}
                   className="flex-1 rounded-md border border-border px-2 py-2 text-xs">Перед +</button>
               </div>
               <button type="button" onMouseDown={event=>event.preventDefault()}

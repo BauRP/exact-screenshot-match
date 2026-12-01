@@ -434,10 +434,35 @@ export function continueSelectedListItem(editor:Editor):boolean{
   if(next.parent.type===paragraph.type&&next.depth>0){
    if(!next.parent.hasMarkup(paragraph.type,paragraph.attrs,paragraph.marks))
     tr.setNodeMarkup(next.before(),undefined,paragraph.attrs,paragraph.marks);
-   tr.ensureMarks(state.storedMarks??$from.marks());
+   keepTaskTypingMarks(state,tr);
   }
   editor.view.dispatch(tr.scrollIntoView());
  });
+}
+
+/** Insert empty ordinary list items next to the current item. Do not split
+ * its text, move nested children or rebuild ordered-list numbering. */
+export function insertEmptyListItems(editor:Editor,count:number,side:"before"|"after"):boolean{
+ if(!editor.isEditable||editor.isDestroyed||!Number.isSafeInteger(count)||count<1||count>10||
+    (side!=="before"&&side!=="after"))return false;
+ const {state}=editor,selection=state.selection;
+ if(!(selection instanceof TextSelection)||!selection.empty)return false;
+ const {$from}=selection,paragraph=$from.parent;
+ if(paragraph.type.name!=="paragraph"||$from.depth<3)return false;
+ const itemDepth=$from.depth-1,listDepth=itemDepth-1;
+ const item=$from.node(itemDepth),list=$from.node(listDepth);
+ if(item.type.name!=="listItem"||!["bulletList","orderedList"].includes(list.type.name))return false;
+ const index=$from.index(listDepth)+(side==="after"?1:0);
+ const empty=paragraph.type.create(paragraph.attrs);
+ if(!item.type.validContent(Fragment.from(empty)))return false;
+ const children=Fragment.fromArray(Array.from({length:count},()=>item.type.create(item.attrs,empty)));
+ if(!list.canReplace(index,index,children))return false;
+ const pos=side==="before"?$from.before(itemDepth):$from.after(itemDepth);
+ const tr=state.tr.insert(pos,children);
+ tr.setSelection(TextSelection.create(tr.doc,pos+2));
+ keepTaskTypingMarks(state,tr);
+ editor.view.dispatch(tr.scrollIntoView());
+ return true;
 }
 
 /** Convert the selected consecutive simple items of ONE ordinary list to

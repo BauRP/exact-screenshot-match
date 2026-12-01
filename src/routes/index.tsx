@@ -82,6 +82,11 @@ import {
   completeNoteReminder,
   acceptReturnedNote,
   completeOverdueReminders,
+  getAllSavedNotes,
+  reminderScheduleChanges,
+  reverseReminderScheduleChanges,
+  undoReminderScheduleChanges,
+  changeReminderIfCurrent,
   setSelectedNotesPinned,
   noteCardUndoEntries,
   undoNoteCardChanges,
@@ -408,11 +413,32 @@ function Index() {
     [notes,scopedFolderIds,activeFolder,reminderMinute]);
   const dueNotes=reminderPreview.overdue;
   const upcomingNotes=reminderPreview.upcoming;
-  const changeDueReminder=(id:string,operation:ReminderSnooze|"clear")=>{
+  const reminderWithHistory=(change:()=>boolean|number,message:string)=>{
+    if(copyLock.current||transferLock.current)return;
     try{
-      updateNote(id,{reminderAt:operation==="clear"?undefined:snoozeReminderTime(operation)});
-      toast.success(operation==="clear"?"Напоминание снято":"Напоминание перенесено");
+      const before=getAllSavedNotes();
+      const count=change();
+      if(!count)return;
+      const entries=reminderScheduleChanges(before,getAllSavedNotes());
+      if(entries.length)recordListAction({label:"Напоминания",undo:()=>undoReminderScheduleChanges(entries),
+        redo:()=>undoReminderScheduleChanges(reverseReminderScheduleChanges(entries))},
+        message+(typeof count==="number"?": "+count:""));
     }catch(error){toast.error(error instanceof Error?error.message:"Не удалось изменить напоминание");}
+  };
+  const changeDueReminder=(id:string,operation:ReminderSnooze|"clear")=>{
+    const note=dueNotes.find(item=>item.id===id);
+    if(!note)return;
+    reminderWithHistory(()=>changeReminderIfCurrent(id,{at:note.reminderAt,repeat:note.reminderRepeat},
+      operation==="clear"?undefined:snoozeReminderTime(operation)),
+      operation==="clear"?"Напоминание снято":"Напоминание перенесено");
+  };
+  const finishDueReminder=(note:Note)=>{
+    reminderWithHistory(()=>{
+      const live=getNote(note.id);
+      if(!live||live.reminderAt!==note.reminderAt||live.reminderRepeat!==note.reminderRepeat)
+        throw Error("Напоминание уже изменено. Обновите список.");
+      return completeNoteReminder(note.id);
+    },note.reminderRepeat?"Следующее напоминание запланировано":"Напоминание выполнено");
   };
 
   // Opens an in-memory draft: nothing is stored until the checkmark is tapped.
@@ -777,12 +803,11 @@ function Index() {
                   </button>
                 </div>
                 <button type="button" className="mb-2 mr-2 rounded-lg border border-border px-3 py-2 text-xs"
-                  onClick={()=>{try{const count=completeOverdueReminders(activeFolder==="all"?"all":[...scopedFolderIds]);if(count)toast.success("Завершено напоминаний: "+count);}catch(error){toast.error(error instanceof Error?error.message:"Не удалось завершить напоминания");}}}>
+                  onClick={()=>reminderWithHistory(()=>completeOverdueReminders(activeFolder==="all"?"all":[...scopedFolderIds]),"Завершено напоминаний")}>
                   Выполнить все просроченные
                 </button>
                 <button type="button" className="mb-2 rounded-lg border border-border px-3 py-2 text-xs"
-                  onClick={()=>{try{const count=snoozeOverdueReminders(activeFolder==="all"?"all":[...scopedFolderIds],snoozeReminderTime("hour"));if(count)toast.success("Напоминания перенесены на 1 час: "+count);}
-                    catch(error){toast.error(error instanceof Error?error.message:"Не удалось перенести напоминания");}}}>
+                  onClick={()=>reminderWithHistory(()=>snoozeOverdueReminders(activeFolder==="all"?"all":[...scopedFolderIds],snoozeReminderTime("hour")),"Напоминания перенесены на 1 час")}>
                   Отложить все просроченные на 1 час
                 </button>
                 <div className="space-y-2">
@@ -807,7 +832,7 @@ function Index() {
                       <option value="threeDays">Через 3 дня</option>
                       <option value="week">Через неделю</option>
                     </select>
-                    <button type="button" onClick={()=>{try{if(completeNoteReminder(note.id))toast.success(note.reminderRepeat?"Следующее напоминание запланировано":"Напоминание выполнено");}catch(error){toast.error(error instanceof Error?error.message:"Не удалось завершить напоминание");}}}
+                    <button type="button" onClick={()=>finishDueReminder(note)}
                       className="rounded-md border border-border px-2 py-2 text-xs">Готово</button>
                     <button type="button" onClick={()=>changeDueReminder(note.id,"clear")}
                       className="rounded-md border border-border px-2 py-2 text-xs">Снять</button>

@@ -925,9 +925,9 @@ export function acceptReturnedNote(originalId:string,receivedId:string,mode:"rep
 export function completeNoteReminder(id:string,now=Date.now()):boolean{
  ensureReadyForMutation();
  const note=state.notes.find(n=>n.id===id);
- if(!note||note.reminderAt===undefined||note.reminderAt>now)return false;
+ if(!note||!Number.isFinite(now)||note.reminderAt===undefined||note.reminderAt>now)return false;
  const nextAt=note.reminderRepeat?nextRecurringReminder(note.reminderAt,note.reminderRepeat,now):undefined;
- const next=state.notes.map(n=>n.id===id?{...n,reminderAt:nextAt,updatedAt:now}:n);
+ const next=state.notes.map(n=>n.id===id?{...n,reminderAt:nextAt,updatedAt:Math.max(now,n.updatedAt+1)}:n);
  persistNotes(next);
  commit({notes:next,hydrated:true,status:"ready",error:null});
  return true;
@@ -950,7 +950,7 @@ export function completeOverdueReminders(folderId:string|readonly string[],now=D
     note.reminderAt===undefined||note.reminderAt>now)return note;
   const nextAt=note.reminderRepeat?nextRecurringReminder(note.reminderAt,note.reminderRepeat,now):undefined;
   changed++;
-  return {...note,reminderAt:nextAt,updatedAt:now};
+  return {...note,reminderAt:nextAt,updatedAt:Math.max(now,note.updatedAt+1)};
  });
  if(!changed)return 0;
  persistNotes(next);
@@ -967,12 +967,67 @@ export function snoozeOverdueReminders(folderId:string|readonly string[],newTime
   if(!reminderInFolderScope(note,folderId)||
      note.reminderAt===undefined||note.reminderAt>now)return note;
   changed++;
-  return {...note,reminderAt:reminder,updatedAt:now};
+  return {...note,reminderAt:reminder,updatedAt:Math.max(now,note.updatedAt+1)};
  });
  if(!changed)return 0;
  persistNotes(next);
  commit({notes:next,hydrated:true,status:"ready",error:null});
  return changed;
+}
+
+/** A reminder history entry stores only its schedule, not private note content.
+ * Compare both time and recurrence, since a subsequent edit can change either. */
+export type ReminderSchedule={at:number|undefined;repeat:ReminderRepeat|undefined};
+export type ReminderScheduleChange={id:string;before:ReminderSchedule;after:ReminderSchedule};
+const reminderSchedule=(note:Note):ReminderSchedule=>({at:note.reminderAt,repeat:note.reminderRepeat});
+const sameReminder=(a:ReminderSchedule,b:ReminderSchedule)=>a.at===b.at&&a.repeat===b.repeat;
+export function reminderScheduleChanges(before:readonly Note[],after:readonly Note[]):ReminderScheduleChange[]{
+ const previous=new Map(before.map(note=>[note.id,reminderSchedule(note)]));
+ return after.flatMap(note=>{
+  const old=previous.get(note.id),next=reminderSchedule(note);
+  return old&&!sameReminder(old,next)?[{id:note.id,before:old,after:next}]:[];
+ });
+}
+export function reverseReminderScheduleChanges(entries:readonly ReminderScheduleChange[]):ReminderScheduleChange[]{
+ return entries.map(({id,before,after})=>({id,before:after,after:before}));
+}
+/** Restore the whole batch or nothing. Never restore old titles, body,
+ * folder, timestamps or attachments. Android scheduling observes the commit. */
+export function undoReminderScheduleChanges(entries:readonly ReminderScheduleChange[]):number{
+ ensureReadyForMutation();
+ if(!entries.length)return 0;
+ const valid=(v:ReminderSchedule)=>(v.at===undefined||validReminderTime(v.at)===v.at)&&
+  (v.repeat===undefined||validReminderRepeat(v.repeat)===v.repeat);
+ const changes=new Map<string,ReminderScheduleChange>();
+ for(const entry of entries){
+  if(changes.has(entry.id)||!valid(entry.before)||!valid(entry.after)||sameReminder(entry.before,entry.after))
+   throw Error("Недопустимая история напоминаний");
+  changes.set(entry.id,entry);
+ }
+ let matched=0;
+ const now=Date.now();
+ const next=state.notes.map(note=>{
+  const entry=changes.get(note.id);
+  if(!entry)return note;
+  if(!sameReminder(reminderSchedule(note),entry.after))throw Error("Напоминание уже изменено. Отмена не выполнена.");
+  matched++;
+  return {...note,reminderAt:entry.before.at,reminderRepeat:entry.before.repeat,
+   updatedAt:Math.max(now,note.updatedAt+1)};
+ });
+ if(matched!==changes.size)throw Error("Заметка удалена. Отмена не выполнена.");
+ persistNotes(next);
+ commit({notes:next,hydrated:true,status:"ready",error:null});
+ return matched;
+}
+/** Explicit actions from a reminder card must not overwrite a newer schedule. */
+export function changeReminderIfCurrent(id:string,expected:ReminderSchedule,nextAt:number|undefined):boolean{
+ ensureReadyForMutation();
+ const note=state.notes.find(n=>n.id===id);
+ if(!note||!sameReminder(reminderSchedule(note),expected))throw Error("Напоминание уже изменено. Обновите список.");
+ if(nextAt!==undefined&&validReminderTime(nextAt)!==nextAt)throw Error("Недопустимая дата напоминания");
+ if(note.reminderAt===nextAt)return false;
+ updateNote(id,{reminderAt:nextAt});
+ return true;
 }
 
 /** Pin or unpin the current selection in a single durable write. The

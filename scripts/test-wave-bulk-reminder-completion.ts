@@ -21,6 +21,35 @@ assert.equal(db.getNote(repeat.id)?.body,"still here");
 assert.equal(db.getNote(future.id)?.reminderAt,now+20000);
 assert.equal(db.getNote(other.id)?.reminderAt,due);
 assert.equal(db.completeOverdueReminders("work",now),0);
+
+// Reminder history does not overwrite unrelated edits and checks the entire batch.
+const originalSchedules=db.getAllSavedNotes();
+const nextTime=now+3*3600000;
+assert.equal(db.snoozeOverdueReminders("other",nextTime,now),1);
+const scheduleChanges=db.reminderScheduleChanges(originalSchedules,db.getAllSavedNotes());
+assert.equal(scheduleChanges.length,1);
+assert.equal(scheduleChanges[0].id,other.id);
+db.updateNote(other.id,{body:"later edit"});
+const version=db.getNote(other.id)!.updatedAt;
+assert.equal(db.undoReminderScheduleChanges(scheduleChanges),1);
+assert.equal(db.getNote(other.id)?.reminderAt,due);
+assert.equal(db.getNote(other.id)?.body,"later edit");
+assert.ok(db.getNote(other.id)!.updatedAt>version);
+assert.equal(db.undoReminderScheduleChanges(db.reverseReminderScheduleChanges(scheduleChanges)),1);
+assert.equal(db.getNote(other.id)?.reminderAt,nextTime);
+db.updateNote(other.id,{reminderRepeat:"weekly"});
+const beforeConflict=writes;
+assert.throws(()=>db.undoReminderScheduleChanges(scheduleChanges),/уже изменено/);
+assert.equal(writes,beforeConflict);
+assert.throws(()=>db.changeReminderIfCurrent(other.id,{at:nextTime,repeat:undefined},due),/уже изменено/);
+assert.equal(db.changeReminderIfCurrent(other.id,{at:nextTime,repeat:"weekly"},due),true);
+assert.equal(db.getNote(other.id)?.reminderAt,due);
+const beforeTwo=db.getAllSavedNotes();
+assert.equal(db.snoozeOverdueReminders("all",nextTime,now),1);
+const undoTwo=db.reminderScheduleChanges(beforeTwo,db.getAllSavedNotes());
+assert.equal(db.undoReminderScheduleChanges(undoTwo),1);
+assert.equal(db.completeNoteReminder(other.id,NaN),false);
+
 const prev=raw.get("sn.notes.v1");
 fail=true;
 assert.throws(()=>db.completeOverdueReminders("other",now),/Unable to save notes/);

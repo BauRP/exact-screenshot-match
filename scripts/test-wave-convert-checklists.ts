@@ -2,7 +2,7 @@ import {strict as assert} from "node:assert";
 import {Schema} from "@tiptap/pm/model";
 import {EditorState,TextSelection} from "@tiptap/pm/state";
 import {history,undo,redo} from "@tiptap/pm/history";
-import {convertSelectedChecklistBlocks,convertSelectedListItemsToTasks,convertSelectedTasksToList} from "../src/lib/wave-checklist-actions";
+import {convertSelectedChecklistBlocks,convertSelectedListItemsToTasks,convertSelectedTasksToList,insertEmptyListItems,continueSelectedListItem} from "../src/lib/wave-checklist-actions";
 import {readFileSync} from "node:fs";
 const schema=new Schema({nodes:{
  doc:{content:"block+"},paragraph:{group:"block",content:"inline*",attrs:{textDirection:{default:"ltr"}}},
@@ -149,3 +149,35 @@ const across=state.doc.toJSON();
 assert.equal(convertSelectedTasksToList(mock,"bulletList"),0);
 assert.deepEqual(state.doc.toJSON(),across);
 assert.ok(ui.includes("convertSelectedTasksToList(editor,kind)"));
+
+// Insert empty items into a nested or numbered list without changing existing content.
+for(const kind of ["bulletList","orderedList"] as const){
+ const child=schema.nodes.listItem.create(null,paragraph("nested","rtl"));
+ const nested=schema.nodes.bulletList.create(null,[child]);
+ const parent=schema.nodes.listItem.create(null,[paragraph("original","rtl"),nested]);
+ const initial=schema.nodes.doc.create(null,[schema.nodes[kind].create(kind==="orderedList"?{start:5}:null,[parent]),divider]);
+ state=EditorState.create({schema,doc:initial,plugins:[history()]});
+ select(findText("original")+2);
+ const before=edits;
+ assert.equal(insertEmptyListItems(mock,3,"after"),true);
+ assert.equal(edits,before+1);
+ const list=state.doc.firstChild!;
+ assert.equal(list.childCount,4);
+ assert.ok(list.firstChild!.eq(parent));
+ for(let i=1;i<4;i++){assert.equal(list.child(i).textContent,"");assert.equal(list.child(i).firstChild?.attrs.textDirection,"rtl");}
+ assert.equal(state.selection.$from.parentOffset,0);
+ if(kind==="orderedList")assert.equal(list.attrs.start,5);
+ assert.equal(state.doc.check(),undefined);
+ assert.ok(undo(state,tr=>{state=state.apply(tr);}));
+ assert.ok(state.doc.eq(initial));
+ assert.ok(redo(state,tr=>{state=state.apply(tr);}));
+ select(findText("nested")+2);
+ assert.equal(insertEmptyListItems(mock,1,"before"),true);
+ assert.equal(state.doc.firstChild!.firstChild!.child(1).childCount,2);
+ assert.equal(state.doc.textContent,initial.textContent);
+ assert.equal(state.doc.check(),undefined);
+ assert.equal(insertEmptyListItems(mock,0,"after"),false);
+ assert.equal(insertEmptyListItems(mock,11,"after"),false);
+}
+assert.ok(ui.includes('insertEmptyListItems(editor,quickTaskCount,"after")'));
+assert.ok(ui.includes('insertEmptyListItems(editor,quickTaskCount,"before")'));
