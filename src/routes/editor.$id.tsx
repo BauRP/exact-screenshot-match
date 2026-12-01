@@ -75,7 +75,7 @@ import {WavePageBreak} from "@/lib/wave-page-break";
 import {WaveTextDirection,setWaveTextDirection} from "@/lib/wave-text-direction";
 import {collectNoteOutline,filterNoteOutline,outlineOnPage,currentOutlinePosition,type OutlineFilter,notePagePositions,noteCurrentPage,renameCurrentPage,normalizePageLabel,pageDisplayNames,findNamedPages} from "@/lib/note-outline";
 import {moveSelectedWaveBlock,moveWaveBlocksToAdjacentPage,moveWaveBlocksToPage,copyWaveBlocksToPage,moveWaveBlocksToPageEdge,liftSelectedWaveBlocks,wrapSelectedWaveBlocks,nestSelectedWaveBlock,duplicateSelectedWaveBlock,setSelectedCalloutKind,unwrapSelectedCallout,transferWaveBlocksToNewPage,moveContainingWaveSection,duplicateContainingWaveSection,moveWaveBlocksToSectionEdge} from "@/lib/wave-block-motion";
-import {navigateWavePage,duplicateCurrentPage,duplicateCurrentPageMultiple,moveCurrentPage,moveCurrentPageToEdge,moveCurrentPageToIndex,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithPrevious,mergeCurrentPageWithNext,mergeFollowingWavePages,mergePrecedingWavePages,removeAllEmptyPages,removeEmptyCurrentPage,splitPageAtCaret,splitPageBeforeBlock,validWavePageRange,mergeWavePageRange,duplicateWavePageRange,moveWavePageRange,removeEmptyWavePageRange,type WavePageRangeAction} from "@/lib/wave-page-actions";
+import {navigateWavePage,duplicateCurrentPage,duplicateCurrentPageMultiple,moveCurrentPage,moveCurrentPageToEdge,moveCurrentPageToIndex,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithPrevious,mergeCurrentPageWithNext,mergeFollowingWavePages,mergePrecedingWavePages,removeAllEmptyPages,removeEmptyCurrentPage,splitPageAtCaret,splitPageBeforeBlock,validWavePageRange,mergeWavePageRange,duplicateWavePageRange,moveWavePageRange,removeEmptyWavePageRange,rememberNotePage,restoreRememberedNotePage,type WavePageRangeAction} from "@/lib/wave-page-actions";
 import {revealOutlinePosition} from "@/lib/wave-outline-navigation";
 import { saveImageFile,deleteImageFile,imageIdsInHtml } from "@/lib/image-files";
 import {verifiedNoteImage,takeNotePhoto,clipboardImage,droppedImage} from "@/lib/note-image-import";
@@ -204,6 +204,7 @@ function EditorPage() {
   const [pageRange,setPageRange]=useState<{doc:PMNode;first:number;last:number;target:number;action:WavePageRangeAction}|null>(null);
   const [pageQuery,setPageQuery]=useState("");
   const [pageFinderOpen,setPageFinderOpen]=useState(false);
+  const restoredPageRef=useRef<string|null>(null);
   useEffect(()=>{setSlashActive(0);},[slashText]);
   // Scroll only the palette, not the editor body or its caret.
   useEffect(()=>{
@@ -438,6 +439,10 @@ function EditorPage() {
     const target = note.body || "<p></p>";
     if (current === "<p></p>" && target !== "<p></p>") {
       editor.commands.setContent(target, { emitUpdate: false });
+    }
+    if(restoredPageRef.current!==note.id&&!editor.isDestroyed){
+      restoredPageRef.current=note.id;
+      restoreRememberedNotePage(editor,note.id,note.updatedAt);
     }
   }, [editor, note]);
 
@@ -707,6 +712,8 @@ function EditorPage() {
     // Never commit note markup before pending camera/gallery/clipboard writes settle.
     await Promise.allSettled([...pendingImagesRef.current]);
     const body = editor?.getHTML() ?? "";
+    const savedPage=editor?noteCurrentPage(editor.state.doc,editor.state.selection.from)-1:0;
+    const savedPageCount=editor?notePagePositions(editor.state.doc).length:1;
     const plain = (editor?.getText() ?? "").trim();
     const hasImages=imageIdsInHtml(body).length>0;
     const hasAudio=audioIdsInHtml(body).length>0;
@@ -731,6 +738,7 @@ function EditorPage() {
       }catch(error){setExternalConflict(true);throw error;}
     }
     if(!folderExists(placement.folderId))throw Error("Папка больше не существует. Выберите другую папку. Черновик сохранён в редакторе.");
+    let savedNoteId=id;
     if (isNew) {
       // A note that was opened and left blank is cancelled entirely.
       // A recording-only note is not empty. Previously its audio would be
@@ -743,7 +751,7 @@ function EditorPage() {
         navigate({ to: "/" });
         return;
       }
-      createNote({
+      const created=createNote({
         title: typedTitle || nextDefaultNoteTitle(t("new_note")),
         body,
         folderId,
@@ -753,6 +761,7 @@ function EditorPage() {
         // Preserve dark default ink when the new yellow note is reopened.
         style: { background: canvasBg, color: NEW_NOTE_INK, paperMood, paperRule, solidPaperColor:solidPaperColorForSave(paperMood,canvasBg,solidBackgroundRef.current) },
       });
+      savedNoteId=created.id;
     } else {
       updateNote(id, {
         title: typedTitle || initialNoteRef.current?.title || "Заметка",
@@ -766,6 +775,8 @@ function EditorPage() {
     }
 
     committedNoteRef.current=true;
+    const savedNote=getNote(savedNoteId);
+    if(savedNote&&savedNote.body===body)rememberNotePage(savedNote.id,savedNote.updatedAt,savedPage,savedPageCount);
     await cleanupNewAudio(audioIdsInHtml(body));
     const keepImages=new Set(imageIdsInHtml(body));
     await Promise.allSettled([...createdImageIdsRef.current].filter(id=>!keepImages.has(id)).map(id=>deleteImageFile(id)));
@@ -1343,12 +1354,14 @@ function EditorPage() {
             </PopoverTrigger>
             <PopoverContent align="start" className="w-56 rounded-xl p-2">
               <p className="px-2 py-1 text-xs font-semibold">Разметка листа</p>
+              <div className="max-h-[min(55vh,360px)] overflow-y-auto">
               {PAPER_RULES.map(rule=><button type="button" key={rule.id} onClick={()=>setPaperRule(rule.id)} aria-pressed={paperRule===rule.id}
                 className={`flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-secondary ${paperRule===rule.id?"text-primary":""}`}>
                 <span aria-hidden="true" className="h-10 w-12 shrink-0 rounded-md border border-border"
                   style={{backgroundColor:canvasBg,...paperAppearance(paperMood,rule.id,canvasBg)}}/>
                 {rule.name}
               </button>)}
+              </div>
             </PopoverContent>
           </Popover>}
           {toolVisible("insert")&&<Popover>

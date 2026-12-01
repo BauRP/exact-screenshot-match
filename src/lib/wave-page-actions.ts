@@ -20,7 +20,7 @@ export function topLevelPageRanges(doc:PMNode):PageRange[]{
 /** Navigate within the requested page, without editing the note or creating
  * undo entries. A page containing only media or an empty divider is valid.
  * Selection.findFrom avoids illegal TextSelection at top-level boundaries. */
-export function navigateWavePage(editor:Editor,index:number,edge:"start"|"end"="start"):boolean{
+export function navigateWavePage(editor:Editor,index:number,edge:"start"|"end"="start",focus=true):boolean{
  if(editor.isDestroyed||!Number.isSafeInteger(index))return false;
  const {state,view}=editor,{doc}=state;
  const page=topLevelPageRanges(doc)[index];
@@ -40,7 +40,7 @@ export function navigateWavePage(editor:Editor,index:number,edge:"start"|"end"="
   }
  }
  view.dispatch(state.tr.setSelection(selection).setMeta("addToHistory",false).scrollIntoView());
- view.focus();
+ if(focus)view.focus();
  return true;
 }
 function currentPageIndex(pages:PageRange[],pos:number):number{
@@ -607,4 +607,28 @@ export function removeEmptyWavePageRange(editor:Editor,first:number,last:number)
  if(!tr.doc.type.validContent(tr.doc.content))return 0;
  view.dispatch(tr.scrollIntoView());
  return removals.length;
+}
+
+/** Session-only page memory, matching the saved version and its actual
+ * document structure. No note content or cursor data is written to disk.
+ * Bounded to avoid retaining a growing set of note IDs. */
+type RememberedNotePage={updatedAt:number;page:number;pageCount:number};
+const recentNotePages=new Map<string,RememberedNotePage>();
+const NOTE_PAGE_MEMORY_MAX=100;
+export function rememberNotePage(id:string,updatedAt:number,page:number,pageCount:number):void{
+ if(!/^[\w-]{1,128}$/.test(id)||!Number.isFinite(updatedAt)||
+  !Number.isSafeInteger(pageCount)||pageCount<1||!Number.isSafeInteger(page)||page<0||page>=pageCount)return;
+ recentNotePages.delete(id);
+ if(recentNotePages.size>=NOTE_PAGE_MEMORY_MAX)recentNotePages.delete(recentNotePages.keys().next().value!);
+ recentNotePages.set(id,{updatedAt,page,pageCount});
+}
+export function recalledNotePage(id:string,updatedAt:number,pageCount:number):number{
+ const remembered=recentNotePages.get(id);
+ return remembered&&remembered.updatedAt===updatedAt&&remembered.pageCount===pageCount?remembered.page:0;
+}
+/** Restoring a page is navigation, not editing or a keyboard request. */
+export function restoreRememberedNotePage(editor:Editor,id:string,updatedAt:number):boolean{
+ if(editor.isDestroyed)return false;
+ const index=recalledNotePage(id,updatedAt,topLevelPageRanges(editor.state.doc).length);
+ return index>0&&navigateWavePage(editor,index,"start",false);
 }

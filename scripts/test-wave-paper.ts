@@ -3,7 +3,7 @@ import {readFileSync} from "node:fs";
 import {PAPER_MOODS,PAPER_RULES,paperAppearance,paperMoodBackground,validPaperMood,validPaperRule} from "../src/lib/note-paper";
 import {noteCaretColor} from "../src/lib/note-caret-color";
 assert.equal(PAPER_MOODS.length,6);
-assert.equal(PAPER_RULES.length,5);
+assert.equal(PAPER_RULES.length,8);
 assert.ok(validPaperMood("mist"));
 assert.ok(!validPaperMood("malicious"));
 assert.ok(validPaperRule("grid"));
@@ -89,3 +89,14 @@ assert.equal(validNotePaperColor("rgba(0,0,0,.5)"),true);
 assert.equal(validNotePaperColor("var(--external)"),false);
 assert.equal(paperMoodBackground("solid",rememberedSolidPaperColor("sage","#DCE8E1",custom)),custom);
 assert.equal(e.split("solidPaperColor:solidPaperColorForSave(").length-1,3,"Normal, new and conflict-copy saves retain the chosen color");
+
+for(const rule of ["linedWide","gridFine","gridWide"] as const){
+ assert.ok(validPaperRule(rule));
+ assert.ok(PAPER_RULES.some(item=>item.id===rule));
+ assert.ok(paperAppearance("solid",rule,"#111827").backgroundImage?.includes("226,232,240"));
+ assert.ok(paperAppearance("solid",rule,"#ffffff").backgroundImage?.includes("66,84,112"));
+}
+assert.equal(paperAppearance("mist","gridFine").backgroundSize,"16px 16px,16px 16px,auto");
+assert.equal(paperAppearance("solid","gridWide").backgroundSize,"36px 36px,36px 36px");
+assert.ok(paperAppearance("solid","linedWide").backgroundImage?.includes("36px"));
+assert.ok(e.includes('className="max-h-[min(55vh,360px)] overflow-y-auto"'));

@@ -3,9 +3,9 @@
 **Актуально на:** 2026-12-01 (подтверждённая база; новые пакеты см. PROGRESS.md)  
 **Репозиторий:** BauRP/exact-screenshot-match  
 **Рабочая ветка:** chatgpt/super-notes-stability-20261025  
-**Последний подтверждённый код:** cd93c10c6e5d36433dabac81e10b5e882b960748  
-**Последняя подтверждённая APK-сборка:** [№1171 — completed/success, 163/163 шагов](https://github.com/BauRP/exact-screenshot-match/actions/runs/46681830639)  
-**Подтверждённая оценка 36 направлений:** **88,06%**. Это оценка готовности программного кода, не телефонная приёмка. Полная таблица: [docs/wave-notes-feature-progress.md](docs/wave-notes-feature-progress.md).
+**Последний подтверждённый код:** 7b028bae678d1fb3988f294fce1da706d4662c0a  
+**Последняя подтверждённая APK-сборка:** [№1172 — completed/success, 163/163 шагов](https://github.com/BauRP/exact-screenshot-match/actions/runs/46684149300)  
+**Подтверждённая оценка 36 направлений:** **88,19%**. Это оценка готовности программного кода, не телефонная приёмка. Полная таблица: [docs/wave-notes-feature-progress.md](docs/wave-notes-feature-progress.md).
 
 > Этот документ описывает фактическую архитектуру исходников, а не только первоначальный план. Актуальные открытые задачи, историю изменений, риски и точку передачи см. в начале корневого PROGRESS.md. Постоянные правила разработки — AGENTS2.md. Корневой AGENTS.md принадлежит Lovable и не должен переписываться.
 
@@ -343,3 +343,8 @@ For the exact current stop point, prioritized open list, three-question transfer
 
 - filterWaveBundleEntries фильтрует manifest rows по title, kind и returnedNoteCandidates, сохраняя исходный index; выбор скрытых строк явно виден. returnedLocalPreview использует readableText и ограничивает Unicode preview, а сверка noteCopySourceMatches перед acceptReturnedNote защищает метаданные от устаревшего разрешения после staging. Формат архива и durable import без изменений.
 - removeEmptyWavePageRange использует существующую проверку isEmptyPageBody, не удаляет первую страницу и меняет только явно выбранный интервал; closeHistory отделяет действие от прошлого редактирования. Undo сохраняет исходную структуру.
+
+### Возврат к сохранённой странице и бумажная разметка 01.12.2026 (до CI)
+
+- rememberNotePage/recalledNotePage: ограниченный сеансовый кэш ID/updatedAt/page/pageCount; записывается после durable save, восстанавливается один раз после загрузки редактора. navigateWavePage с focus=false не вызывает клавиатуру и не меняет документ/history.
+- PaperRule расширен linedWide/gridFine/gridWide, общий валидатор и сохранение style.paperRule; paperAppearance использует отдельные размеры слоёв и прежний контраст. Экспорт и PDF разметка не изменены.
