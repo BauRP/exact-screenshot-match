@@ -49,3 +49,6 @@ assert.equal(returnedNoteComparison({...version("origin",1),body:"<p>abc</p>"},{
 assert.ok(home.includes("paperStyle:info.paperStyle"));
 
 assert.deepEqual(returnedMetadataDifferences({...version("origin",1),style:{fontSize:18,fontFamily:"Roboto"}},{title:"origin",imageCount:0,audioCount:0,paperStyle:{fontSize:22,fontFamily:"Tinos"}}),["Основной шрифт отличается","Основной размер текста отличается"]);
+
+assert.equal(returnedNoteComparison({...version("origin",1),body:"<p>abcdef</p>"},{comparisonText:"abd",visibleLength:6}),"Видимый текст отличается. Проверьте обе версии перед заменой.");
+assert.equal(returnedNoteComparison({...version("origin",1),body:"<p>abcdef</p>"},{comparisonText:"abc",visibleLength:6}),"Видимый текст может отличаться. Проверьте обе версии перед заменой.");

@@ -799,9 +799,9 @@ export function splitOversizedWaveParagraph(editor:Editor,automatic=false):boole
  }catch{return false;}
 }
 
-/** Reverse only a generated, unnamed boundary when two adjacent pages
- * now fit in one measured sheet. Include the visible divider in the measured
- * height for a conservative fit; never guess a height or remove content. */
+/** Reclaim free space across a generated, unnamed boundary. Remove it when
+ * both pages fit, otherwise advance it over the fitting whole-block prefix.
+ * The visible divider is included in the conservative measured height. */
 export function mergeFittingAutoPage(editor:Editor):boolean{
  if(!editor.isEditable||editor.isDestroyed||editor.view.composing)return false;
  const {state,view}=editor,{doc,selection}=state;
@@ -812,7 +812,7 @@ export function mergeFittingAutoPage(editor:Editor):boolean{
   if(next<1||next>=pages.length)continue;
   const left=pages[next-1],right=pages[next],boundary=doc.nodeAt(right.start);
   if(boundary?.type.name!=="wavePageBreak"||boundary.attrs.autoLayout!==true||boundary.attrs.label)continue;
-  let min=Infinity,max=-Infinity,invalid=false,count=0;
+  let min=Infinity,max=-Infinity,invalid=false,count=0,fitEnd=right.bodyStart,overflow=false;
   doc.forEach((node,pos)=>{
    if(pos<left.bodyStart||pos>=right.end||node.type.name==="wavePageBreak")return;
    if(++count>10000){invalid=true;return;}
@@ -821,10 +821,19 @@ export function mergeFittingAutoPage(editor:Editor):boolean{
    const rect=(element as Element).getBoundingClientRect();
    if(!Number.isFinite(rect.top)||!Number.isFinite(rect.bottom)||rect.bottom<rect.top||rect.width<=0||rect.height<=0){invalid=true;return;}
    min=Math.min(min,rect.top);max=Math.max(max,rect.bottom);
+   if(max-min>width*297/210)overflow=true;
+   if(!overflow&&pos>=right.bodyStart)fitEnd=pos+node.nodeSize;
   });
-  if(invalid||!count||max-min>width*297/210||view.state.doc!==doc)continue;
+  if(invalid||!count||view.state.doc!==doc)continue;
+  if(overflow&&(fitEnd<=right.bodyStart||fitEnd>=right.end))continue;
   const tr=closeHistory(state.tr).delete(right.start,right.start+boundary.nodeSize);
+  if(overflow){
+   const target=tr.mapping.map(fitEnd,-1),at=tr.doc.resolve(target);
+   if(at.parent!==tr.doc||!tr.doc.canReplaceWith(at.index(),at.index(),boundary.type))return false;
+   tr.insert(target,boundary);
+  }
   if(!tr.doc.type.validContent(tr.doc.content))return false;
+  if(state.storedMarks&&tr.selection.empty)tr.setStoredMarks(state.storedMarks);
   view.dispatch(tr.scrollIntoView());return true;
  }
  return false;

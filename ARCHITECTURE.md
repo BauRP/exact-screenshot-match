@@ -398,3 +398,7 @@ For the exact current stop point, prioritized open list, three-question transfer
 ### Сохранение авторазбивки и контроль обмена 02.12.2026 (до CI)
 
 - EditorPreferences.livePageSplit boolean opt-in default false, редактор и настройки используют общий persistent patch/event. Дублирование логической страницы создаёт manual marker (autoLayout:false) независимо от исходника. unpack принимает checkpoint, проверяет actual expanded bytes/count после unzip, сохраняет прежние manifest/limits/atomic staging. returnedMetadataDifferences сравнивает также базовые fontFamily/fontSize, не inline marks. LOCAL_COMMAND_ALIASES добавляет только локальные поисковые синонимы. Исправлен недостающий import теста, прежнее утверждение сохранено.
+
+### Частичное обратное заполнение и фильтры архива 02.12.2026 (до CI)
+
+- mergeFittingAutoPage при неполном fit переносит только unnamed autoLayout boundary через подходящий measured prefix; блоки не пересоздаются, manual/named boundaries не трогаются, storedMarks и Undo сохраняются. waveBundleSelectionSummary считает только выбранные manifest rows независимо от фильтра, новые media/plain фильтры не изменяют archive indices. returnedNoteComparison отличает доказанное различие префикса от неполной проверки. Тест native overlay учитывает previewProgress, runtime/geometry без изменений.

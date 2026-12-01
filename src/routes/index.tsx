@@ -122,7 +122,7 @@ import {
 import { useT } from "@/lib/i18n";
 import { pickPdfFile, savePdfFile } from "@/lib/pdf-files";
 import { toast } from "sonner";
-import {inspectWaveFile,receiveWaveNote,shareWaveNote,shareWaveNotes,inspectWaveNotesBundle,receiveWaveNotesBundle,filterWaveBundleEntries,type WaveBundleFilter,type WaveBundleEntry} from "@/lib/note-transfer";
+import {inspectWaveFile,receiveWaveNote,shareWaveNote,shareWaveNotes,inspectWaveNotesBundle,receiveWaveNotesBundle,filterWaveBundleEntries,waveBundleSelectionSummary,type WaveBundleFilter,type WaveBundleEntry} from "@/lib/note-transfer";
 import {rewriteNoteAttachmentIds} from "@/lib/note-attachment-refs";
 import {copyPdfMetadata,copyTitleWithSuffix,noteCopySourceMatches,independentCopyFields,validNoteCopyBatch,reserveNoteCopyTitle,noteCopySelectionMatches,NoteCopyOperation} from "@/lib/note-copy";
 import {NoteListHistory,noteHistoryShortcut,type NoteListAction} from "@/lib/note-list-history";
@@ -717,6 +717,7 @@ function Index() {
   };
   const visibleBundleRows=useMemo(()=>filterWaveBundleEntries(incomingBundle?.entries??[],notes,bundleQuery,bundleFilter),[incomingBundle,notes,bundleQuery,bundleFilter]);
   const visibleBundleSelected=visibleBundleRows.filter(row=>bundleSelection.has(row.index)).length;
+  const bundleSummary=useMemo(()=>waveBundleSelectionSummary(incomingBundle?.entries??[],bundleSelection),[incomingBundle,bundleSelection]);
   const returnCandidates=incomingWave?returnedNoteCandidates(notes,incomingWave.originId,incomingWave.kind):[];
   const returnedOriginal=returnTarget?returnCandidates.find(note=>note.id===returnTarget):incomingWave?findReturnedOriginal(notes,incomingWave.originId,incomingWave.kind):undefined;
   const visibleDifference=returnedOriginal&&incomingWave&&incomingWave.kind==="note"?returnedVisibleDifference(returnedOriginal,incomingWave):null;
@@ -1295,9 +1296,10 @@ function Index() {
             value={bundleQuery} disabled={transferBusy} onChange={event=>setBundleQuery(event.target.value)}/>
           <select aria-label="Фильтр полученного архива" value={bundleFilter} disabled={transferBusy}
             className="w-full rounded-lg border border-border bg-background px-2 py-2 text-xs"
-            onChange={event=>{const value=event.target.value;setBundleFilter(value==="new"||value==="existing"||value==="note"||value==="pdf"?value:"all");}}>
+            onChange={event=>{const value=event.target.value;setBundleFilter(value==="new"||value==="existing"||value==="note"||value==="pdf"||value==="media"||value==="plain"?value:"all");}}>
             <option value="all">Все заметки</option><option value="new">Только новые</option>
             <option value="existing">Есть сохранённая версия</option><option value="note">Текстовые заметки</option><option value="pdf">PDF</option>
+            <option value="media">С фото или аудио</option><option value="plain">Текстовые без фото и аудио</option>
           </select>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span aria-live="polite">Выбрано: {bundleSelection.size} из {incomingBundle?.entries.length??0}</span>
@@ -1313,6 +1315,7 @@ function Index() {
             {bundleSelection.size>visibleBundleSelected&&<button type="button" disabled={transferBusy}
               onClick={()=>setBundleSelection(current=>new Set(visibleBundleRows.filter(row=>current.has(row.index)).map(row=>row.index)))}>Снять выбор вне фильтра</button>}
           </div>
+          <p className="text-xs text-muted-foreground" aria-live="polite">В выбранных: заметки {bundleSummary.notes}, PDF {bundleSummary.pdf}, фото {bundleSummary.photos}, аудио {bundleSummary.audio}</p>
           <div className="max-h-48 overflow-y-auto rounded-xl border border-border p-3 text-sm">
             {!visibleBundleRows.length&&<p className="text-xs text-muted-foreground">Нет заметок по этому фильтру</p>}
             {visibleBundleRows.map(({entry,index,existing})=>

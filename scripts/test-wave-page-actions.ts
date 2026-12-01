@@ -725,3 +725,15 @@ assert.equal(manualCopyState.doc.nodeAt(topLevelPageRanges(manualCopyState.doc)[
 assert.equal(manualCopyState.doc.nodeAt(topLevelPageRanges(manualCopyState.doc)[2].start)?.attrs.autoLayout,false);
 assert.equal(undo(manualCopyState,tr=>{manualCopyState=manualCopyState.apply(tr);}),true);
 assert.ok(manualCopyState.doc.eq(manualCopyDoc));
+
+const refillDoc=schema.nodes.doc.create(null,[p("A"),schema.nodes.wavePageBreak.create({autoLayout:true}),p("B"),p("C"),page("Manual"),p("D")]);
+let refillState=EditorState.create({schema,doc:refillDoc,selection:TextSelection.create(refillDoc,1),plugins:[history()]});
+const refillBounds=new Map<number,{top:number;bottom:number}>();
+refillDoc.forEach((node,pos)=>{const bounds:Record<string,[number,number]>={A:[0,100],B:[120,220],C:[240,340],D:[380,480]};const range=bounds[node.textContent];if(range)refillBounds.set(pos,{top:range[0],bottom:range[1]});});
+const refillEditor={isEditable:true,isDestroyed:false,get state(){return refillState;},view:{get state(){return refillState;},composing:false,dom:{clientWidth:210},nodeDOM(pos:number){const rect=refillBounds.get(pos);return rect?{nodeType:1,getBoundingClientRect:()=>({...rect,width:210,height:rect.bottom-rect.top})}:null;},dispatch(tr:any){refillState=refillState.apply(tr);}}} as any;
+assert.equal(mergeFittingAutoPage(refillEditor),true);
+assert.deepEqual(Array.from({length:refillState.doc.childCount},(_,i)=>refillState.doc.child(i).textContent||refillState.doc.child(i).attrs.label||"auto"),["A","B","auto","C","Manual","D"]);
+assert.equal(refillState.doc.textContent,refillDoc.textContent);
+assert.equal(refillState.selection.from,1);
+assert.equal(undo(refillState,tr=>{refillState=refillState.apply(tr);}),true);
+assert.ok(refillState.doc.eq(refillDoc));

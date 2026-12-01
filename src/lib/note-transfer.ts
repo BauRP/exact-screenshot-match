@@ -293,7 +293,7 @@ export async function inspectWaveNotesBundle(file:File,control?:WaveImportContro
  const entries=all.map(({manifest:p}):WaveBundleEntry=>({title:p.note.title,originId:p.originId,kind:p.hasPdf?"pdf":"note",audioCount:p.audioIds.length,imageCount:p.imageIds?.length??0}));
  return {titles:entries.map(entry=>entry.title),originIds:entries.map(entry=>entry.originId),count:entries.length,entries};
 }
-export type WaveBundleFilter="all"|"new"|"existing"|"pdf"|"note";
+export type WaveBundleFilter="all"|"new"|"existing"|"pdf"|"note"|"media"|"plain";
 /** Filters affect only the visible manifest rows; original archive indices
  * are retained for atomic import. Match lineage and kind, never titles. */
 export function filterWaveBundleEntries(entries:readonly WaveBundleEntry[],notes:readonly Note[],query:string,filter:WaveBundleFilter):{index:number;entry:WaveBundleEntry;existing:boolean}[]{
@@ -301,10 +301,22 @@ export function filterWaveBundleEntries(entries:readonly WaveBundleEntry[],notes
  return entries.flatMap((entry,index)=>{
   const existing=returnedNoteCandidates(notes,entry.originId,entry.kind).length>0;
   if(filter==="new"&&existing||filter==="existing"&&!existing||
-    filter==="pdf"&&entry.kind!=="pdf"||filter==="note"&&entry.kind!=="note")return [];
+    filter==="pdf"&&entry.kind!=="pdf"||filter==="note"&&entry.kind!=="note"||
+    filter==="media"&&entry.audioCount+entry.imageCount===0||
+    filter==="plain"&&(entry.kind!=="note"||entry.audioCount+entry.imageCount>0))return [];
   const title=normalizeSearchText(entry.title);
   return words.every(word=>title.includes(word))?[{index,entry,existing}]:[];
  });
+}
+/** Count selected manifest entries only. No access to actual attachment bytes. */
+export function waveBundleSelectionSummary(entries:readonly WaveBundleEntry[],selected:ReadonlySet<number>):{notes:number;pdf:number;photos:number;audio:number}{
+ const result={notes:0,pdf:0,photos:0,audio:0};
+ entries.forEach((entry,index)=>{
+  if(!selected.has(index))return;
+  if(entry.kind==="pdf")result.pdf++;else result.notes++;
+  result.photos+=entry.imageCount;result.audio+=entry.audioCount;
+ });
+ return result;
 }
 /** Preserve archive order and reject ambiguous/invalid selections. */
 export function selectedWaveBundleIndices(count:number,indices?:readonly number[]):number[]{

@@ -13,7 +13,7 @@ assert.ok(runtime.includes('useNativeAdFeed(view, pathname !== "/" || blockingDi
 assert.ok(!index.includes("useNativeAdFeed("), "Home page must not create a second ad feed");
 
 assert.ok(
-  index.includes("setNativeAdDialogBlocked(drawerOpen || menuOpen || renameValue !== null || confirmDelete || Boolean(folderDialog) || exportDialog || Boolean(incomingWave) || Boolean(incomingBundle) || colorDialog || moveDialog || Boolean(reminderTarget) || Boolean(copyTarget) || copyBusy)"),
+  index.includes("setNativeAdDialogBlocked(drawerOpen || menuOpen || renameValue !== null || confirmDelete || Boolean(folderDialog) || exportDialog || Boolean(incomingWave) || Boolean(incomingBundle) || colorDialog || moveDialog || Boolean(reminderTarget) || Boolean(copyTarget) || copyBusy || Boolean(previewProgress))"),
   "A floating native-overlaid popup safely hides the Android ad view without destroying the feed",
 );
 assert.ok(index.includes("<DropdownMenu open={open} onOpenChange={onOpenChange}>"), "Restore Radix dropdown");
@@ -41,4 +41,7 @@ assert.ok(ui.includes("blockingDialog"), "Floating overlay visibility has one ow
 
 console.log("AdMob: original compact floating menu, unchanged note/folder positions, 120px grid slots and five-note cadence: PASS");
 
-assert.ok(index.includes("colorDialog, moveDialog, reminderTarget, copyTarget, copyBusy]"),"Both new dialogs must refresh native overlay visibility");
+assert.ok(index.includes("colorDialog, moveDialog, reminderTarget, copyTarget, copyBusy, previewProgress]"),"Both new dialogs must refresh native overlay visibility");
+
+assert.ok(index.includes('<Dialog open={Boolean(previewProgress)}'),"Archive preview has a blocking modal");
+assert.ok(index.includes("return () => setNativeAdDialogBlocked(false)"),"Overlay is released when the page unmounts");

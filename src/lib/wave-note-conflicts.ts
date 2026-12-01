@@ -57,7 +57,7 @@ export function returnedNoteComparison(local:Note,incoming:{comparisonText:strin
   return "Видимый текст совпадает. Скрытые ответы и вложения могут отличаться.";
  if(localText.length!==incoming.visibleLength)
   return "Видимый текст отличается по длине: на устройстве "+localText.length+", в файле "+incoming.visibleLength+" символов.";
- if(incoming.visibleLength===received.length)
+ if(incoming.visibleLength===received.length||!localText.startsWith(received))
   return "Видимый текст отличается. Проверьте обе версии перед заменой.";
  return "Видимый текст может отличаться. Проверьте обе версии перед заменой.";
 }

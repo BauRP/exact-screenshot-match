@@ -145,3 +145,10 @@ assert.deepEqual(fullPreviewCounts,[1,2]);
 let readCheckpoint=0;
 await assert.rejects(inspectWaveFile(make({}),{checkpoint:()=>{if(++readCheckpoint===3)throw Error("read-cancelled");}}),/read-cancelled/);
 assert.equal(readCheckpoint,3);
+
+import {waveBundleSelectionSummary} from "../src/lib/note-transfer";
+const mediaRows=[...manifestRows,{title:"Voice",originId:"voice",kind:"note" as const,audioCount:2,imageCount:1}];
+assert.deepEqual(filterWaveBundleEntries(mediaRows,[],"","media").map(row=>row.index),[2,3]);
+assert.deepEqual(filterWaveBundleEntries(mediaRows,[],"","plain").map(row=>row.index),[0,1]);
+assert.deepEqual(waveBundleSelectionSummary(mediaRows,new Set([0,2,3,99])),{notes:2,pdf:1,photos:2,audio:2});
+assert.deepEqual(waveBundleSelectionSummary(mediaRows,new Set()),{notes:0,pdf:0,photos:0,audio:0});
