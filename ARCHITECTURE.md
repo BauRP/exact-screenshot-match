@@ -3,9 +3,9 @@
 **Актуально на:** 2026-12-01 (подтверждённая база; новые пакеты см. PROGRESS.md)  
 **Репозиторий:** BauRP/exact-screenshot-match  
 **Рабочая ветка:** chatgpt/super-notes-stability-20261025  
-**Последний подтверждённый код:** 70da2743d99749b9845ea54adad7ca98e8344323  
-**Последняя подтверждённая APK-сборка:** [№1167 — completed/success, 163/163 шагов](https://github.com/BauRP/exact-screenshot-match/actions/runs/46659279575)  
-**Подтверждённая оценка 36 направлений:** **87,63%**. Это оценка готовности программного кода, не телефонная приёмка. Полная таблица: [docs/wave-notes-feature-progress.md](docs/wave-notes-feature-progress.md).
+**Последний подтверждённый код:** e7446294bf072644d640bb6fe988a08493503ce5  
+**Последняя подтверждённая APK-сборка:** [№1169 — completed/success, 163/163 шагов](https://github.com/BauRP/exact-screenshot-match/actions/runs/46662447277)  
+**Подтверждённая оценка 36 направлений:** **87,85%**. Это оценка готовности программного кода, не телефонная приёмка. Полная таблица: [docs/wave-notes-feature-progress.md](docs/wave-notes-feature-progress.md).
 
 > Этот документ описывает фактическую архитектуру исходников, а не только первоначальный план. Актуальные открытые задачи, историю изменений, риски и точку передачи см. в начале корневого PROGRESS.md. Постоянные правила разработки — AGENTS2.md. Корневой AGENTS.md принадлежит Lovable и не должен переписываться.
 
@@ -330,3 +330,7 @@ For the exact current stop point, prioritized open list, three-question transfer
 
 - reminderScheduleSummary передаёт все будущие расписания, activeCount ограничен 64; pendingOverdueOneShots передаёт только идентификаторы и даты для сверки уже ожидающих одноразовых уведомлений. NativeReminderPlugin сохраняет весь список и выбирает 64 ближайших стабильных индекса через ReminderQueue. После durable consume/advance refill добавляет освободившиеся слоты без повторного планирования остальных. Sync/restore отменяют старое окно; при разрешении notifications выполняется restore. Старые broadcasts проверяются по slot/id/at. Основная схема заметок не меняется; Android alarm delivery не точный.
 - Выбор папки для независимого дублирования допускает 1/2/3 копии одного оригинала через существующий atomic copy path. Исправлено устаревшее ожидание теста ad overlay, оба диалога продолжают блокировать overlay.
+
+### Отменяемое независимое копирование 01.12.2026 (до CI)
+
+- NoteCopyOperation отделяет подготовку media от единственной durable публикации createNotesBatch. Checkpoint проверяется до/после чтения вложений и перед публикацией; пользователь видит прогресс и может отменить до commit. После commit cleanup запрещён. Ошибки подписчиков и backup hint изолированы от durable записи. Одиночную копию можно открыть из toast; новый modal учитывается прежним ad overlay owner.

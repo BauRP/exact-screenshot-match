@@ -124,7 +124,7 @@ import { pickPdfFile, savePdfFile } from "@/lib/pdf-files";
 import { toast } from "sonner";
 import {inspectWaveFile,receiveWaveNote,shareWaveNote,shareWaveNotes,inspectWaveNotesBundle,receiveWaveNotesBundle,type WaveBundleEntry} from "@/lib/note-transfer";
 import {rewriteNoteAttachmentIds} from "@/lib/note-attachment-refs";
-import {copyPdfMetadata,copyTitleWithSuffix,noteCopySourceMatches,independentCopyFields,validNoteCopyBatch,reserveNoteCopyTitle,noteCopySelectionMatches} from "@/lib/note-copy";
+import {copyPdfMetadata,copyTitleWithSuffix,noteCopySourceMatches,independentCopyFields,validNoteCopyBatch,reserveNoteCopyTitle,noteCopySelectionMatches,NoteCopyOperation} from "@/lib/note-copy";
 import {NoteListHistory,noteHistoryShortcut,type NoteListAction} from "@/lib/note-list-history";
 import {findReturnedOriginal,returnedNoteComparison,returnedNoteCandidates} from "@/lib/wave-note-conflicts";
 import {noteMatchesSearch,parseNoteQuery,type NoteSearchFilter} from "@/lib/note-search";
@@ -221,6 +221,8 @@ function Index() {
   },[]);
   const [copyBusy,setCopyBusy]=useState(false);
   const copyLock=useRef(false);
+  const copyOperation=useRef<NoteCopyOperation|null>(null);
+  const [copyProgress,setCopyProgress]=useState({done:0,total:0,cancelling:false});
   const [transferBusy,setTransferBusy]=useState(false);
   const transferLock=useRef(false);
   const [receiveFolder,setReceiveFolder]=useState("all");
@@ -248,9 +250,9 @@ function Index() {
   // Google renders native ads above WebView; temporarily hide that overlay
   // while the popup is open so the popup remains readable and clickable.
   useEffect(() => {
-    setNativeAdDialogBlocked(drawerOpen || menuOpen || renameValue !== null || confirmDelete || Boolean(folderDialog) || exportDialog || Boolean(incomingWave) || Boolean(incomingBundle) || colorDialog || moveDialog || Boolean(reminderTarget) || Boolean(copyTarget));
+    setNativeAdDialogBlocked(drawerOpen || menuOpen || renameValue !== null || confirmDelete || Boolean(folderDialog) || exportDialog || Boolean(incomingWave) || Boolean(incomingBundle) || colorDialog || moveDialog || Boolean(reminderTarget) || Boolean(copyTarget) || copyBusy);
     return () => setNativeAdDialogBlocked(false);
-  }, [drawerOpen,menuOpen, renameValue, confirmDelete, folderDialog, exportDialog, incomingWave, incomingBundle, colorDialog, moveDialog, reminderTarget, copyTarget]);
+  }, [drawerOpen,menuOpen, renameValue, confirmDelete, folderDialog, exportDialog, incomingWave, incomingBundle, colorDialog, moveDialog, reminderTarget, copyTarget, copyBusy]);
 
   // Selection is scoped to the folder being viewed and to notes that still exist.
   useEffect(() => setSelected(new Set()), [activeFolder]);
@@ -386,7 +388,9 @@ function Index() {
     if(selectedNotes.length!==selected.size){toast.error("Выбранная заметка удалена. Выберите заметки заново.");return;}
     if(!validNoteCopyBatch(selectedNotes.length,count)){toast.error("За один раз можно создать до 20 копий; несколько копий одной заметки доступны при одиночном выборе");return;}
     if(destination!==undefined&&!folderExists(destination)){toast.error("Папка больше не существует. Выберите другую.");return;}
+    const operation=new NoteCopyOperation();copyOperation.current=operation;
     copyLock.current=true;setCopyBusy(true);
+    setCopyProgress({done:0,total:selectedNotes.length*count,cancelling:false});
     const addedAudioIds:string[]=[],addedImageIds:string[]=[],addedPdfIds:string[]=[];
     try{
       const [audio,image,pdf]=await Promise.all([
@@ -395,9 +399,12 @@ function Index() {
       const copies:Note[]=[];
       for(const original of selectedNotes){
        for(let copyIndex=0;copyIndex<count;copyIndex++){
+        operation.checkpoint();
         const audioMap=new Map<string,string>(),imageMap=new Map<string,string>();
         for(const id of audio.audioIdsInHtml(original.body)){
+          operation.checkpoint();
           const file=await audio.loadAudioFile(id);
+          operation.checkpoint();
           if(!file)throw Error("Не удалось прочитать исходную аудиозапись");
           const fresh=crypto.randomUUID();
           // Register before IDB write, including a committed but unacknowledged write.
@@ -406,7 +413,9 @@ function Index() {
           audioMap.set(id,fresh);
         }
         for(const id of image.imageIdsInHtml(original.body)){
+          operation.checkpoint();
           const file=await image.loadImageFile(id);
+          operation.checkpoint();
           if(!file)throw Error("Не удалось прочитать исходную фотографию");
           const fresh=crypto.randomUUID();
           addedImageIds.push(fresh);
@@ -415,7 +424,9 @@ function Index() {
         }
         const copyId=crypto.randomUUID();
         if(original.kind==="pdf"){
+          operation.checkpoint();
           const bytes=await pdf.loadPdfFile(original.id);
+          operation.checkpoint();
           if(!bytes)throw Error("Исходный PDF не найден");
           addedPdfIds.push(copyId);
           await pdf.saveNewPdfFile(copyId,bytes);
@@ -426,6 +437,8 @@ function Index() {
           body:rewriteNoteAttachmentIds(original.body,audioMap,imageMap),
           pdf:copyPdfMetadata(original.pdf),
           ...independentCopyFields(original),createdAt:Date.now(),updatedAt:Date.now()});
+        operation.checkpoint();
+        setCopyProgress(previous=>({...previous,done:copies.length}));
        }
       }
       // A folder may be deleted or a source edited while media is copied.
@@ -452,22 +465,30 @@ function Index() {
         if(!titles){titles=new Set();occupied.set(folder,titles);}
         copy.title=reserveNoteCopyTitle(selectedNotes[Math.floor(index/count)].title,copy.title,titles);
       });
-      createNotesBatch(copies);
+      operation.publish(()=>createNotesBatch(copies));
       setCopyTarget(null);setCopySearch("");
       setSelected(new Set());
-      toast.success(copies.length===1?"Независимая копия создана":"Создано копий: "+copies.length);
+      toast.success(copies.length===1?"Независимая копия создана":"Создано копий: "+copies.length,
+        copies.length===1?{action:{label:"Открыть",onClick:()=>{const saved=getNote(copies[0].id);if(saved)openNote(saved);else toast("Копия больше не существует");}}}:undefined);
     }catch(error){
-      const [audio,image,pdf]=await Promise.all([
-        import("@/lib/audio-files"),import("@/lib/image-files"),import("@/lib/pdf-files")
-      ]);
-      await Promise.allSettled([
-        ...addedAudioIds.map(id=>audio.deleteAudioFile(id)),
-        ...addedImageIds.map(id=>image.deleteImageFile(id)),
-        ...addedPdfIds.map(id=>pdf.deletePdfFile(id))
-      ]);
-      console.error("Duplicate note failed",error);
-      toast.error(error instanceof Error?error.message:"Не удалось создать копии");
-    }finally{copyLock.current=false;setCopyBusy(false);}
+      if(!operation.isPublished){
+        // All cleanup is limited to staging. A later UI failure cannot
+        // remove media belonging to a successfully published note.
+        const [audio,image,pdf]=await Promise.all([
+          import("@/lib/audio-files"),import("@/lib/image-files"),import("@/lib/pdf-files")
+        ]);
+        await Promise.allSettled([
+          ...addedAudioIds.map(id=>audio.deleteAudioFile(id)),
+          ...addedImageIds.map(id=>image.deleteImageFile(id)),
+          ...addedPdfIds.map(id=>pdf.deletePdfFile(id))
+        ]);
+        if(operation.isCancelled)toast("Копирование отменено. Оригиналы сохранены.");
+        else {console.error("Duplicate note failed",error);toast.error(error instanceof Error?error.message:"Не удалось создать копии");}
+      }else console.warn("Copies saved; post-save UI failed",error);
+    }finally{copyOperation.current=null;copyLock.current=false;setCopyBusy(false);}
+  };
+  const cancelNoteCopy=()=>{
+    if(copyOperation.current?.cancel())setCopyProgress(previous=>({...previous,cancelling:true}));
   };
 
 
@@ -1300,6 +1321,19 @@ function Index() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <Dialog open={copyBusy&&!copyTarget} onOpenChange={()=>{}}>
+        <DialogContent className="max-w-sm rounded-2xl" onEscapeKeyDown={event=>event.preventDefault()} onInteractOutside={event=>event.preventDefault()}>
+          <DialogHeader><DialogTitle>Создание независимых копий</DialogTitle></DialogHeader>
+          <p className="text-xs text-muted-foreground">Оригиналы останутся без изменений. Копии сохраняются вместе после подготовки всех вложений.</p>
+          <div className="grid gap-2 text-xs" role="status">
+            <span>{copyProgress.cancelling?"Отмена и очистка временных файлов…":"Подготовлено копий: "+copyProgress.done+" из "+copyProgress.total}</span>
+            <progress className="w-full" max={Math.max(1,copyProgress.total)} value={copyProgress.done}/>
+            <button type="button" disabled={copyProgress.cancelling}
+              className="rounded-lg border border-border px-3 py-2 disabled:opacity-40"
+              onClick={cancelNoteCopy}>Отменить копирование</button>
+          </div>
+        </DialogContent>
+      </Dialog>
       <Dialog open={Boolean(copyTarget)} onOpenChange={open=>{if(!open&&!copyBusy){setCopyTarget(null);setCopySearch("");}}}>
         <DialogContent className="max-w-sm rounded-2xl">
           <DialogHeader><DialogTitle>Создать копии в папке ({copyTarget?.length??0})</DialogTitle></DialogHeader>
@@ -1324,7 +1358,13 @@ function Index() {
                 void duplicateSelectedNote(copyCount,folder.id);
               }}>{folder.id==="all"?localizedFolderName(folder):path}</button>)}
           </div>
-          {copyBusy&&<p role="status" className="text-xs text-muted-foreground">Копирование вложений…</p>}
+          {copyBusy&&<div className="grid gap-2 text-xs" role="status">
+            <span>{copyProgress.cancelling?"Отмена и очистка временных файлов…":"Подготовлено копий: "+copyProgress.done+" из "+copyProgress.total}</span>
+            <progress className="w-full" max={Math.max(1,copyProgress.total)} value={copyProgress.done}/>
+            <button type="button" disabled={copyProgress.cancelling}
+              className="rounded-lg border border-border px-3 py-2 disabled:opacity-40"
+              onClick={cancelNoteCopy}>Отменить копирование</button>
+          </div>}
         </DialogContent>
       </Dialog>
       <Dialog open={moveDialog} onOpenChange={open=>{setMoveDialog(open);if(!open){setMoveSearch("");moveTarget.current=[];}}}>

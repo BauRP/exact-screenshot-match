@@ -12,7 +12,8 @@ export function markBackupDirty(): void {
     // Never turn a successfully saved note into a failure because of the backup hint.
   }
   if (typeof window.dispatchEvent === "function") {
-    window.dispatchEvent(new Event("wave-notes-data-changed"));
+    try{window.dispatchEvent(new Event("wave-notes-data-changed"));}
+    catch{ /* A backup notification must never invalidate a committed save. */ }
   }
 }
 

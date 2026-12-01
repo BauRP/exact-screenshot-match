@@ -252,7 +252,11 @@ function commit(patch: Partial<DatabaseSnapshot>) {
 }
 
 function emit() {
-  listeners.forEach((listener) => listener());
+  // The durable database is already committed. A broken subscriber must
+  // not turn a successful save into a rejected attachment transaction.
+  listeners.forEach(listener=>{
+    try{listener();}catch(error){console.warn("Notes observer failed",error);}
+  });
 }
 
 /**

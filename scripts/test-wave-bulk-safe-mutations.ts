@@ -55,7 +55,7 @@ assert.ok(home.includes('undoNoteCardChanges(field,entries)'));
 
 // Multi-step history survives toast expiry. Field-only undo preserves edits.
 import {NoteListHistory,noteHistoryShortcut} from "../src/lib/note-list-history";
-import {noteCopySourceMatches,validNoteCopyBatch,reserveNoteCopyTitle,noteCopySelectionMatches} from "../src/lib/note-copy";
+import {noteCopySourceMatches,validNoteCopyBatch,reserveNoteCopyTitle,noteCopySelectionMatches,NoteCopyOperation} from "../src/lib/note-copy";
 fail=false;
 const h=new NoteListHistory();
 const c=db.createNote({title:"Original",body:"<p>keep</p>",folderId:"all"});
@@ -220,3 +220,24 @@ assert.ok(home.includes("destination!==undefined&&!folderExists(destination)"));
 
 assert.ok(home.includes('aria-label="Количество копий в папке"'));
 assert.ok(home.includes("copyTarget?.length===1"));
+
+const cancelledCopy=new NoteCopyOperation();let publishedCopies=0;
+assert.equal(cancelledCopy.cancel(),true);
+assert.equal(cancelledCopy.cancel(),false);
+assert.throws(()=>cancelledCopy.publish(()=>++publishedCopies),/отменено/);
+assert.equal(publishedCopies,0);
+assert.equal(cancelledCopy.isPublished,false);
+const failedCopy=new NoteCopyOperation();
+assert.throws(()=>failedCopy.publish(()=>{throw Error("quota");}),/quota/);
+assert.equal(failedCopy.isPublished,false);
+const savedCopy=new NoteCopyOperation();
+assert.equal(savedCopy.publish(()=>++publishedCopies),1);
+assert.equal(savedCopy.isPublished,true);
+assert.equal(savedCopy.cancel(),false);
+assert.throws(()=>savedCopy.publish(()=>++publishedCopies),/уже сохранены/);
+assert.equal(publishedCopies,1);
+assert.ok(home.includes("operation.publish(()=>createNotesBatch(copies))"));
+assert.ok(home.includes("if(!operation.isPublished)"));
+assert.ok(home.includes("operation.checkpoint()"));
+assert.ok(home.includes("Отменить копирование"));
+assert.ok(home.includes("copyProgress.done"));

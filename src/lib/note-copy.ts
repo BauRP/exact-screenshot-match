@@ -62,3 +62,26 @@ export function noteCopySelectionMatches(expected:readonly Note[],live:readonly 
  return byId.size===live.length&&new Set(expected.map(note=>note.id)).size===expected.length&&
   expected.every(note=>noteCopySourceMatches(note,byId.get(note.id)));
 }
+
+/** Copying is cancellable until the single synchronous durable publication.
+ * Once committed, even a UI failure must not remove the new attachments. */
+export class NoteCopyOperation{
+ private cancelled=false;
+ private published=false;
+ get isCancelled(){return this.cancelled;}
+ get isPublished(){return this.published;}
+ cancel():boolean{
+  if(this.published||this.cancelled)return false;
+  this.cancelled=true;return true;
+ }
+ checkpoint():void{
+  if(this.cancelled)throw Error("Копирование отменено");
+ }
+ publish<T>(commit:()=>T):T{
+  this.checkpoint();
+  if(this.published)throw Error("Копии уже сохранены");
+  const result=commit();
+  this.published=true;
+  return result;
+ }
+}
