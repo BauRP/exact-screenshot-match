@@ -15,7 +15,7 @@ assert.ok(e.includes('aria-label="Оформление листа"'));
 assert.ok(e.includes('aria-label="Разметка бумаги"'));
 assert.ok(e.includes('setPaperMood("solid")'));
 assert.ok(e.includes("paperAppearance(paperMood,paperRule,canvasBg)"));
-assert.ok(e.includes("style: { background: canvasBg, paperMood, paperRule }"));
+assert.ok(e.includes("style: { background: canvasBg, paperMood, paperRule, solidPaperColor:solidPaperColorForSave(paperMood,canvasBg,solidBackgroundRef.current) }"));
 console.log("Separated note background and paper ruling persistence checks passed.");
 
 assert.ok(validPaperMood("lavender"));
@@ -75,3 +75,17 @@ assert.equal(noteCaretColor("hsl(.5turn 100% 50%)"),"#000000");
 assert.equal(noteCaretColor("hsl(0 0% 101%)"),"#FFFFFF");
 assert.equal(noteCaretColor("white"),"#000000");
 assert.equal(noteCaretColor("black"),"#FFFFFF");
+
+import {rememberedSolidPaperColor,solidPaperColorForSave} from "../src/lib/note-paper";
+import {validNotePaperColor} from "../src/lib/note-caret-color";
+assert.equal(rememberedSolidPaperColor("mist","#E8E6DD",custom),custom);
+assert.equal(rememberedSolidPaperColor("mist","#E8E6DD",undefined),"#E8E6DD");
+assert.equal(rememberedSolidPaperColor("solid",custom,"#ffffff"),custom);
+assert.equal(solidPaperColorForSave("mist","#E8E6DD",custom),custom);
+assert.equal(solidPaperColorForSave("mist","#E8E6DD","#E8E6DD"),undefined);
+assert.equal(solidPaperColorForSave("solid",custom,custom),undefined);
+assert.equal(rememberedSolidPaperColor("mist","#E8E6DD","url(https://invalid.example)"),"#E8E6DD");
+assert.equal(validNotePaperColor("rgba(0,0,0,.5)"),true);
+assert.equal(validNotePaperColor("var(--external)"),false);
+assert.equal(paperMoodBackground("solid",rememberedSolidPaperColor("sage","#DCE8E1",custom)),custom);
+assert.equal(e.split("solidPaperColor:solidPaperColorForSave(").length-1,3,"Normal, new and conflict-copy saves retain the chosen color");

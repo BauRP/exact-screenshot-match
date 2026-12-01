@@ -186,8 +186,11 @@ function SettingsPage() {
   const [backupBusy, setBackupBusy] = useState(false);
   const [automaticBackup, setAutomaticBackup] = useState(false);
   const [editorPrefs,setEditorPrefs]=useState(()=>readEditorPreferences());
-  const changePref=(patch:Partial<typeof editorPrefs>|((latest:typeof editorPrefs)=>Partial<typeof editorPrefs>))=>{
-    try{setEditorPrefs(saveEditorPreferences(typeof patch==="function"?patch(readEditorPreferences()):patch));}
+  const changePref=(update:Partial<typeof editorPrefs>|((latest:typeof editorPrefs)=>Partial<typeof editorPrefs>))=>{
+    try{
+      const patch=typeof update==="function"?update(readEditorPreferences()):update;
+      setEditorPrefs(saveEditorPreferences(patch));
+    }
     catch(e){console.error(e);toast.error("Не удалось сохранить настройку");}
   };
   useEffect(()=>{

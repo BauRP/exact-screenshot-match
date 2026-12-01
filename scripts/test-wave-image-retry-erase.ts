@@ -56,3 +56,5 @@ assert.equal(imageWidthForDrag(320,100,-900,"right"),720);
 assert.ok(image.includes('align==="right"?"left-1":"right-1"'));
 assert.ok(image.includes("drag.align===align"));
 assert.ok(image.includes("},[id,width,align,annotating,editor.isEditable]);"));
+
+assert.ok(image.includes("event.nativeEvent.isComposing||event.keyCode===229"),"Confirming a composed photo description must not blur the field");

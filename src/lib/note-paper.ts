@@ -2,7 +2,7 @@
  * Paper rulings may layer with pastel themes; choosing a solid palette colour
  * automatically disables the pastel theme while preserving the paper ruling.
  */
-import {noteCaretColor} from "./note-caret-color";
+import {noteCaretColor,validNotePaperColor} from "./note-caret-color";
 
 export type PaperMood="solid"|"mist"|"warm"|"sage"|"sky"|"lavender";
 export type PaperRule="plain"|"lined"|"grid"|"dots"|"margin";
@@ -52,4 +52,15 @@ export function paperAppearance(mood:PaperMood,rule:PaperRule,background?:string
 export function paperMoodBackground(mood:PaperMood,solidBackground:string):string{
  if(mood==="solid")return solidBackground;
  return PAPER_MOODS.find(item=>item.id===mood)?.background??solidBackground;
+}
+
+/** Old notes lack a remembered color. Keep their existing appearance and
+ * use the established background as a fallback, rather than inventing it. */
+export function rememberedSolidPaperColor(mood:PaperMood,background:string,saved:unknown):string{
+ return mood!=="solid"&&validNotePaperColor(saved)?saved:background;
+}
+/** Save a separate solid color only when needed. An old themed note saved
+ * unchanged acquires no new field and does not get a spurious edit timestamp. */
+export function solidPaperColorForSave(mood:PaperMood,background:string,solid:string):string|undefined{
+ return mood!=="solid"&&solid!==background&&validNotePaperColor(solid)?solid:undefined;
 }

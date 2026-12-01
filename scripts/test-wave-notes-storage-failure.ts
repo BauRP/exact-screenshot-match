@@ -82,3 +82,14 @@ assert.equal(storage.get("sn.notes.v1"),committed,"Quota failure must never repl
 assert.equal(getAllSavedNotes().length,0,"Failed writes must block exposing unsafe ready state");
 assert.throws(()=>createNote({title:"Should not be saved"}),/Writes are blocked/);
 console.log("Real localStorage writes, persisted view/sort/folder operations and injected quota failure preserved saved notes");
+
+// The optional background survives the same normalizer used for storage,
+ // .wnote and backups, without changing older records.
+import {parseStoredNotes} from "../src/lib/notes-store";
+const paperRecord={id:"paper-style",title:"paper",body:"<p>keep</p>",createdAt:1,updatedAt:2,style:{background:"#E8E6DD",paperMood:"mist",paperRule:"grid",solidPaperColor:"#183746"}};
+const reloadedPaper=parseStoredNotes(JSON.stringify([paperRecord]))[0];
+assert.equal(reloadedPaper.style?.solidPaperColor,"#183746");
+assert.equal(reloadedPaper.style?.background,"#E8E6DD");
+assert.equal(reloadedPaper.style?.paperRule,"grid");
+assert.equal(reloadedPaper.body,paperRecord.body);
+assert.equal(parseStoredNotes(JSON.stringify([{...paperRecord,style:{...paperRecord.style,solidPaperColor:"url(evil)"}}]))[0].style?.solidPaperColor,undefined);

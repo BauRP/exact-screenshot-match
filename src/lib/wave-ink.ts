@@ -263,3 +263,16 @@ export function prepareInkStyle(strokes:readonly InkStroke[],index:number,patch:
  const next=strokes.map((stroke,i)=>i===index?{...stroke,color,width}:stroke);
  try{return {strokes:next,encoded:serializeInk(next)};}catch{return null;}
 }
+
+/** Change the paint order without changing geometry, color or attachment data.
+ * The last stroke is painted on top, including in exports and hit-testing. */
+export type InkLayerMove="front"|"back"|"forward"|"backward";
+export function prepareInkLayerMove(strokes:readonly InkStroke[],index:number,move:InkLayerMove):{strokes:InkStroke[];encoded:string;index:number}|null{
+ if(!Number.isSafeInteger(index)||index<0||index>=strokes.length)return null;
+ const target=move==="front"?strokes.length-1:move==="back"?0:move==="forward"?index+1:move==="backward"?index-1:-1;
+ if(target<0||target>=strokes.length||target===index)return null;
+ const next=[...strokes];
+ const [selected]=next.splice(index,1);
+ next.splice(target,0,selected);
+ try{return {strokes:next,encoded:serializeInk(next),index:target};}catch{return null;}
+}

@@ -161,6 +161,7 @@ function ImageView({node,updateAttributes,deleteNode,editor,getPos}:NodeViewProp
           onChange={event=>setDescriptionDraft(event.target.value)}
           onKeyDown={event=>{
             event.stopPropagation();
+            if(event.nativeEvent.isComposing||event.keyCode===229)return;
             if(event.key==="Enter"){event.preventDefault();event.currentTarget.blur();}
             if(event.key==="Escape"){
               event.preventDefault();

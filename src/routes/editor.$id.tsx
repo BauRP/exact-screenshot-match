@@ -97,7 +97,7 @@ import { WaveChecklistItem, type CheckShape } from "@/lib/wave-checklist";
 import {setAllChecklistItems,checklistCounts} from "@/lib/wave-checklist-batch";
 import {setSelectedChecklistShape,setSelectedTasksDone,continueSelectedListItem,insertUncheckedChecklistBefore,insertUncheckedChecklistAfter,insertUncheckedChecklistRowsAfter,insertUncheckedChecklistRowsBefore,continueSelectedChecklistRows,convertSelectedChecklistBlocks,convertSelectedListItemsToTasks,convertSelectedTasksToList,selectedSectionTaskCounts,setSelectedSectionTasksDone,currentPageTaskCounts,setCurrentPageTasksDone} from "@/lib/wave-checklist-actions";
 import {setAllFoldSections,setFoldSectionsToDepth,setCurrentPageFoldSections,setSelectedFoldSubsections,setSelectedFoldBranch,countFoldSections} from "@/lib/wave-section-batch";
-import { PAPER_MOODS,PAPER_RULES,paperAppearance,paperMoodBackground,type PaperMood,type PaperRule } from "@/lib/note-paper";
+import { PAPER_MOODS,PAPER_RULES,paperAppearance,paperMoodBackground,rememberedSolidPaperColor,solidPaperColorForSave,type PaperMood,type PaperRule } from "@/lib/note-paper";
 import { WaveCallout, WaveFold, WaveTape, closeRevealedTape, type CalloutKind } from "@/lib/wave-blocks";
 import {openExternalUrl,normalizedSafeNoteLink} from "@/lib/external-links";
 import {hasMeaningfulNoteContent} from "@/lib/note-content";
@@ -206,7 +206,7 @@ function EditorPage() {
   const [canvasBg, setCanvasBg] = useState<string>(editorBackground(isNew,note?.style?.background));
   const [paperMood,setPaperMood]=useState<PaperMood>(note?.style?.paperMood??"solid");
   const [paperRule,setPaperRule]=useState<PaperRule>(note?.style?.paperRule??"plain");
-  const solidBackgroundRef=useRef(canvasBg);
+  const solidBackgroundRef=useRef(rememberedSolidPaperColor(paperMood,canvasBg,note?.style?.solidPaperColor));
 
   // Sync local state once the note hydrates from storage.
   const syncedRef = useRef(false);
@@ -220,7 +220,7 @@ function EditorPage() {
     setFolderId(note.folderId ?? "all");
     if (note.style?.background){
       setCanvasBg(note.style.background);
-      if(!note.style.paperMood||note.style.paperMood==="solid")solidBackgroundRef.current=note.style.background;
+      solidBackgroundRef.current=rememberedSolidPaperColor(note.style.paperMood??"solid",note.style.background,note.style.solidPaperColor);
     }
     if (note.style?.paperMood) setPaperMood(note.style.paperMood);
     if (note.style?.paperRule) setPaperRule(note.style.paperRule);
@@ -653,7 +653,7 @@ function EditorPage() {
       const body=editor.getHTML();
       const copy=saveDraftAfterExternalChange(id,{
         title:title.trim()||note?.title||"Заметка",body,
-        folderId,pinned:false,style:{background:canvasBg,paperMood,paperRule},
+        folderId,pinned:false,style:{background:canvasBg,paperMood,paperRule,solidPaperColor:solidPaperColorForSave(paperMood,canvasBg,solidBackgroundRef.current)},
         reminderAt:reminderAt?parseReminderInput(reminderAt):undefined,
         reminderRepeat:reminderRepeat==="none"?undefined:reminderRepeat,
       });
@@ -721,7 +721,7 @@ function EditorPage() {
         reminderAt:reminderValue,
         reminderRepeat:reminderRepeat==="none"?undefined:reminderRepeat,
         // Preserve dark default ink when the new yellow note is reopened.
-        style: { background: canvasBg, color: NEW_NOTE_INK, paperMood, paperRule },
+        style: { background: canvasBg, color: NEW_NOTE_INK, paperMood, paperRule, solidPaperColor:solidPaperColorForSave(paperMood,canvasBg,solidBackgroundRef.current) },
       });
     } else if (note) {
       updateNote(id, {
@@ -731,7 +731,7 @@ function EditorPage() {
         pinned,
         reminderAt:reminderValue,
         reminderRepeat:reminderRepeat==="none"?undefined:reminderRepeat,
-        style: { background: canvasBg, paperMood, paperRule },
+        style: { background: canvasBg, paperMood, paperRule, solidPaperColor:solidPaperColorForSave(paperMood,canvasBg,solidBackgroundRef.current) },
       });
     }
 

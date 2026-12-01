@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from "react";
 import type {PointerEvent as ReactPointerEvent} from "react";
-import {appendInkPoint,arrowInkPoints,ellipseInkPoints,inkStrokeAt,inkStrokeIndicesAlong,parseInk,serializeInk,prepareInkTransform,prepareInkStyle,moveInkStrokeAt,translateInkStrokes,duplicateInkStrokeAt,type InkTransform,type InkPoint,type InkStroke} from "@/lib/wave-ink";
+import {appendInkPoint,arrowInkPoints,ellipseInkPoints,inkStrokeAt,inkStrokeIndicesAlong,parseInk,serializeInk,prepareInkTransform,prepareInkStyle,prepareInkLayerMove,type InkLayerMove,moveInkStrokeAt,translateInkStrokes,duplicateInkStrokeAt,type InkTransform,type InkPoint,type InkStroke} from "@/lib/wave-ink";
 type InkTool="select"|"pen"|"marker"|"line"|"arrow"|"rectangle"|"ellipse"|"eraser";
 
 /** Per-drawing undo/redo also works for ink layered over a photograph. */
@@ -264,6 +264,22 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
    const prepared=prepareInkStyle(current.current,selectedStroke,patch);
    if(prepared)commitEdit(prepared.strokes,selectedStroke,prepared.encoded);
  };
+ const moveSelectedLayer=(move:InkLayerMove)=>{
+   if(!editable||!active||gesture.current!==null||tool!=="select"||selectedStroke===null)return;
+   const prepared=prepareInkLayerMove(current.current,selectedStroke,move);
+   if(prepared)commitEdit(prepared.strokes,prepared.index,prepared.encoded);
+ };
+ const chooseInkTool=(next:InkTool)=>{
+   if(gesture.current!==null)return;
+   setTool(next);
+   if(next!=="select")setSelectedStroke(null);
+ };
+ const selectAdjacentStroke=(direction:-1|1)=>{
+   if(!editable||!active||gesture.current!==null||tool!=="select")return;
+   const count=current.current.length;
+   if(!count){setSelectedStroke(null);return;}
+   setSelectedStroke(previous=>previous===null?(direction===1?0:count-1):(previous+direction+count)%count);
+ };
  const selectedStyle=tool==="select"&&selectedStroke!==null?strokes[selectedStroke]:undefined;
  const clear=()=>{
    if(!editable||!active||gesture.current!==null||current.current.length===0)return;
@@ -307,7 +323,7 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
    {editable&&active&&<div className="absolute bottom-2 left-2 right-2 flex flex-wrap items-center gap-1 rounded-xl border border-border bg-card/95 p-2 shadow-lg">
      {(["select","pen","marker","line","arrow","rectangle","ellipse","eraser"] as const).map(item=><button key={item} type="button" aria-pressed={tool===item}
        className={`rounded-lg px-2 py-1 text-xs ${tool===item?"bg-primary text-primary-foreground":"bg-secondary"}`}
-       onClick={()=>setTool(item)}>{item==="select"?"Выбрать":item==="pen"?"Ручка":item==="marker"?"Маркер":item==="line"?"Прямая":item==="arrow"?"Стрелка":item==="rectangle"?"Прямоугольник":item==="ellipse"?"Овал":"Ластик"}</button>)}
+       onClick={()=>chooseInkTool(item)}>{item==="select"?"Выбрать":item==="pen"?"Ручка":item==="marker"?"Маркер":item==="line"?"Прямая":item==="arrow"?"Стрелка":item==="rectangle"?"Прямоугольник":item==="ellipse"?"Овал":"Ластик"}</button>)}
      <button type="button" aria-label="Отразить линии горизонтально" title="Отразить линии, не фотографию"
        disabled={strokes.length===0} onClick={()=>transformAll("flip-x")}
        className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">⇔</button>
@@ -341,6 +357,18 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
        disabled={strokes.length===0||strokes.length>=120}
        onClick={repeatLastStroke}
        className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">{selectedStroke===null?"Повторить штрих":"Дублировать выбранное"}</button>
+     {tool==="select"&&strokes.length>0&&<div role="group" aria-label="Слои рисунка" className="flex flex-wrap items-center gap-1">
+       <button type="button" aria-label="Выбрать предыдущий штрих" onClick={()=>selectAdjacentStroke(-1)}
+         className="rounded-lg border px-2 py-1 text-xs">‹</button>
+       <span aria-live="polite" className="text-xs">{selectedStroke===null?"Не выбран":(selectedStroke+1)+" / "+strokes.length}</span>
+       <button type="button" aria-label="Выбрать следующий штрих" onClick={()=>selectAdjacentStroke(1)}
+         className="rounded-lg border px-2 py-1 text-xs">›</button>
+       {([{move:"back",label:"На задний план",text:"⇤"},{move:"backward",label:"На слой назад",text:"←"},
+          {move:"forward",label:"На слой вперёд",text:"→"},{move:"front",label:"На передний план",text:"⇥"}] as const).map(option=>
+         <button key={option.move} type="button" aria-label={option.label} title={option.label}
+           disabled={selectedStroke===null||(option.move==="back"||option.move==="backward"?selectedStroke===0:selectedStroke===strokes.length-1)}
+           onClick={()=>moveSelectedLayer(option.move)} className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">{option.text}</button>)}
+     </div>}
      <button type="button" aria-label="Очистить рисунок" title="Очистить рисунок (можно отменить)"
        disabled={strokes.length===0} onClick={clear}
        className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">Очистить</button>

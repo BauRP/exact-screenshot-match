@@ -5,6 +5,7 @@ import { useSyncExternalStore } from "react";
 import { markBackupDirty } from "./backup-signals";
 import { NEW_NOTE_YELLOW,NEW_NOTE_INK } from "./note-appearance";
 import { validPaperMood,validPaperRule } from "./note-paper";
+import { validNotePaperColor } from "./note-caret-color";
 import {validReminderRepeat,nextRecurringReminder,type ReminderRepeat} from "./note-reminders";
 
 export type NoteKind = "note" | "pdf";
@@ -88,6 +89,8 @@ export type Note = {
     background?: string;
     paperMood?: import("./note-paper").PaperMood;
     paperRule?: import("./note-paper").PaperRule;
+    /** Optional previous solid paper color, retained under decorative themes. */
+    solidPaperColor?: string;
   };
 };
 
@@ -168,6 +171,7 @@ function normalizeNote(input: unknown): Note | null {
         background: typeof rawStyle.background === "string" ? rawStyle.background : undefined,
         paperMood: validPaperMood(rawStyle.paperMood) ? rawStyle.paperMood : undefined,
         paperRule: validPaperRule(rawStyle.paperRule) ? rawStyle.paperRule : undefined,
+        solidPaperColor: validNotePaperColor(rawStyle.solidPaperColor) ? rawStyle.solidPaperColor : undefined,
       }
     : undefined;
 

@@ -39,6 +39,11 @@ function parsePaperColor(value:string):RGBA|undefined{
  if(values.some(v=>!Number.isFinite(v)||v<0||v>255)||!Number.isFinite(alpha)||alpha<0||alpha>1)return undefined;
  return [values[0],values[1],values[2],alpha];
 }
+/** Accept only bounded, supported CSS color values; no URLs or CSS functions
+ * that can load resources. Used for the optional remembered paper color. */
+export function validNotePaperColor(value:unknown):value is string{
+ return typeof value==="string"&&value.length<=100&&parsePaperColor(value)!==undefined;
+}
 export function noteCaretColor(bg:string,backdrop="#FFFFFF"):"#000000"|"#FFFFFF"{
  const color=parsePaperColor(bg);
  if(!color)return "#FFFFFF";
