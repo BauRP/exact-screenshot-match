@@ -229,6 +229,8 @@ function Index() {
   const shareOperation=useRef<NoteCopyOperation|null>(null);
   const [shareProgress,setShareProgress]=useState<{done:number;total:number;handoff:boolean;cancelling:boolean}|null>(null);
   const transferLock=useRef(false);
+  const previewOperation=useRef<NoteCopyOperation|null>(null);
+  const [previewProgress,setPreviewProgress]=useState<{done:number;total:number;cancelling:boolean}|null>(null);
   const importOperation=useRef<NoteCopyOperation|null>(null);
   const [importProgress,setImportProgress]=useState<{done:number;total:number;cancelling:boolean}|null>(null);
   const beginImport=(total:number)=>{
@@ -271,9 +273,9 @@ function Index() {
   // Google renders native ads above WebView; temporarily hide that overlay
   // while the popup is open so the popup remains readable and clickable.
   useEffect(() => {
-    setNativeAdDialogBlocked(drawerOpen || menuOpen || renameValue !== null || confirmDelete || Boolean(folderDialog) || exportDialog || Boolean(incomingWave) || Boolean(incomingBundle) || colorDialog || moveDialog || Boolean(reminderTarget) || Boolean(copyTarget) || copyBusy);
+    setNativeAdDialogBlocked(drawerOpen || menuOpen || renameValue !== null || confirmDelete || Boolean(folderDialog) || exportDialog || Boolean(incomingWave) || Boolean(incomingBundle) || colorDialog || moveDialog || Boolean(reminderTarget) || Boolean(copyTarget) || copyBusy || Boolean(previewProgress));
     return () => setNativeAdDialogBlocked(false);
-  }, [drawerOpen,menuOpen, renameValue, confirmDelete, folderDialog, exportDialog, incomingWave, incomingBundle, colorDialog, moveDialog, reminderTarget, copyTarget, copyBusy]);
+  }, [drawerOpen,menuOpen, renameValue, confirmDelete, folderDialog, exportDialog, incomingWave, incomingBundle, colorDialog, moveDialog, reminderTarget, copyTarget, copyBusy, previewProgress]);
 
   // Selection is scoped to the folder being viewed and to notes that still exist.
   useEffect(() => setSelected(new Set()), [activeFolder]);
@@ -668,16 +670,34 @@ function Index() {
       if(!file||transferLock.current||copyLock.current)return;
       transferLock.current=true;setTransferBusy(true);
       setReceiveFolder(activeFolder);setReturnTarget("");setBundleQuery("");setBundleFilter("all");
-      if(file.name.toLowerCase().endsWith(".zip")){
-        void inspectWaveNotesBundle(file)
-          .then(info=>{setIncomingWave(null);setBundleSelection(new Set(info.entries.map((_,i)=>i)));setIncomingBundle({file,titles:info.titles,originIds:info.originIds,entries:info.entries});})
-          .catch(error=>toast.error(error instanceof Error?error.message:"Архив Wave Notes повреждён"))
-          .finally(()=>{transferLock.current=false;setTransferBusy(false);});
-      }else{
-        void inspectWaveFile(file).then(info=>{setIncomingBundle(null);setIncomingWave({file,title:info.title,originId:info.originId,kind:info.kind,preview:info.preview,comparisonText:info.comparisonText,visibleLength:info.visibleLength,audioCount:info.audioCount,imageCount:info.imageCount,modifiedAt:info.modifiedAt});})
-          .catch(error=>toast.error(error instanceof Error?error.message:"Файл Wave Notes повреждён"))
-          .finally(()=>{transferLock.current=false;setTransferBusy(false);});
-      }
+      const operation=new NoteCopyOperation();
+      previewOperation.current=operation;
+      setPreviewProgress({done:0,total:0,cancelling:false});
+      const control={
+        checkpoint:()=>operation.checkpoint(),
+        onProgress:(done:number,total:number)=>setPreviewProgress(previous=>previous?{...previous,done,total}:previous)
+      };
+      void (async()=>{
+        try{
+          if(file.name.toLowerCase().endsWith(".zip")){
+            const info=await inspectWaveNotesBundle(file,control);
+            operation.checkpoint();
+            setIncomingWave(null);setBundleSelection(new Set(info.entries.map((_,i)=>i)));
+            setIncomingBundle({file,titles:info.titles,originIds:info.originIds,entries:info.entries});
+          }else{
+            const info=await inspectWaveFile(file,control);
+            operation.checkpoint();
+            setIncomingBundle(null);
+            setIncomingWave({file,title:info.title,originId:info.originId,kind:info.kind,preview:info.preview,comparisonText:info.comparisonText,visibleLength:info.visibleLength,audioCount:info.audioCount,imageCount:info.imageCount,modifiedAt:info.modifiedAt,paperStyle:info.paperStyle});
+          }
+        }catch(error){
+          if(operation.isCancelled)toast("Проверка файла отменена. Заметки не изменены.");
+          else toast.error(error instanceof Error?error.message:"Файл Wave Notes повреждён");
+        }finally{
+          previewOperation.current=null;setPreviewProgress(null);
+          transferLock.current=false;setTransferBusy(false);
+        }
+      })();
     });
     document.body.appendChild(picker);picker.click();
   };
@@ -1250,6 +1270,17 @@ function Index() {
           </nav>
         </SheetContent>
       </Sheet>
+      <Dialog open={Boolean(previewProgress)} onOpenChange={open=>{if(!open&&previewOperation.current?.cancel())setPreviewProgress(previous=>previous?{...previous,cancelling:true}:previous);}}>
+        <DialogContent className="max-w-sm rounded-2xl">
+          <DialogHeader><DialogTitle>Проверка файла Wave Notes</DialogTitle></DialogHeader>
+          <div role="status" className="grid gap-2 text-sm">
+            <span>{previewProgress?.cancelling?"Отмена проверки…":previewProgress?.total?"Проверено: "+previewProgress.done+" из "+previewProgress.total:"Чтение архива…"}</span>
+            {previewProgress?.total?<progress className="w-full" max={previewProgress.total} value={previewProgress.done}/>:<progress className="w-full"/>}
+          </div>
+          <p className="text-xs text-muted-foreground">До подтверждения импорта заметки и вложения не записываются.</p>
+          <DialogFooter><Button variant="outline" disabled={previewProgress?.cancelling} onClick={()=>{if(previewOperation.current?.cancel())setPreviewProgress(previous=>previous?{...previous,cancelling:true}:previous);}}>Отменить проверку</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog open={Boolean(incomingBundle)} onOpenChange={open=>{if(!open&&!transferBusy)setIncomingBundle(null)}}>
         <DialogContent className="max-w-sm rounded-2xl">
           <DialogHeader><DialogTitle>Получить несколько заметок Wave Notes</DialogTitle></DialogHeader>

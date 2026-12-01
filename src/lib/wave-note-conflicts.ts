@@ -57,6 +57,8 @@ export function returnedNoteComparison(local:Note,incoming:{comparisonText:strin
   return "Видимый текст совпадает. Скрытые ответы и вложения могут отличаться.";
  if(localText.length!==incoming.visibleLength)
   return "Видимый текст отличается по длине: на устройстве "+localText.length+", в файле "+incoming.visibleLength+" символов.";
+ if(incoming.visibleLength===received.length)
+  return "Видимый текст отличается. Проверьте обе версии перед заменой.";
  return "Видимый текст может отличаться. Проверьте обе версии перед заменой.";
 }
 
@@ -89,7 +91,8 @@ export function returnedMetadataDifferences(local:Note,incoming:{title:string;im
 
 export function returnedVisibleDifference(local:Note,incoming:{comparisonText:string;visibleLength:number}):{local:string;received:string}|null{
  if(local.kind==="pdf")return null;
- const a=Array.from(readableText(local.body||"").trim().slice(0,12000).replace(/[\uD800-\uDBFF]$/u,""));
+ const localText=readableText(local.body||"").trim();
+ const a=Array.from(localText.slice(0,12000).replace(/[\uD800-\uDBFF]$/u,""));
  const b=Array.from(incoming.comparisonText.replace(/[\uD800-\uDBFF]$/u,""));
  let at=0;
  while(at<a.length&&at<b.length&&a[at]===b[at])at++;
@@ -97,7 +100,7 @@ export function returnedVisibleDifference(local:Note,incoming:{comparisonText:st
  // A truncated preview ending at the first possible difference cannot
  // prove that the rest of the source differs.
  if(at===b.length&&incoming.visibleLength>incoming.comparisonText.length)return null;
- if(at===a.length&&readableText(local.body||"").trim().length>12000)return null;
+ if(at===a.length&&localText.length>12000)return null;
  const clip=(chars:string[])=>{const start=Math.max(0,at-32),end=Math.min(chars.length,at+64);return (start?"…":"")+chars.slice(start,end).join("")+(end<chars.length?"…":"");};
  return {local:clip(a),received:clip(b)};
 }

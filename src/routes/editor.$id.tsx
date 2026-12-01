@@ -487,9 +487,8 @@ function EditorPage() {
            editor.state.doc===original||!editor.state.selection.empty||
            slashAtSelection(editor.state.selection))return;
         if(deletion)mergeFittingAutoPage(editor);
-        else{
-          const result=splitWavePageByMeasuredHeight(editor,"page",true);
-          if(result&&result.added===0&&result.oversized>0)splitOversizedWaveParagraph(editor,true);
+        else if(!splitOversizedWaveParagraph(editor,true)){
+          splitWavePageByMeasuredHeight(editor,"page",true);
         }
       },350);
     };

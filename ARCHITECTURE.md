@@ -389,3 +389,8 @@ For the exact current stop point, prioritized open list, three-question transfer
 ### Авторазрез длинного абзаца и контраст бумаги 02.12.2026 (до CI)
 
 - splitOversizedWaveParagraph(editor,true) дополняет opt-in live split после нулевого разреза блоков; splitPageAtCaret сохраняет logical caret и storedMarks, autoLayout boundary. При обратном объединении абзацы остаются отдельными; не обещать полную физическую пагинацию. paperAppearance получает optional backdrop текущей темы, noteCaretColor учитывает прозрачность. inspectWaveFile возвращает нормализованное paperStyle для сравнения сохранённого базового оформления; архив/импорт/содержимое и Tape не меняются.
+
+### Отменяемый предпросмотр обмена и остаток страницы 02.12.2026 (до CI)
+
+- inspectWaveFile/inspectWaveNotesBundle принимают optional WaveImportControl; checkpoints при unpackWaveNotesBundle до/после внешнего ZIP и каждого manifest, onProgress только для read-only preview, staging сохраняет собственный счётчик. Отмена не публикует UI результата и не пишет данные. Новый модальный preview блокирует существующий native overlay. paperStyle передаётся в incomingWave, сравнение полного текста равной длины уточнено.
+- splitOversizedWaveParagraph при automatic использует начало активного листа по DOM первого блока, а не высоту одного абзаца; сохранение caret/stored marks и ограничений неизменно. Fallback прежний block split. Не заявлять полную физическую пагинацию сложных блоков.

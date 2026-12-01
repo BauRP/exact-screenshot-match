@@ -703,3 +703,16 @@ assert.equal(longState.doc.child(0).content.size+longState.selection.$from.paren
 assert.equal(undo(longState,tr=>{longState=longState.apply(tr);}),true);
 assert.ok(longState.doc.eq(liveDoc));
 assert.ok(editorUi.includes("splitOversizedWaveParagraph(editor,true)"));
+
+const partialDoc=schema.nodes.doc.create(null,[p("header"),p("one two three four five six")]);
+const partialStart=partialDoc.firstChild!.nodeSize;
+let partialState=EditorState.create({schema,doc:partialDoc,selection:TextSelection.create(partialDoc,partialDoc.content.size-1),plugins:[history()]});
+const partialEditor={isEditable:true,isDestroyed:false,get state(){return partialState;},view:{composing:false,dom:{clientWidth:210},
+ nodeDOM:(pos:number)=>({nodeType:1,getBoundingClientRect:()=>pos===0?{top:0,bottom:170,width:210,height:170}:{top:180,bottom:400,width:210,height:220}}),
+ coordsAtPos:(pos:number)=>({top:180+(pos-partialStart-1)*8,bottom:195+(pos-partialStart-1)*8}),
+ dispatch(tr:any){partialState=partialState.apply(tr);}}} as any;
+assert.equal(splitOversizedWaveParagraph(partialEditor,true),true);
+assert.equal(partialState.doc.textContent,partialDoc.textContent);
+assert.equal(partialState.doc.child(2).attrs.autoLayout,true);
+assert.equal(undo(partialState,tr=>{partialState=partialState.apply(tr);}),true);
+assert.ok(partialState.doc.eq(partialDoc));

@@ -44,3 +44,6 @@ assert.ok(home.includes("returnedVisibleDifference(returnedOriginal,incomingWave
 const styledVersion={...version("origin",1),style:{background:"#000000",paperMood:"solid" as const,paperRule:"plain" as const,color:"#FFFFFF"}};
 assert.deepEqual(returnedMetadataDifferences(styledVersion,{title:"origin",imageCount:0,audioCount:0,paperStyle:{}}),[]);
 assert.deepEqual(returnedMetadataDifferences(styledVersion,{title:"origin",imageCount:0,audioCount:0,paperStyle:{background:"#FDE68A",paperMood:"sage",paperRule:"grid",color:"#18181B"}}),["Цвет листа отличается","Тема листа отличается","Разметка листа отличается","Основной цвет текста отличается"]);
+
+assert.equal(returnedNoteComparison({...version("origin",1),body:"<p>abc</p>"},{comparisonText:"abd",visibleLength:3}),"Видимый текст отличается. Проверьте обе версии перед заменой.");
+assert.ok(home.includes("paperStyle:info.paperStyle"));

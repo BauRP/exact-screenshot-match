@@ -128,3 +128,15 @@ assert.equal(unicodeComparison.visibleLength,12001);
 const styledPreview=await inspectWaveFile(make({note:{...base.note,style:{background:"#FDE68A",paperMood:"sage",paperRule:"grid",color:"#18181B"}}}));
 assert.equal(styledPreview.paperStyle.paperRule,"grid");
 assert.equal(styledPreview.paperStyle.background,"#FDE68A");
+
+let stopPreview=false;
+const previewCounts:number[]=[];
+await assert.rejects(inspectWaveNotesBundle(bundle,{
+ checkpoint:()=>{if(stopPreview)throw Error("preview-cancelled");},
+ onProgress:(done,total)=>{assert.equal(total,2);previewCounts.push(done);stopPreview=true;}
+}),/preview-cancelled/);
+assert.deepEqual(previewCounts,[1]);
+await assert.rejects(inspectWaveFile(make({}),{checkpoint:()=>{throw Error("preview-cancelled");}}),/preview-cancelled/);
+const fullPreviewCounts:number[]=[];
+await inspectWaveNotesBundle(bundle,{checkpoint:()=>{},onProgress:(done,total)=>{assert.equal(total,2);fullPreviewCounts.push(done);}});
+assert.deepEqual(fullPreviewCounts,[1,2]);

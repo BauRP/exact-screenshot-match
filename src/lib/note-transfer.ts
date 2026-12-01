@@ -116,8 +116,12 @@ function parseManifest(files:Record<string,Uint8Array>):Envelope{
 }
 /** Preview only: untrusted attachments are not stored and all concealed
  * Tape text is stripped before the user chooses a conflict resolution. */
-export async function inspectWaveFile(file:File):Promise<{title:string;originId:string;kind:"note"|"pdf";containsPdf:boolean;audioCount:number;imageCount:number;preview:string;comparisonText:string;visibleLength:number;modifiedAt:number|null;paperStyle:NonNullable<Note["style"]>}>{
+export async function inspectWaveFile(file:File,control?:WaveImportControl):Promise<{title:string;originId:string;kind:"note"|"pdf";containsPdf:boolean;audioCount:number;imageCount:number;preview:string;comparisonText:string;visibleLength:number;modifiedAt:number|null;paperStyle:NonNullable<Note["style"]>}>{
+ control?.checkpoint();
  const envelope=parseManifest(await unpack(file));
+ control?.checkpoint();
+ control?.onProgress?.(1,1);
+ control?.checkpoint();
  // Only visible text may enter the import preview or comparison; the full
  // .wnote remains unchanged and keeps its own concealed Tape data.
  const visible=envelope.note.kind==="pdf"?"":readableText(envelope.note.body||"").trim();
@@ -249,13 +253,16 @@ async function shareWaveBlob(blob:Blob,name:string,title:string,control?:WaveSha
 }
 /** Validate the entire outer archive and every embedded .wnote BEFORE
  * creating a single media file or changing the notes database. */
-async function unpackWaveNotesBundle(file:Blob):Promise<Array<{files:Record<string,Uint8Array>;manifest:Envelope}>>{
+async function unpackWaveNotesBundle(file:Blob,control?:WaveImportControl):Promise<Array<{files:Record<string,Uint8Array>;manifest:Envelope}>>{
+ control?.checkpoint();
  const outer=await unpack(file);
+ control?.checkpoint();
  const names=Object.keys(outer).sort();
  if(names.length<2||names.length>10)throw Error("Архив должен содержать от 2 до 10 заметок");
  const prepared:Array<{files:Record<string,Uint8Array>;manifest:Envelope}>=[];
  let remaining=LIMIT;
  for(let i=0;i<names.length;i++){
+  control?.checkpoint();
   const expected="WaveNotes-"+String(i+1).padStart(2,"0")+".wnote";
   if(names[i]!==expected)throw Error("Неожиданное имя файла в архиве заметок");
   const bytes=outer[names[i]];
@@ -264,13 +271,15 @@ async function unpackWaveNotesBundle(file:Blob):Promise<Array<{files:Record<stri
   remaining-=Object.values(files).reduce((sum,entry)=>sum+entry.byteLength,0);
   if(remaining<0)throw Error("Распакованные заметки превышают общий предел 80 МБ");
   prepared.push({files,manifest:parseManifest(files)});
+  control?.onProgress?.(i+1,names.length);
+  control?.checkpoint();
  }
  return prepared;
 }
 /** Preview metadata only; concealed Tape bodies are not disclosed. */
 export type WaveBundleEntry={title:string;originId:string;kind:"note"|"pdf";audioCount:number;imageCount:number};
-export async function inspectWaveNotesBundle(file:File):Promise<{titles:string[];originIds:string[];count:number;entries:WaveBundleEntry[]}>{
- const all=await unpackWaveNotesBundle(file);
+export async function inspectWaveNotesBundle(file:File,control?:WaveImportControl):Promise<{titles:string[];originIds:string[];count:number;entries:WaveBundleEntry[]}>{
+ const all=await unpackWaveNotesBundle(file,control);
  const entries=all.map(({manifest:p}):WaveBundleEntry=>({title:p.note.title,originId:p.originId,kind:p.hasPdf?"pdf":"note",audioCount:p.audioIds.length,imageCount:p.imageIds?.length??0}));
  return {titles:entries.map(entry=>entry.title),originIds:entries.map(entry=>entry.originId),count:entries.length,entries};
 }
@@ -343,7 +352,7 @@ async function stageReceivedNote(
  * staged images/audio/PDFs are reclaimed. No conflict is auto-merged. */
 export async function receiveWaveNotesBundle(file:File,folderId:string,indices?:readonly number[],beforeCommit?:()=>void,control?:WaveImportControl):Promise<Note[]>{
  control?.checkpoint();
- const all=await unpackWaveNotesBundle(file);
+ const all=await unpackWaveNotesBundle(file,control?{checkpoint:control.checkpoint}:undefined);
  control?.checkpoint();
  const chosen=selectedWaveBundleIndices(all.length,indices);
  const created:StagedIds={audio:[],images:[],pdf:[]};

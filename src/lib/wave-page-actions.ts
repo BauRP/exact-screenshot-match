@@ -774,12 +774,26 @@ export function splitOversizedWaveParagraph(editor:Editor,automatic=false):boole
  const element=view.nodeDOM(from),width=view.dom.clientWidth;
  if(!element||element.nodeType!==1||width<100||width>10000)return false;
  const rect=(element as Element).getBoundingClientRect(),height=width*297/210;
- if(!Number.isFinite(rect.top)||!Number.isFinite(rect.bottom)||rect.bottom-rect.top<=height)return false;
+ if(!Number.isFinite(rect.top)||!Number.isFinite(rect.bottom))return false;
+ let sheetTop=rect.top;
+ if(automatic){
+  const ranges=topLevelPageRanges(doc),active=singleSelectedPageIndex(ranges,selection);
+  if(active===undefined)return false;
+  const firstPos=ranges[active].bodyStart;
+  if(firstPos!==from){
+   const firstElement=view.nodeDOM(firstPos);
+   if(!firstElement||firstElement.nodeType!==1)return false;
+   const firstRect=(firstElement as Element).getBoundingClientRect();
+   if(!Number.isFinite(firstRect.top)||firstRect.top>rect.top||firstRect.width<=0||firstRect.height<=0)return false;
+   sheetTop=firstRect.top;
+  }
+ }
+ if(rect.bottom-sheetTop<=height||rect.top>=sheetTop+height)return false;
  try{
   // Reserve one line at the lower edge, using actual caret bounds rather
   // than guessing character width. Choose a boundary in the same paragraph.
   const first=view.coordsAtPos(from+1),lineHeight=Math.max(12,first.bottom-first.top);
-  const offset=measuredParagraphOffset(text,rect.top+height-lineHeight,n=>view.coordsAtPos(from+1+n,1).top);
+  const offset=measuredParagraphOffset(text,sheetTop+height-lineHeight,n=>view.coordsAtPos(from+1+n,1).top);
   if(offset===null||editor.state.doc!==doc)return false;
   return splitPageAtCaret(editor,from+1+offset,automatic);
  }catch{return false;}
