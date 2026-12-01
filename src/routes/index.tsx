@@ -225,6 +225,21 @@ function Index() {
   const [copyProgress,setCopyProgress]=useState({done:0,total:0,cancelling:false});
   const [transferBusy,setTransferBusy]=useState(false);
   const transferLock=useRef(false);
+  const importOperation=useRef<NoteCopyOperation|null>(null);
+  const [importProgress,setImportProgress]=useState<{done:number;total:number;cancelling:boolean}|null>(null);
+  const beginImport=(total:number)=>{
+    const operation=new NoteCopyOperation();
+    importOperation.current=operation;
+    setImportProgress({done:0,total,cancelling:false});
+    return {operation,control:{
+      checkpoint:()=>operation.checkpoint(),
+      onProgress:(done:number,total:number)=>setImportProgress(previous=>previous?{...previous,done,total}:previous)
+    }};
+  };
+  const endImport=()=>{importOperation.current=null;setImportProgress(null);};
+  const cancelImport=()=>{
+    if(importOperation.current?.cancel())setImportProgress(previous=>previous?{...previous,cancelling:true}:previous);
+  };
   const [receiveFolder,setReceiveFolder]=useState("all");
   const [bundleSelection,setBundleSelection]=useState<Set<number>>(new Set());
   const [bundleQuery,setBundleQuery]=useState("");
@@ -649,15 +664,16 @@ function Index() {
   const doImportBundle=async()=>{
     if(!incomingBundle||transferLock.current||copyLock.current||!bundleSelection.size)return;
     transferLock.current=true;setTransferBusy(true);
+    const {operation,control}=beginImport(bundleSelection.size);
     try{
       if(!folderExists(receiveFolder))throw Error("Папка больше не существует. Выберите другую.");
       const imported=await receiveWaveNotesBundle(incomingBundle.file,receiveFolder,[...bundleSelection],()=>{
         if(!folderExists(receiveFolder))throw Error("Папка была удалена. Выберите другую.");
-      });
+      },control);
       setIncomingBundle(null);
       toast.success("Получено заметок: "+imported.length);
-    }catch(error){toast.error(error instanceof Error?error.message:"Не удалось получить архив заметок");}
-    finally{transferLock.current=false;setTransferBusy(false);}
+    }catch(error){if(operation.isCancelled)toast("Импорт отменён. Сохранённые заметки не изменены.");else toast.error(error instanceof Error?error.message:"Не удалось получить архив заметок");}
+    finally{endImport();transferLock.current=false;setTransferBusy(false);}
   };
   const visibleBundleRows=useMemo(()=>filterWaveBundleEntries(incomingBundle?.entries??[],notes,bundleQuery,bundleFilter),[incomingBundle,notes,bundleQuery,bundleFilter]);
   const visibleBundleSelected=visibleBundleRows.filter(row=>bundleSelection.has(row.index)).length;
@@ -670,6 +686,7 @@ function Index() {
       toast.error("Для PDF или без исходной заметки можно сохранить отдельную копию");return;
     }
     transferLock.current=true;setTransferBusy(true);
+    const {operation,control}=beginImport(1);
     let copySaved=false;
     try{
       // Import to a fresh ID first. Original remains intact if attachment
@@ -677,7 +694,7 @@ function Index() {
       if(!folderExists(receiveFolder))throw Error("Папка больше не существует. Выберите другую.");
       const incoming=await receiveWaveNote(incomingWave.file,receiveFolder,()=>{
         if(!folderExists(receiveFolder))throw Error("Папка была удалена. Выберите другую.");
-      });
+      },control);
       copySaved=true;
       if(mode==="copy"){
         toast.success("Заметка получена как отдельная копия");
@@ -696,9 +713,10 @@ function Index() {
       setIncomingWave(null);
     }catch(error){
       if(copySaved){setIncomingWave(null);toast.error("Полученная копия сохранена. Замена исходной версии не выполнена. "+(error instanceof Error?error.message:""));}
+      else if(operation.isCancelled)toast("Импорт отменён. Сохранённые заметки не изменены.");
       else toast.error(error instanceof Error?error.message:"Не удалось получить заметку");
     }
-    finally{transferLock.current=false;setTransferBusy(false);}
+    finally{endImport();transferLock.current=false;setTransferBusy(false);}
   };
   const doExportSelected=async(format:NoteExportFormat)=>{
     if(transferLock.current||copyLock.current||!selectedNotes.length||selectedNotes.length>10||selectedNotes.some(note=>note.kind==="pdf"))return;
@@ -1239,6 +1257,11 @@ function Index() {
               </label>)}
           </div>
           <p className="text-xs text-muted-foreground">Скрытые ответы Tape не выводятся в просмотре. При ошибке импорта ни одна новая заметка не будет записана.</p>
+          {importProgress&&<div role="status" className="grid gap-2 text-xs">
+            <span>{importProgress.cancelling?"Отмена и очистка временных вложений…":"Подготовлено заметок: "+importProgress.done+" из "+importProgress.total}</span>
+            <progress className="w-full" max={Math.max(1,importProgress.total)} value={importProgress.done}/>
+            <Button variant="outline" disabled={importProgress.cancelling} onClick={cancelImport}>Отменить импорт</Button>
+          </div>}
           <DialogFooter>
             <Button variant="outline" disabled={transferBusy} onClick={()=>setIncomingBundle(null)}>Отмена</Button>
             <Button disabled={transferBusy||!bundleSelection.size} onClick={()=>void doImportBundle()}>{bundleSelection.size===incomingBundle?.entries.length?"Получить все заметки":"Получить выбранные"}</Button>
@@ -1281,6 +1304,11 @@ function Index() {
           <p className="text-xs text-muted-foreground">
             {returnedOriginal ? "Найдена исходная заметка. Можно сохранить копию, объединить обе версии или заменить исходную с созданием резервной копии." : returnCandidates.length>1?"Найдено несколько версий. Выберите нужную для сравнения или сохраните отдельную копию.":"Исходная заметка не найдена. Полученный файл будет сохранён отдельно; другие заметки не изменятся."}
           </p>
+          {importProgress&&<div role="status" className="grid gap-2 text-xs">
+            <span>{importProgress.cancelling?"Отмена и очистка временных вложений…":"Подготовлено заметок: "+importProgress.done+" из "+importProgress.total}</span>
+            <progress className="w-full" max={Math.max(1,importProgress.total)} value={importProgress.done}/>
+            <Button variant="outline" disabled={importProgress.cancelling} onClick={cancelImport}>Отменить импорт</Button>
+          </div>}
           <DialogFooter>
             <Button variant="outline" disabled={transferBusy} onClick={()=>setIncomingWave(null)}>Отмена</Button>
             <Button disabled={transferBusy} onClick={()=>void doImportWave("copy")}>Сохранить копию</Button>

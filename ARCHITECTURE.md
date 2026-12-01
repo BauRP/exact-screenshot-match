@@ -348,3 +348,8 @@ For the exact current stop point, prioritized open list, three-question transfer
 
 - rememberNotePage/recalledNotePage: ограниченный сеансовый кэш ID/updatedAt/page/pageCount; записывается после durable save, восстанавливается один раз после загрузки редактора. navigateWavePage с focus=false не вызывает клавиатуру и не меняет документ/history.
 - PaperRule расширен linedWide/gridFine/gridWide, общий валидатор и сохранение style.paperRule; paperAppearance использует отдельные размеры слоёв и прежний контраст. Экспорт и PDF разметка не изменены.
+
+### Точный возврат курсора и отменяемый импорт 01.12.2026 (до CI)
+
+- rememberNotePage хранит опциональную caret position в ограниченной session map. restoreRememberedNotePage проверяет версию, границы страницы, textblock и отсутствие скрытого/свёрнутого контента; dispatch без history/focus, иначе начало страницы. Нет записи метаданных на диск.
+- WaveImportControl передаёт checkpoint/onProgress через unpack/stageReceivedNote в оба receive API. При отмене до durable publication существующий cleanupStagedNotes удаляет только новые вложения. Оригинал не изменяется. Диалоги импорта отображают прогресс, блокируют повторный старт, позволяют отмену. Схема архива и заметок сохранена.

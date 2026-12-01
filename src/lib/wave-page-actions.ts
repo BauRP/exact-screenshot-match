@@ -612,15 +612,15 @@ export function removeEmptyWavePageRange(editor:Editor,first:number,last:number)
 /** Session-only page memory, matching the saved version and its actual
  * document structure. No note content or cursor data is written to disk.
  * Bounded to avoid retaining a growing set of note IDs. */
-type RememberedNotePage={updatedAt:number;page:number;pageCount:number};
+type RememberedNotePage={updatedAt:number;page:number;pageCount:number;caret?:number};
 const recentNotePages=new Map<string,RememberedNotePage>();
 const NOTE_PAGE_MEMORY_MAX=100;
-export function rememberNotePage(id:string,updatedAt:number,page:number,pageCount:number):void{
+export function rememberNotePage(id:string,updatedAt:number,page:number,pageCount:number,caret?:number):void{
  if(!/^[\w-]{1,128}$/.test(id)||!Number.isFinite(updatedAt)||
   !Number.isSafeInteger(pageCount)||pageCount<1||!Number.isSafeInteger(page)||page<0||page>=pageCount)return;
  recentNotePages.delete(id);
  if(recentNotePages.size>=NOTE_PAGE_MEMORY_MAX)recentNotePages.delete(recentNotePages.keys().next().value!);
- recentNotePages.set(id,{updatedAt,page,pageCount});
+ recentNotePages.set(id,{updatedAt,page,pageCount,caret:typeof caret==="number"&&Number.isSafeInteger(caret)&&caret>=0?caret:undefined});
 }
 export function recalledNotePage(id:string,updatedAt:number,pageCount:number):number{
  const remembered=recentNotePages.get(id);
@@ -629,6 +629,23 @@ export function recalledNotePage(id:string,updatedAt:number,pageCount:number):nu
 /** Restoring a page is navigation, not editing or a keyboard request. */
 export function restoreRememberedNotePage(editor:Editor,id:string,updatedAt:number):boolean{
  if(editor.isDestroyed)return false;
- const index=recalledNotePage(id,updatedAt,topLevelPageRanges(editor.state.doc).length);
+ const {state,view}=editor,{doc}=state,pages=topLevelPageRanges(doc);
+ const index=recalledNotePage(id,updatedAt,pages.length),remembered=recentNotePages.get(id);
+ if(remembered&&remembered.updatedAt===updatedAt&&remembered.pageCount===pages.length&&remembered.caret!==undefined){
+  const pos=remembered.caret,page=pages[index];
+  if(page&&pos>=page.bodyStart&&pos<page.end&&pos<=doc.content.size){
+   const resolved=doc.resolve(pos);
+   // Never reactivate a range, a concealed answer or a folded-away caret.
+   let visible=resolved.parent.isTextblock&&!resolved.marks().some(mark=>mark.type.name==="waveTape");
+   for(let depth=1;visible&&depth<=resolved.depth;depth++){
+    const ancestor=resolved.node(depth);
+    if(ancestor.type.name==="waveFold"&&ancestor.attrs.collapsed===true)visible=false;
+   }
+   if(visible){
+    view.dispatch(state.tr.setSelection(TextSelection.create(doc,pos)).setMeta("addToHistory",false).scrollIntoView());
+    return true;
+   }
+  }
+ }
  return index>0&&navigateWavePage(editor,index,"start",false);
 }

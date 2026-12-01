@@ -553,4 +553,22 @@ assert.equal(restoreRememberedNotePage(restorePageEditor,"saved-note",101),false
 for(let i=0;i<100;i++)rememberNotePage("test-memory-"+i,100,1,2);
 assert.equal(recalledNotePage("saved-note",100,5),0);
 assert.ok(editorUi.includes("restoreRememberedNotePage(editor,note.id,note.updatedAt)"));
-assert.ok(editorUi.includes("rememberNotePage(savedNote.id,savedNote.updatedAt,savedPage,savedPageCount)"));
+assert.ok(editorUi.includes("rememberNotePage(savedNote.id,savedNote.updatedAt,savedPage,savedPageCount,savedCaret)"));
+
+const caretDoc=schema.nodes.doc.create(null,[p("First"),page("Second"),p("abcdef")]);
+let caretState=EditorState.create({schema,doc:caretDoc,plugins:[history()]});
+const caretEditor={isDestroyed:false,isEditable:true,get state(){return caretState;},view:{dispatch(tr:any){assert.equal(tr.getMeta("addToHistory"),false);caretState=caretState.apply(tr);},focus(){throw Error("Keyboard must stay closed");}}} as any;
+const caretPos=topLevelPageRanges(caretDoc)[1].bodyStart+3;
+rememberNotePage("caret-note",10,1,2,caretPos);
+assert.equal(restoreRememberedNotePage(caretEditor,"caret-note",10),true);
+assert.equal(caretState.selection.from,caretPos);
+assert.equal(caretState.selection.empty,true);
+assert.ok(caretState.doc.eq(caretDoc));
+assert.equal(undo(caretState),false);
+rememberNotePage("caret-note",10,0,2,3);
+assert.equal(restoreRememberedNotePage(caretEditor,"caret-note",10),true);
+assert.equal(caretState.selection.from,3);
+rememberNotePage("caret-note",10,1,2,9999);
+assert.equal(restoreRememberedNotePage(caretEditor,"caret-note",10),true);
+assert.equal(noteCurrentPage(caretState.doc,caretState.selection.from),2);
+assert.equal(restoreRememberedNotePage(caretEditor,"caret-note",11),false);

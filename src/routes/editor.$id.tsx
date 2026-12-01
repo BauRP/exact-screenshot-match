@@ -714,6 +714,7 @@ function EditorPage() {
     const body = editor?.getHTML() ?? "";
     const savedPage=editor?noteCurrentPage(editor.state.doc,editor.state.selection.from)-1:0;
     const savedPageCount=editor?notePagePositions(editor.state.doc).length:1;
+    const savedCaret=editor?.state.selection.empty&&editor.state.selection.$from.parent.isTextblock?editor.state.selection.from:undefined;
     const plain = (editor?.getText() ?? "").trim();
     const hasImages=imageIdsInHtml(body).length>0;
     const hasAudio=audioIdsInHtml(body).length>0;
@@ -776,7 +777,7 @@ function EditorPage() {
 
     committedNoteRef.current=true;
     const savedNote=getNote(savedNoteId);
-    if(savedNote&&savedNote.body===body)rememberNotePage(savedNote.id,savedNote.updatedAt,savedPage,savedPageCount);
+    if(savedNote&&savedNote.body===body)rememberNotePage(savedNote.id,savedNote.updatedAt,savedPage,savedPageCount,savedCaret);
     await cleanupNewAudio(audioIdsInHtml(body));
     const keepImages=new Set(imageIdsInHtml(body));
     await Promise.allSettled([...createdImageIdsRef.current].filter(id=>!keepImages.has(id)).map(id=>deleteImageFile(id)));

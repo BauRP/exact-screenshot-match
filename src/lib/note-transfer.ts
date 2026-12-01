@@ -264,6 +264,9 @@ export function selectedWaveBundleIndices(count:number,indices?:readonly number[
     indices.some(i=>!Number.isSafeInteger(i)||i<0||i>=count))throw Error("Выберите заметки из архива");
  return [...indices].sort((a,b)=>a-b);
 }
+/** Import control only applies before the durable commit. Checkpoints are
+ * synchronous; cancelling never modifies an existing note or published copy. */
+export type WaveImportControl={checkpoint:()=>void;onProgress?:(done:number,total:number)=>void};
 type StagedIds={audio:string[];images:string[];pdf:string[]};
 async function cleanupStagedNotes(created:StagedIds):Promise<void>{
  await Promise.allSettled([
@@ -275,16 +278,19 @@ async function cleanupStagedNotes(created:StagedIds):Promise<void>{
 /** Stage attachments without publishing a note. Each fresh ID is tracked
  * before an IDB await so failed acknowledgements are also reclaimed. */
 async function stageReceivedNote(
- files:Record<string,Uint8Array>,p:Envelope,folderId:string,created:StagedIds
+ files:Record<string,Uint8Array>,p:Envelope,folderId:string,created:StagedIds,control?:WaveImportControl
 ):Promise<Note>{
+ control?.checkpoint();
  const audioMap=new Map<string,string>(),imageMap=new Map<string,string>();
  for(const old of p.audioIds){
+  control?.checkpoint();
   const fresh=crypto.randomUUID(),bytes=files["audio/"+old+".blob"];
   created.audio.push(fresh);
   await saveNewAudioFile(fresh,new Blob([bytes.slice().buffer],{type:transferAudioMime(bytes,p.audioTypes?.[old])}));
   audioMap.set(old,fresh);
  }
  for(const old of p.imageIds||[]){
+  control?.checkpoint();
   const fresh=crypto.randomUUID(),bytes=files["images/"+old+".blob"];
   created.images.push(fresh);
   await saveNewImageFile(fresh,imageBlobFromBytes(bytes));
@@ -292,9 +298,11 @@ async function stageReceivedNote(
  }
  const body=rewriteNoteAttachmentIds(p.note.body,audioMap,imageMap),id=crypto.randomUUID();
  if(p.hasPdf){
+  control?.checkpoint();
   created.pdf.push(id);
   await saveNewPdfFile(id,files["document.pdf"].slice().buffer);
  }
+ control?.checkpoint();
  return {...p.note,id,originId:p.originId,body,folderId,
   title:copyTitleWithSuffix(p.note.title," — получено"),createdAt:Date.now(),updatedAt:Date.now(),
   pinned:false,manualOrder:undefined};
@@ -302,13 +310,20 @@ async function stageReceivedNote(
 /** Import all 2–10 editable .wnote entries with ONE durable note-list write.
  * If any stage or the final write fails, originals stay untouched, and
  * staged images/audio/PDFs are reclaimed. No conflict is auto-merged. */
-export async function receiveWaveNotesBundle(file:File,folderId:string,indices?:readonly number[],beforeCommit?:()=>void):Promise<Note[]>{
+export async function receiveWaveNotesBundle(file:File,folderId:string,indices?:readonly number[],beforeCommit?:()=>void,control?:WaveImportControl):Promise<Note[]>{
+ control?.checkpoint();
  const all=await unpackWaveNotesBundle(file);
+ control?.checkpoint();
  const chosen=selectedWaveBundleIndices(all.length,indices);
  const created:StagedIds={audio:[],images:[],pdf:[]};
  try{
   const notes:Note[]=[];
-  for(const index of chosen){const item=all[index];notes.push(await stageReceivedNote(item.files,item.manifest,folderId,created));}
+  for(const index of chosen){
+   control?.checkpoint();
+   const item=all[index];notes.push(await stageReceivedNote(item.files,item.manifest,folderId,created,control));
+   control?.onProgress?.(notes.length,chosen.length);
+  }
+  control?.checkpoint();
   beforeCommit?.();
   return createNotesBatch(notes);
  }catch(error){
@@ -316,11 +331,15 @@ export async function receiveWaveNotesBundle(file:File,folderId:string,indices?:
   throw error;
  }
 }
-export async function receiveWaveNote(file:File,folderId:string,beforeCommit?:()=>void):Promise<Note>{
+export async function receiveWaveNote(file:File,folderId:string,beforeCommit?:()=>void,control?:WaveImportControl):Promise<Note>{
+ control?.checkpoint();
  const files=await unpack(file),p=parseManifest(files);
+ control?.checkpoint();
  const created:StagedIds={audio:[],images:[],pdf:[]};
  try{
-  const note=await stageReceivedNote(files,p,folderId,created);
+  const note=await stageReceivedNote(files,p,folderId,created,control);
+  control?.onProgress?.(1,1);
+  control?.checkpoint();
   beforeCommit?.();
   return createNote(note);
  }

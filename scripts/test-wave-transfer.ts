@@ -11,9 +11,14 @@ assert.ok(db.includes('originId?: string'));
 assert.ok(home.includes('aria-label="Поделиться редактируемой заметкой"'));
 assert.ok(home.includes("Получить заметку Wave Notes"));
 assert.ok(home.includes("Сохранить копию"));
-assert.ok(body.includes("const note=await stageReceivedNote(files,p,folderId,created)")&&body.includes("beforeCommit?.();\n  return createNote(note);"),
+assert.ok(body.includes("const note=await stageReceivedNote(files,p,folderId,created,control)")&&body.includes("beforeCommit?.();\n  return createNote(note);"),
  "Single import uses the validated staged-note path");
 assert.ok(body.includes("return createNotesBatch(notes)"),
  "Multiple imports use one atomic note-list transaction");
 assert.ok(!body.includes("updateNote("),"Imported files must never overwrite records");
 console.log("Self-contained Wave Notes exchange format and non-destructive import verified");
+
+assert.ok(home.includes("Отменить импорт"));
+assert.ok(home.includes("operation.isCancelled"));
+assert.ok(body.includes("control?.checkpoint();\n  beforeCommit?.();"));
+assert.ok(body.includes("await cleanupStagedNotes(created);"));

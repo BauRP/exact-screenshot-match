@@ -1,6 +1,6 @@
 import {strict as assert} from "node:assert";
 import {zipSync,strToU8} from "fflate";
-import {inspectWaveFile,makeWaveNote,transferAudioMime,inspectWaveNotesBundle,selectedWaveBundleIndices,filterWaveBundleEntries} from "../src/lib/note-transfer";
+import {inspectWaveFile,makeWaveNote,transferAudioMime,inspectWaveNotesBundle,selectedWaveBundleIndices,filterWaveBundleEntries,receiveWaveNote,receiveWaveNotesBundle} from "../src/lib/note-transfer";
 import type {Note} from "../src/lib/notes-store";
 
 const base={
@@ -90,3 +90,19 @@ assert.deepEqual(filterWaveBundleEntries(manifestRows,[existingNote],"фото",
 assert.deepEqual(filterWaveBundleEntries(manifestRows,[{...existingNote,kind:"pdf"}],"","existing"),[]);
 assert.deepEqual(filterWaveBundleEntries(manifestRows,[existingNote],"missing","all"),[]);
 assert.deepEqual(filterWaveBundleEntries(manifestRows,[existingNote],"","note").map(r=>r.index),[0,1]);
+
+let reachedCommit=false,cancelled=false;
+const check=()=>{if(cancelled)throw Error("cancel-test");};
+const stagedCounts:number[]=[];
+await assert.rejects(receiveWaveNotesBundle(bundle,"all",[0,1],()=>{reachedCommit=true;},{
+ checkpoint:check,onProgress:(done,total)=>{assert.equal(total,2);stagedCounts.push(done);cancelled=true;}
+}),/cancel-test/);
+assert.deepEqual(stagedCounts,[1]);
+assert.equal(reachedCommit,false);
+cancelled=false;
+await assert.rejects(receiveWaveNote(make({}),"all",()=>{reachedCommit=true;},{
+ checkpoint:check,onProgress:(done,total)=>{assert.equal(done,1);assert.equal(total,1);cancelled=true;}
+}),/cancel-test/);
+assert.equal(reachedCommit,false);
+await assert.rejects(receiveWaveNote(make({}),"all",()=>{reachedCommit=true;},{checkpoint:check}),/cancel-test/);
+assert.equal(reachedCommit,false);
