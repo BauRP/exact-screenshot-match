@@ -16,7 +16,7 @@ for(const token of ["element.style.backgroundColor","out.style.backgroundColor=h
  "out.style.fontSize=size","out.style.fontWeight=\"bold\"",
  'out.style.fontStyle="italic"',"out.style.textDecorationLine=line",
  'const highlight=safeClipboardColor(element.style.backgroundColor)',
- 'if(/^(?:[8-9]|[1-6][0-9]|7[0-2])px$/.test(size))']){
+ 'const size=safeClipboardFontSize(element.style.fontSize)','if(size)out.style.fontSize=size']){
  assert.ok(paste.includes(token),token);
 }
 assert.ok(!paste.includes("out.style.cssText"),"Never paste arbitrary clipboard styles");
@@ -86,3 +86,5 @@ assert.equal(safeClipboardFontSize("55pt"),"");
 assert.equal(safeClipboardFontSize("calc(12px)"),"");
 assert.ok(paste.includes("clipboardVisibleText(element)"));
 assert.ok(paste.includes('copy.querySelectorAll("[data-wave-tape]")'));
+
+for(const [input,expected] of [["8px","8px"],["72px","72px"],["6pt","8px"],["7.99px",""],["72.01px",""],["-12px",""],["100%",""],["1e1px",""],["12px; color:red",""]])assert.equal(safeClipboardFontSize(input),expected,input);

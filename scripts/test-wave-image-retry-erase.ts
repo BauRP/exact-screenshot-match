@@ -58,3 +58,9 @@ assert.ok(image.includes("drag.align===align"));
 assert.ok(image.includes("},[id,width,align,annotating,editor.isEditable]);"));
 
 assert.ok(image.includes("event.nativeEvent.isComposing||event.keyCode===229"),"Confirming a composed photo description must not blur the field");
+
+import {exactPhotoWidth} from "../src/lib/wave-image-resize";
+for(const value of ["120","321","720"])assert.equal(exactPhotoWidth(value),Number(value));
+for(const value of ["119","721","","3e2","320.5","0320","-200","Infinity",320])assert.equal(exactPhotoWidth(value),null);
+assert.ok(image.includes('aria-label="Точная ширина фотографии в пикселях"'));
+assert.ok(image.includes("exactPhotoWidth(event.currentTarget.value)"));

@@ -129,6 +129,15 @@ export async function inspectWaveFile(file:File):Promise<{title:string;originId:
 }
 export type WaveShareControl={checkpoint:()=>void;onProgress?:(done:number,total:number)=>void;onHandoff?:()=>void};
 export async function makeWaveNote(note:Note,control?:WaveShareControl):Promise<Blob>{
+ return (await buildWaveNote(note,control,LIMIT)).blob;
+}
+/** Shared uncompressed budget mirrors the receiving ZIP guard. */
+export function remainingWaveBundleBytes(remaining:number,used:number):number{
+ if(!Number.isSafeInteger(remaining)||remaining<0||remaining>LIMIT||!Number.isSafeInteger(used)||used<0||used>remaining)
+  throw Error("Распакованные заметки превышают общий предел 80 МБ");
+ return remaining-used;
+}
+async function buildWaveNote(note:Note,control:WaveShareControl|undefined,budget:number):Promise<{blob:Blob;expandedBytes:number}>{
  control?.checkpoint();
  const audioIds=audioIdsInHtml(note.body);
  const imageIds=imageIdsInHtml(note.body);
@@ -139,7 +148,7 @@ export async function makeWaveNote(note:Note,control?:WaveShareControl):Promise<
  const files:Record<string,Uint8Array>={},audioTypes:Record<string,string>={};
  let totalBytes=0;
  const add=(path:string,bytes:Uint8Array)=>{
-  if(bytes.byteLength>LIMIT-totalBytes)throw Error("Вложения заметки превышают 80 МБ");
+  if(bytes.byteLength>budget-totalBytes)throw Error("Вложения заметки превышают доступный предел 80 МБ");
   totalBytes+=bytes.byteLength;
   files[path]=bytes;
  };
@@ -148,7 +157,7 @@ export async function makeWaveNote(note:Note,control?:WaveShareControl):Promise<
   const blob=await loadAudioFile(id);
   control?.checkpoint();
   if(!blob)throw Error("Не найдена прикреплённая аудиозапись");
-  if(blob.size>LIMIT-totalBytes)throw Error("Аудиовложения превышают 80 МБ");
+  if(blob.size>budget-totalBytes)throw Error("Аудиовложения превышают доступный предел 80 МБ");
   add("audio/"+id+".blob",new Uint8Array(await blob.arrayBuffer()));
   if(safeAudioMime(blob.type))audioTypes[id]=blob.type;
  }
@@ -157,7 +166,7 @@ export async function makeWaveNote(note:Note,control?:WaveShareControl):Promise<
   const blob=await loadImageFile(id);
   control?.checkpoint();
   if(!blob)throw Error("Не найдена прикреплённая фотография");
-  if(blob.size>LIMIT-totalBytes)throw Error("Фотографии превышают 80 МБ");
+  if(blob.size>budget-totalBytes)throw Error("Фотографии превышают доступный предел 80 МБ");
   add("images/"+id+".blob",new Uint8Array(await blob.arrayBuffer()));
  }
  if(note.kind==="pdf"){
@@ -165,7 +174,7 @@ export async function makeWaveNote(note:Note,control?:WaveShareControl):Promise<
   const data=await loadPdfFile(note.id);
   control?.checkpoint();
   if(!data)throw Error("Исходный PDF не найден");
-  if(data.byteLength>LIMIT-totalBytes)throw Error("PDF превышает 80 МБ");
+  if(data.byteLength>budget-totalBytes)throw Error("PDF превышает доступный предел 80 МБ");
   add("document.pdf",new Uint8Array(data));
  }
  const originId=note.originId&&ID.test(note.originId)?note.originId:note.id;
@@ -182,7 +191,7 @@ export async function makeWaveNote(note:Note,control?:WaveShareControl):Promise<
  const binary=await pack(files);
  control?.checkpoint();
  if(binary.byteLength>LIMIT)throw Error("Размер заметки превышает 80 МБ");
- return new Blob([binary.slice().buffer],{type:"application/octet-stream"});
+ return {blob:new Blob([binary.slice().buffer],{type:"application/octet-stream"}),expandedBytes:totalBytes};
 }
 /** Each .wnote in the outer ZIP is individually editable after unpacking.
  * The batch never merges note identities or creates an unsupported format. */
@@ -191,9 +200,10 @@ export async function makeWaveNotesBundle(notes:readonly Note[],control?:WaveSha
  if(notes.length<2||notes.length>10)throw Error("Для передачи выберите от 2 до 10 заметок");
  if(new Set(notes.map(note=>note.id)).size!==notes.length)throw Error("Заметка выбрана повторно");
  const files:Record<string,Uint8Array>={};
- let total=0;
+ let total=0,remaining=LIMIT;
  for(let i=0;i<notes.length;i++){
-  const blob=await makeWaveNote(notes[i],control);
+  const {blob,expandedBytes}=await buildWaveNote(notes[i],control,remaining);
+  remaining=remainingWaveBundleBytes(remaining,expandedBytes);
   total+=blob.size;
   if(total>LIMIT)throw Error("Выбранные заметки превышают предел 80 МБ");
   files["WaveNotes-"+String(i+1).padStart(2,"0")+".wnote"]=new Uint8Array(await blob.arrayBuffer());

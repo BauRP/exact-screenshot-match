@@ -4,7 +4,7 @@ import {useEffect,useRef,useState} from "react";
 import {loadImageFile} from "@/lib/image-files";
 import {WaveInkCanvas} from "@/components/editor/WaveInkCanvas";
 import {moveWaveBlock} from "@/lib/wave-block-motion";
-import {imageWidthForDrag,photoWidthPreset,PHOTO_WIDTH_PRESETS} from "@/lib/wave-image-resize";
+import {imageWidthForDrag,photoWidthPreset,exactPhotoWidth,PHOTO_WIDTH_PRESETS} from "@/lib/wave-image-resize";
 import {copyWaveInk,pasteWaveInk} from "@/lib/wave-ink-transfer";
 import {safeImageDescription,MAX_WAVE_IMAGE_DESCRIPTION} from "@/lib/wave-image-description";
 
@@ -144,6 +144,27 @@ function ImageView({node,updateAttributes,deleteNode,editor,getPos}:NodeViewProp
             sliderGesture.current=null;setSliderPreview(null);
           }}/>
         <span>{shownWidth}px</span>
+      </label>
+      <label className="flex items-center gap-1 text-xs text-muted-foreground">
+        Точная ширина
+        <input key={id+":"+width} defaultValue={String(width)} inputMode="numeric" maxLength={3}
+          aria-label="Точная ширина фотографии в пикселях" title="120–720 пикселей"
+          disabled={annotating||previewWidth!==null||sliderPreview!==null}
+          className="w-16 rounded-md border border-border bg-background px-1 py-1 text-center text-xs"
+          onKeyDown={event=>{
+            event.stopPropagation();
+            if(event.nativeEvent.isComposing||event.keyCode===229)return;
+            if(event.key==="Enter"){event.preventDefault();event.currentTarget.blur();}
+            if(event.key==="Escape"){event.preventDefault();event.currentTarget.value=String(width);event.currentTarget.blur();}
+          }}
+          onBlur={event=>{
+            const next=exactPhotoWidth(event.currentTarget.value);
+            if(next===null||!editor.isEditable||editor.isDestroyed||annotating||resizeStart.current||sliderGesture.current){
+              event.currentTarget.value=String(width);return;
+            }
+            event.currentTarget.value=String(next);
+            if(next!==width)updateAttributes({width:next});
+          }}/> px
       </label>
       <div className="flex flex-wrap gap-1" aria-label="Готовые размеры фотографии">
         {PHOTO_WIDTH_PRESETS.map(preset=><button key={preset.id} type="button"

@@ -367,3 +367,7 @@ For the exact current stop point, prioritized open list, three-question transfer
 
 - planMeasuredWavePages рассчитывает разрезы только между верхнеуровневыми блоками по реальным DOM bounds, целевая высота = ширина редактора × 297/210. splitWavePageByMeasuredHeight проверяет live doc, layout, IME и схему; применяет один closeHistory transaction. Нет автоматического изменения текста при вводе/resize, oversized блоки остаются целыми.
 - prepareInkScale проверяет общие bounds, преобразует выбранные координаты вокруг центра, сохраняет thickness/color и сериализует до commitEdit. Фото и формат ink без изменений. clampRememberedFolderPage корректирует только сохранённую позицию списка вне поиска. Slash Home/End и модификаторы, dir=auto clipboard вычисляет видимый текст только при необходимости. Исправлено устаревшее ожидание multi-share без изменения ZIP/проверок данных.
+
+### Согласованный бюджет обмена, точный размер фото и таймер записи 01.12.2026 (до CI)
+
+- buildWaveNote получает остаток разрешённых распакованных байтов, возвращает Blob и expandedBytes; makeWaveNotesBundle вычитает actual manifest/media bytes через remainingWaveBundleBytes. Лимит получателя сохранён, архив не изменён. exactPhotoWidth валидирует поле 120–720; одна запись атрибута на подтверждение, не меняет binary или ink. elapsedRecordingSeconds использует monotonic performance.now, UI timer/stop доступен при любой конфигурации toolbar; не участвует в записи или сохранении. linedFine/dotsFine добавлены в общий PaperRule, без изменения формата заметки и экспорта.

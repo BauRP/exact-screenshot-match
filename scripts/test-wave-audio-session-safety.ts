@@ -58,3 +58,12 @@ assert.ok(editor.includes("startingAudioRef.current&&nativeAudioAvailable()"));
 assert.ok(editor.includes("imageSessionRef.current=true;discardingRef.current=false;"));
 assert.equal(editor.split("else if(audioWrite)await audioWrite;").length-1,2,"Both save paths propagate synchronous recorder stop failure");
 assert.ok(editor.includes("savingRef.current||discardingRef.current"));
+
+import {elapsedRecordingSeconds} from "../src/lib/wave-audio-position";
+assert.equal(elapsedRecordingSeconds(100,1099),0);
+assert.equal(elapsedRecordingSeconds(100,3200),3);
+assert.equal(elapsedRecordingSeconds(100,90),0);
+assert.equal(elapsedRecordingSeconds(NaN,1000),0);
+assert.ok(editor.includes('aria-label="Остановить аудиозапись"'));
+assert.ok(editor.includes("window.clearInterval(timer)"));
+assert.equal(editor.split("recordingStartedAt.current=performance.now();setRecording(true)").length-1,2);

@@ -22,3 +22,10 @@ export const PHOTO_WIDTH_PRESETS=[
 export function photoWidthPreset(id:unknown):number|null{
  return PHOTO_WIDTH_PRESETS.find(preset=>preset.id===id)?.width??null;
 }
+
+/** Exact user-entered width, no fractional, exponential or empty coercion. */
+export function exactPhotoWidth(input:unknown):number|null{
+ if(typeof input!=="string"||!/^\d{3}$/.test(input.trim()))return null;
+ const n=Number(input.trim());
+ return Number.isSafeInteger(n)&&n>=120&&n<=720?n:null;
+}

@@ -99,6 +99,7 @@ import { WaveChecklistItem, type CheckShape } from "@/lib/wave-checklist";
 import {setAllChecklistItems,checklistCounts} from "@/lib/wave-checklist-batch";
 import {setSelectedChecklistShape,setSelectedTasksDone,continueSelectedListItem,insertEmptyListItems,insertUncheckedChecklistBefore,insertUncheckedChecklistAfter,insertUncheckedChecklistRowsAfter,insertUncheckedChecklistRowsBefore,continueSelectedChecklistRows,convertSelectedChecklistBlocks,convertSelectedListItemsToTasks,convertSelectedTasksToList,selectedSectionTaskCounts,setSelectedSectionTasksDone,currentPageTaskCounts,setCurrentPageTasksDone} from "@/lib/wave-checklist-actions";
 import {setAllFoldSections,setFoldSectionsToDepth,setCurrentPageFoldSections,setSelectedFoldSubsections,setSelectedFoldBranch,countFoldSections} from "@/lib/wave-section-batch";
+import {elapsedRecordingSeconds,formatAudioTime} from "@/lib/wave-audio-position";
 import { PAPER_MOODS,PAPER_RULES,paperAppearance,paperMoodBackground,rememberedSolidPaperColor,solidPaperColorForSave,type PaperMood,type PaperRule } from "@/lib/note-paper";
 import { WaveCallout, WaveFold, WaveTape, closeRevealedTape, type CalloutKind } from "@/lib/wave-blocks";
 import {openExternalUrl,normalizedSafeNoteLink} from "@/lib/external-links";
@@ -151,6 +152,15 @@ function EditorPage() {
   );
   const [editorFolderQuery,setEditorFolderQuery]=useState("");
   const [recording, setRecording] = useState(false);
+  const [recordingSeconds,setRecordingSeconds]=useState(0);
+  const recordingStartedAt=useRef(0);
+  useEffect(()=>{
+    if(!recording){setRecordingSeconds(0);return;}
+    const tick=()=>setRecordingSeconds(elapsedRecordingSeconds(recordingStartedAt.current,performance.now()));
+    tick();
+    const timer=window.setInterval(tick,250);
+    return ()=>window.clearInterval(timer);
+  },[recording]);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const nativeRecordingRef = useRef(false);
   const [startingAudio,setStartingAudio]=useState(false);
@@ -895,7 +905,7 @@ function EditorPage() {
         if(!imageSessionRef.current){await cancelNativeAudio();return;}
         recordingWriteRef.current=new Promise<void>((resolve,reject)=>{settleRecordingRef.current={resolve,reject};});
         void recordingWriteRef.current.catch(()=>undefined);
-        nativeRecordingRef.current=true;setRecording(true);
+        nativeRecordingRef.current=true;recordingStartedAt.current=performance.now();setRecording(true);
       } catch(err) {
         console.error("Native microphone start",err);
         if(imageSessionRef.current)alert(err instanceof Error?err.message:"Нет доступа к микрофону");
@@ -922,7 +932,7 @@ function EditorPage() {
         finally{recordingWriteRef.current=null;settleRecordingRef.current=null;stream.getTracks().forEach(t=>t.stop());streamRef.current=null;recorderRef.current=null;}
       };
       rec.onerror=()=>{rec.onstop=null;recorderRef.current=null;settleRecordingRef.current?.reject(new Error("Ошибка аудиозаписи"));recordingWriteRef.current=null;settleRecordingRef.current=null;stream.getTracks().forEach(t=>t.stop());streamRef.current=null;setRecording(false);};
-      rec.start();recorderRef.current=rec;setRecording(true);
+      rec.start();recorderRef.current=rec;recordingStartedAt.current=performance.now();setRecording(true);
     }catch(err){
       acquired?.getTracks().forEach(track=>track.stop());
       if(streamRef.current===acquired)streamRef.current=null;
@@ -1105,6 +1115,10 @@ function EditorPage() {
 
       {/* Sticky toolbar stack — never scrolls away, always above the canvas */}
       <div className="sticky top-0 z-50 shrink-0 bg-background pb-1">
+      {recording&&<div className="mx-3 mt-2 flex items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-background px-3 py-1.5 text-xs">
+        <span className="flex items-center gap-2 text-destructive"><span className="h-2 w-2 rounded-full bg-destructive" aria-hidden="true"/>Запись <span role="timer" aria-label="Время записи" className="tabular-nums">{formatAudioTime(recordingSeconds)}</span></span>
+        <button type="button" aria-label="Остановить аудиозапись" onClick={stopRecording} className="rounded-md border px-3 py-1.5">Стоп</button>
+      </div>}
       {/* ROW 2: Action toolbar — undo/redo/mic/star + arrow + folder */}
       <div className="mx-3 mt-3">
         <div className="glass no-scrollbar flex items-center gap-1 overflow-x-auto rounded-xl px-2 py-1">

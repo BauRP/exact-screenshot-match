@@ -30,3 +30,9 @@ export function formatAudioTime(seconds:number):string{
  const two=(n:number)=>String(n).padStart(2,"0");
  return hours?hours+":"+two(minutes)+":"+two(remainder):minutes+":"+two(remainder);
 }
+
+/** Monotonic clock for the live recording indicator; not file metadata. */
+export function elapsedRecordingSeconds(start:number,now:number):number{
+ if(!Number.isFinite(start)||!Number.isFinite(now)||now<start)return 0;
+ return Math.floor((now-start)/1000);
+}

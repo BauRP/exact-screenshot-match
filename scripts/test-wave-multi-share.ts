@@ -58,3 +58,14 @@ const copiedManifest=JSON.parse(strFromU8(unzipSync(unzipSync(new Uint8Array(awa
 assert.equal(copiedManifest.originId,"local-copy");
 assert.ok(ui.includes("...independentCopyFields(original)"));
 assert.ok(ui.includes("selectedNotes.length!==selected.size"));
+
+import {remainingWaveBundleBytes} from "../src/lib/note-transfer";
+const bundleLimit=80*1024*1024;
+assert.equal(remainingWaveBundleBytes(bundleLimit,bundleLimit),0);
+assert.equal(remainingWaveBundleBytes(remainingWaveBundleBytes(bundleLimit,30*1024*1024),50*1024*1024),0);
+assert.throws(()=>remainingWaveBundleBytes(1,2),/80 МБ/);
+assert.throws(()=>remainingWaveBundleBytes(bundleLimit,NaN),/80 МБ/);
+const transferSource=readFileSync("src/lib/note-transfer.ts","utf8");
+assert.ok(transferSource.includes("buildWaveNote(notes[i],control,remaining)"));
+assert.ok(transferSource.includes("remainingWaveBundleBytes(remaining,expandedBytes)"));
+assert.ok(transferSource.includes("if(blob.size>budget-totalBytes)"));
