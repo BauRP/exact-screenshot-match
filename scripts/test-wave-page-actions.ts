@@ -656,3 +656,20 @@ assert.equal(undo(autoState,tr=>{autoState=autoState.apply(tr);}),true);
 assert.ok(autoState.doc.eq(autoDoc));
 assert.ok(editorUi.includes('splitWavePageByMeasuredHeight(editor,"document")'));
 assert.ok(editorUi.includes('dom.removeEventListener("beforeinput",beforeInput,true)'));
+
+import {measuredParagraphOffset,splitOversizedWaveParagraph} from "../src/lib/wave-page-actions";
+assert.equal(measuredParagraphOffset("one two three four",12,n=>n*2),4);
+assert.equal(measuredParagraphOffset("singleword",100,n=>n),null);
+assert.equal(measuredParagraphOffset("one two",10,()=>NaN),null);
+const longDoc=schema.nodes.doc.create(null,[p("one two three four five six")]);
+let longState=EditorState.create({schema,doc:longDoc,plugins:[history()]});
+const longEditor={isEditable:true,isDestroyed:false,get state(){return longState;},view:{composing:false,dom:{clientWidth:210},
+ nodeDOM:()=>({nodeType:1,getBoundingClientRect:()=>({top:0,bottom:600})}),
+ coordsAtPos:(pos:number)=>({top:pos*20,bottom:pos*20+15}),
+ dispatch(tr:any){longState=longState.apply(tr);}}} as any;
+assert.equal(splitOversizedWaveParagraph(longEditor),true);
+assert.equal(longState.doc.textContent,longDoc.textContent);
+assert.equal(topLevelPageRanges(longState.doc).length,2);
+assert.equal(undo(longState,tr=>{longState=longState.apply(tr);}),true);
+assert.ok(longState.doc.eq(longDoc));
+assert.ok(editorUi.includes("splitOversizedWaveParagraph(editor)"));

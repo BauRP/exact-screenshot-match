@@ -126,7 +126,7 @@ import {inspectWaveFile,receiveWaveNote,shareWaveNote,shareWaveNotes,inspectWave
 import {rewriteNoteAttachmentIds} from "@/lib/note-attachment-refs";
 import {copyPdfMetadata,copyTitleWithSuffix,noteCopySourceMatches,independentCopyFields,validNoteCopyBatch,reserveNoteCopyTitle,noteCopySelectionMatches,NoteCopyOperation} from "@/lib/note-copy";
 import {NoteListHistory,noteHistoryShortcut,type NoteListAction} from "@/lib/note-list-history";
-import {findReturnedOriginal,returnedNoteComparison,returnedNoteCandidates,returnedLocalPreview,returnedMetadataDifferences} from "@/lib/wave-note-conflicts";
+import {findReturnedOriginal,returnedNoteComparison,returnedNoteCandidates,returnedLocalPreview,returnedMetadataDifferences,returnedVisibleDifference} from "@/lib/wave-note-conflicts";
 import {noteMatchesSearch,parseNoteQuery,type NoteSearchFilter} from "@/lib/note-search";
 import {shareNoteExport,shareNoteExportBundle,type NoteExportFormat} from "@/lib/note-export";
 import {snoozeReminderTime,reminderLabel,parseReminderInput,toReminderInput,type ReminderSnooze,type ReminderRepeat} from "@/lib/note-reminders";
@@ -685,6 +685,7 @@ function Index() {
   const visibleBundleSelected=visibleBundleRows.filter(row=>bundleSelection.has(row.index)).length;
   const returnCandidates=incomingWave?returnedNoteCandidates(notes,incomingWave.originId,incomingWave.kind):[];
   const returnedOriginal=returnTarget?returnCandidates.find(note=>note.id===returnTarget):incomingWave?findReturnedOriginal(notes,incomingWave.originId,incomingWave.kind):undefined;
+  const visibleDifference=returnedOriginal&&incomingWave&&incomingWave.kind==="note"?returnedVisibleDifference(returnedOriginal,incomingWave):null;
   const doImportWave=async(mode:"copy"|"replace"|"combine"="copy")=>{
     if(!incomingWave||transferLock.current||copyLock.current)return;
     const original=returnedOriginal;
@@ -1320,6 +1321,11 @@ function Index() {
                 <p className="break-words">{returnedOriginal.title}</p>
                 <p className="mt-1 whitespace-pre-wrap break-words text-muted-foreground">{returnedLocalPreview(returnedOriginal)||"Нет видимого текста"}</p>
               </div>
+              {visibleDifference&&<details className="mt-2 rounded-lg border border-border p-2">
+                <summary className="cursor-pointer font-medium">Первое различие видимого текста</summary>
+                <p className="mt-1 break-words">Моя версия: {visibleDifference.local||"Конец текста"}</p>
+                <p className="mt-1 break-words">Из файла: {visibleDifference.received||"Конец текста"}</p>
+              </details>}
               <p className="mt-1 text-muted-foreground">Показаны только фрагменты видимого текста. При объединении или замене сохраняется резервная версия.</p>
             </>}
             {returnedOriginal&&<p className="mt-1 text-muted-foreground">На устройстве изменено: {new Date(returnedOriginal.updatedAt).toLocaleString()}</p>}

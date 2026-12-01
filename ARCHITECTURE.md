@@ -376,3 +376,8 @@ For the exact current stop point, prioritized open list, three-question transfer
 
 - splitWavePageByMeasuredHeight(scope) группирует реальные bounds по существующим страницам, планирует все разрезы до единственного transaction, лимит 100/10000. Opt-in livePageSplit только в открытом редакторе, beforeinput/input + 350ms timer, отмена при новом взаимодействии/blur/unmount; guard draft save/discard, composition, focus, slash. Не изменяет заметку при загрузке/resize, не объединяет границы, oversized blocks остаются целыми. Автофункция требует подтверждения на CI; не заявлять полноту физической пагинации.
 - returnedMetadataDifferences сравнивает название и число уникальных attachment IDs, не их содержимое; Tape preview не меняется. toolbarToolMatches фильтрует UI настроек, порядок/visibility сохраняются прежним способом. Форматы заметок, экспорт, реклама и Telegram без изменений.
+
+### Измеренный разрез абзаца, ссылки и сравнение текста 02.12.2026 (до CI)
+
+- measuredParagraphOffset выбирает границу слов по caret bounds, splitOversizedWaveParagraph разрешает только обычный верхнеуровневый paragraph без Tape/code/inline atoms; splitPageAtCaret принимает проверенную позицию в том же абзаце, использует исходные fragments и closeHistory. Не является полной обратной пагинацией.
+- captureNoteLinkSelection/editSelectedNoteLink: snapshot doc, same textblock, allowlist, remove/add link mark без замены текста, preventAutolink metadata. UI открывается только явным действием. returnedVisibleDifference сравнивает bounded Tape-safe visible text; фрагменты без доступа к бинарным вложениям и без изменения сохранённых версий.

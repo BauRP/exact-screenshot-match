@@ -30,3 +30,13 @@ import {returnedMetadataDifferences} from "../src/lib/wave-note-conflicts";
 assert.deepEqual(returnedMetadataDifferences(version("origin",1),{title:"origin",imageCount:0,audioCount:0}),[]);
 assert.deepEqual(returnedMetadataDifferences(version("origin",1),{title:"Other",imageCount:2,audioCount:1}),["Название отличается","Фотографии: 0 → 2","Аудиозаписи: 0 → 1"]);
 assert.ok(home.includes("returnedMetadataDifferences(returnedOriginal,incomingWave)"));
+
+import {returnedVisibleDifference} from "../src/lib/wave-note-conflicts";
+const diffSource={...version("origin",1),body:"<p>Привет мир</p><span data-wave-tape>SECRET</span>"};
+const difference=returnedVisibleDifference(diffSource,{comparisonText:"Привет друг [Скрытый ответ]",visibleLength:28})!;
+assert.ok(difference.local.includes("мир"));
+assert.ok(difference.received.includes("друг"));
+assert.ok(!difference.local.includes("SECRET"));
+assert.equal(returnedVisibleDifference({...version("origin",1),body:"<p>same</p>"},{comparisonText:"same",visibleLength:4}),null);
+assert.equal(returnedVisibleDifference({...version("origin",1),body:"<p>abcdef</p>"},{comparisonText:"abc",visibleLength:6}),null);
+assert.ok(home.includes("returnedVisibleDifference(returnedOriginal,incomingWave)"));

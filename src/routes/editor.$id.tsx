@@ -75,7 +75,7 @@ import {WavePageBreak} from "@/lib/wave-page-break";
 import {WaveTextDirection,setWaveTextDirection} from "@/lib/wave-text-direction";
 import {collectNoteOutline,filterNoteOutline,outlineOnPage,currentOutlinePosition,type OutlineFilter,notePagePositions,noteCurrentPage,renameCurrentPage,normalizePageLabel,pageDisplayNames,findNamedPages} from "@/lib/note-outline";
 import {moveSelectedWaveBlock,moveWaveBlocksToAdjacentPage,moveWaveBlocksToPage,copyWaveBlocksToPage,moveWaveBlocksToPageEdge,liftSelectedWaveBlocks,wrapSelectedWaveBlocks,nestSelectedWaveBlock,duplicateSelectedWaveBlock,setSelectedCalloutKind,unwrapSelectedCallout,transferWaveBlocksToNewPage,moveContainingWaveSection,duplicateContainingWaveSection,moveWaveBlocksToSectionEdge} from "@/lib/wave-block-motion";
-import {navigateWavePage,duplicateCurrentPage,duplicateCurrentPageMultiple,moveCurrentPage,moveCurrentPageToEdge,moveCurrentPageToIndex,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithPrevious,mergeCurrentPageWithNext,mergeFollowingWavePages,mergePrecedingWavePages,removeAllEmptyPages,removeEmptyCurrentPage,splitPageAtCaret,splitPageBeforeBlock,validWavePageRange,mergeWavePageRange,duplicateWavePageRange,moveWavePageRange,removeEmptyWavePageRange,splitWavePageByBlocks,splitWavePageByMeasuredHeight,isLivePageInput,rememberNotePage,restoreRememberedNotePage,type WavePageRangeAction} from "@/lib/wave-page-actions";
+import {navigateWavePage,duplicateCurrentPage,duplicateCurrentPageMultiple,moveCurrentPage,moveCurrentPageToEdge,moveCurrentPageToIndex,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithPrevious,mergeCurrentPageWithNext,mergeFollowingWavePages,mergePrecedingWavePages,removeAllEmptyPages,removeEmptyCurrentPage,splitPageAtCaret,splitPageBeforeBlock,validWavePageRange,mergeWavePageRange,duplicateWavePageRange,moveWavePageRange,removeEmptyWavePageRange,splitWavePageByBlocks,splitWavePageByMeasuredHeight,splitOversizedWaveParagraph,isLivePageInput,rememberNotePage,restoreRememberedNotePage,type WavePageRangeAction} from "@/lib/wave-page-actions";
 import {revealOutlinePosition} from "@/lib/wave-outline-navigation";
 import { saveImageFile,deleteImageFile,imageIdsInHtml } from "@/lib/image-files";
 import {verifiedNoteImage,takeNotePhoto,clipboardImage,droppedImage} from "@/lib/note-image-import";
@@ -102,7 +102,7 @@ import {setAllFoldSections,setFoldSectionsToDepth,setCurrentPageFoldSections,set
 import {elapsedRecordingSeconds,formatAudioTime} from "@/lib/wave-audio-position";
 import { PAPER_MOODS,PAPER_RULES,paperAppearance,paperMoodBackground,rememberedSolidPaperColor,solidPaperColorForSave,type PaperMood,type PaperRule } from "@/lib/note-paper";
 import { WaveCallout, WaveFold, WaveTape, closeRevealedTape, type CalloutKind } from "@/lib/wave-blocks";
-import {openExternalUrl,normalizedSafeNoteLink} from "@/lib/external-links";
+import {openExternalUrl,normalizedSafeNoteLink,captureNoteLinkSelection,editSelectedNoteLink,type NoteLinkSelection} from "@/lib/external-links";
 import {hasMeaningfulNoteContent} from "@/lib/note-content";
 
 export const Route = createFileRoute("/editor/$id")({
@@ -215,6 +215,8 @@ function EditorPage() {
   const [pageQuery,setPageQuery]=useState("");
   const [pageFinderOpen,setPageFinderOpen]=useState(false);
   const [livePageSplit,setLivePageSplit]=useState(false);
+  const [linkTarget,setLinkTarget]=useState<NoteLinkSelection|null>(null);
+  const [linkDraft,setLinkDraft]=useState("");
   const restoredPageRef=useRef<string|null>(null);
   useEffect(()=>{setSlashActive(0);},[slashText]);
   // Scroll only the palette, not the editor body or its caret.
@@ -1667,6 +1669,9 @@ function EditorPage() {
             className="rounded-md border px-2 py-1 text-xs" onMouseDown={event=>event.preventDefault()}
             onClick={()=>{const result=splitWavePageByMeasuredHeight(editor,"document");
               toast(result?(result.added?"Добавлено страниц: "+result.added:"Разделение не требуется")+(result.oversized?". Крупных блоков оставлено целиком: "+result.oversized:""):"Не удалось измерить все страницы");}}>Вся заметка по высоте</button>
+          <button type="button" aria-label="Разделить длинный абзац по высоте листа"
+            className="rounded-md border px-2 py-1 text-xs" onMouseDown={event=>event.preventDefault()}
+            onClick={()=>{if(!splitOversizedWaveParagraph(editor))toast("Выберите длинный обычный абзац, который не помещается на листе");}}>Длинный абзац</button>
           <label className="flex items-center gap-1 rounded-md border px-2 py-1 text-xs" title="Добавляет границы целых блоков при вводе. Не объединяет страницы и не разрезает большие блоки.">
             <input type="checkbox" checked={livePageSplit} onChange={event=>setLivePageSplit(event.target.checked)}/>
             Авторазбивка при вводе
@@ -2116,6 +2121,9 @@ function EditorPage() {
                 </div>
               </ToolbarPopover>
 
+              <button type="button" className="col-span-full rounded-lg border px-2 py-1.5 text-xs"
+                onMouseDown={event=>event.preventDefault()}
+                onClick={()=>{if(!editor)return;const target=captureNoteLinkSelection(editor);if(!target){toast("Выделите обычный текст в одном абзаце");return;}setLinkDraft(target.href);setLinkTarget(target);}}>Ссылка выделенного текста</button>
               <ToolbarPopover
                 label="Цвет"
                 icon={
@@ -2150,6 +2158,18 @@ function EditorPage() {
       )}
       </div>
 
+      <Dialog open={linkTarget!==null} onOpenChange={open=>{if(!open)setLinkTarget(null);}}>
+        <DialogContent className="max-w-sm rounded-2xl">
+          <DialogHeader><DialogTitle>Ссылка выделенного текста</DialogTitle></DialogHeader>
+          <Input aria-label="Адрес ссылки" value={linkDraft} maxLength={2048}
+            onChange={event=>setLinkDraft(event.target.value)} placeholder="https://…"/>
+          <p className="text-xs text-muted-foreground">Текст и оформление сохраняются. Разрешены http, https, mailto и tel.</p>
+          <DialogFooter>
+            <Button variant="outline" onClick={()=>{if(editor&&linkTarget&&editSelectedNoteLink(editor,linkTarget,"")){setLinkTarget(null);}else toast.error("Не удалось убрать ссылку");}}>Убрать ссылку</Button>
+            <Button disabled={!normalizedSafeNoteLink(linkDraft.trim())} onClick={()=>{if(editor&&linkTarget&&editSelectedNoteLink(editor,linkTarget,linkDraft)){setLinkTarget(null);}else toast.error("Выделение изменилось или ссылка уже задана");}}>Применить</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog open={pageRange!==null} onOpenChange={open=>{if(!open)setPageRange(null);}}>
         <DialogContent className="max-w-sm rounded-2xl">
           <DialogHeader><DialogTitle>Управление диапазоном страниц</DialogTitle></DialogHeader>

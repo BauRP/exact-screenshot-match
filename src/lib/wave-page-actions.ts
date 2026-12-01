@@ -315,11 +315,13 @@ export function insertBlankPagesAfter(editor:Editor,count:number):boolean{
  * The original rich ProseMirror fragments are reused verbatim. Everything
  * after the caret (including inline marks) stays on the new page, and the
  * operation remains one undoable transaction. Refuse nested/table selections. */
-export function splitPageAtCaret(editor:Editor):boolean{
+export function splitPageAtCaret(editor:Editor,measuredPosition?:number):boolean{
  if(!editor.isEditable||editor.isDestroyed)return false;
  const {state,view}=editor,{doc,schema,selection}=state;
  if(!selection.empty)return false;
- const $pos=selection.$from;
+ if(measuredPosition!==undefined&&(!Number.isSafeInteger(measuredPosition)||measuredPosition<0||measuredPosition>doc.content.size))return false;
+ const $pos=measuredPosition===undefined?selection.$from:doc.resolve(measuredPosition);
+ if(measuredPosition!==undefined&&(!$pos.sameParent(selection.$from)||view.composing))return false;
  // Page splitting is for normal paragraphs only. Never turn one checked task
  // into two separate checked tasks or split a heading by accident.
  if($pos.depth!==1||$pos.parent.type.name!=="paragraph")return false;
@@ -342,7 +344,7 @@ export function splitPageAtCaret(editor:Editor):boolean{
  const index=$pos.index(0),root=doc;
  if(!root.canReplace(index,index+1,replacement))return false;
  const from=$pos.before(1),to=from+paragraph.nodeSize;
- const tr=state.tr.replaceWith(from,to,replacement);
+ const tr=closeHistory(state.tr).replaceWith(from,to,replacement);
  // Place the cursor at the beginning of the continuation paragraph.
  const cursor=from+left.nodeSize+divider.create().nodeSize+1;
  if(cursor<=tr.doc.content.size){
@@ -736,4 +738,44 @@ export function splitWavePageByMeasuredHeight(editor:Editor,scope:"page"|"docume
  * intermediate composition. Manual reflow remains available. */
 export function isLivePageInput(inputType:string,isComposing:boolean):boolean{
  return !isComposing&&["insertText","insertParagraph","insertLineBreak","insertFromComposition"].includes(inputType);
+}
+
+/** Find a word boundary on the last fitting line. Measure only bounded
+ * ordinary text; never split inside a word, atom, concealed answer or code. */
+export function measuredParagraphOffset(text:string,limitY:number,topAt:(offset:number)=>number):number|null{
+ if(!text||text.length>100000||!Number.isFinite(limitY))return null;
+ const offsets:number[]=[];
+ for(const match of text.matchAll(/\s+/gu)){
+  const offset=(match.index??0)+match[0].length;
+  if(offset>0&&offset<text.length)offsets.push(offset);
+ }
+ let low=0,high=offsets.length-1,best:number|null=null;
+ while(low<=high){
+  const mid=(low+high)>>1,y=topAt(offsets[mid]);
+  if(!Number.isFinite(y))return null;
+  if(y<=limitY){best=offsets[mid];low=mid+1;}else high=mid-1;
+ }
+ return best;
+}
+export function splitOversizedWaveParagraph(editor:Editor):boolean{
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing)return false;
+ const {state,view}=editor,{selection,doc}=state;
+ if(!selection.empty||selection.$from.depth!==1||selection.$from.parent.type.name!=="paragraph")return false;
+ const para=selection.$from.parent,from=selection.$from.before(1),text=para.textContent;
+ if(para.content.size!==text.length)return false;
+ let protectedContent=false;
+ para.forEach(node=>{if(!node.isText||node.marks.some(mark=>mark.type.name==="waveTape"||mark.type.name==="code"||mark.type.spec.code))protectedContent=true;});
+ if(protectedContent)return false;
+ const element=view.nodeDOM(from),width=view.dom.clientWidth;
+ if(!element||element.nodeType!==1||width<100||width>10000)return false;
+ const rect=(element as Element).getBoundingClientRect(),height=width*297/210;
+ if(!Number.isFinite(rect.top)||!Number.isFinite(rect.bottom)||rect.bottom-rect.top<=height)return false;
+ try{
+  // Reserve one line at the lower edge, using actual caret bounds rather
+  // than guessing character width. Choose a boundary in the same paragraph.
+  const first=view.coordsAtPos(from+1),lineHeight=Math.max(12,first.bottom-first.top);
+  const offset=measuredParagraphOffset(text,rect.top+height-lineHeight,n=>view.coordsAtPos(from+1+n,1).top);
+  if(offset===null||editor.state.doc!==doc)return false;
+  return splitPageAtCaret(editor,from+1+offset);
+ }catch{return false;}
 }

@@ -39,3 +39,37 @@ export async function openExternalUrl(input:string):Promise<void>{
   window.location.href=url;
  else window.open(url,"_blank","noopener,noreferrer");
 }
+
+import type {Editor} from "@tiptap/react";
+import type {Node as PMNode} from "@tiptap/pm/model";
+import {closeHistory} from "@tiptap/pm/history";
+export type NoteLinkSelection={doc:PMNode;from:number;to:number;href:string};
+export function captureNoteLinkSelection(editor:Editor):NoteLinkSelection|null{
+ if(!editor.isEditable||editor.isDestroyed)return null;
+ const {doc,selection}=editor.state,{from,to,$from,$to}=selection;
+ if(selection.empty||!$from.sameParent($to)||!$from.parent.isTextblock||$from.parent.type.spec.code)return null;
+ for(let depth=1;depth<=$from.depth;depth++){
+  const node=$from.node(depth);
+  if(node.type.name==="waveFold"&&node.attrs.collapsed===true)return null;
+ }
+ let valid=true,href:string|undefined,mixed=false;
+ $from.parent.nodesBetween($from.parentOffset,$to.parentOffset,node=>{
+  if(!node.isText||node.marks.some(mark=>mark.type.name==="waveTape"||mark.type.name==="code"||mark.type.spec.code)){valid=false;return;}
+  const next=String(node.marks.find(mark=>mark.type.name==="link")?.attrs.href??"");
+  if(href===undefined)href=next;else if(href!==next)mixed=true;
+ });
+ return valid?{doc,from,to,href:mixed?"":normalizedSafeNoteLink(href??"")}:null;
+}
+export function editSelectedNoteLink(editor:Editor,target:NoteLinkSelection,value:string):boolean{
+ if(!editor.isEditable||editor.isDestroyed||editor.state.doc!==target.doc)return false;
+ const {state,view}=editor,type=state.schema.marks.link;
+ if(!type||!Number.isSafeInteger(target.from)||!Number.isSafeInteger(target.to)||target.from<1||target.to<=target.from||target.to>state.doc.content.size)return false;
+ const href=value===""?"":normalizedSafeNoteLink(value.trim());
+ if(value!==""&&!href)return false;
+ const tr=closeHistory(state.tr).removeMark(target.from,target.to,type);
+ if(href)tr.addMark(target.from,target.to,type.create({href}));
+ if(!tr.docChanged)return false;
+ tr.setMeta("preventAutolink",true);
+ view.dispatch(tr);
+ return true;
+}
