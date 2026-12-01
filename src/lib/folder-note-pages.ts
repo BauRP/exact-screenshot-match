@@ -7,26 +7,56 @@ export type FolderNotePage<T>={
  total:number;from:number;to:number;
 };
 const PAGE_SIZE_STORAGE_KEY="wave.folder-page-size.v1";
-/** Session-only page positions, with no note text or personal folder names.
- * Keep navigation stable when the user opens a note and goes back. Bounded
- * memory and per-sort/page-size keys avoid stale cross-view positions. */
+/** Local page positions, with no note text or personal folder names.
+ * Keep navigation stable across reopening and process restarts. */
 const FOLDER_PAGE_MEMORY_MAX=100;
 const rememberedPages=new Map<string,number>();
+export const FOLDER_PAGE_MEMORY_KEY="wave.folder-page-memory.v1";
+function readFolderPageMemory():Map<string,number>{
+ if(typeof window==="undefined")return new Map(rememberedPages);
+ try{
+  const raw=window.localStorage.getItem(FOLDER_PAGE_MEMORY_KEY);
+  if(!raw)return new Map();
+  if(raw.length>65536)return new Map();
+  const rows:unknown=JSON.parse(raw),result=new Map<string,number>();
+  if(Array.isArray(rows))for(const row of rows.slice(-FOLDER_PAGE_MEMORY_MAX)){
+   if(!Array.isArray(row)||row.length!==2||typeof row[0]!=="string"||row[0].length>180||
+      !Number.isSafeInteger(row[1])||row[1]<1||row[1]>100_000)continue;
+   const parts=row[0].split("\u0000");
+   if(parts.length!==3||folderPageKey(parts[0],parts[1],Number(parts[2]) as FolderNotePageSize)!==row[0]||
+      !FOLDER_NOTE_PAGE_SIZES.includes(Number(parts[2]) as FolderNotePageSize))continue;
+   result.set(row[0],row[1]);
+  }
+  return result;
+ }catch{return new Map(rememberedPages);}
+}
+function writeFolderPageMemory(entries:Map<string,number>):void{
+ rememberedPages.clear();
+ for(const [key,value] of entries)rememberedPages.set(key,value);
+ try{if(typeof window!=="undefined")window.localStorage.setItem(FOLDER_PAGE_MEMORY_KEY,JSON.stringify([...entries]));}catch{/* View preference only. */}
+}
+export function forgetFolderPage(folderId:string):void{
+ const next=readFolderPageMemory();
+ for(const key of next.keys())if(key.split("\u0000")[0]===folderId)next.delete(key);
+ writeFolderPageMemory(next);
+}
 function folderPageKey(folderId:string,sort:string,size:FolderNotePageSize):string|null{
- if(!folderId||folderId.length>128||!sort||sort.length>48)return null;
+ if(!folderId||folderId.length>128||folderId.includes("\u0000")||!sort||sort.length>48||sort.includes("\u0000"))return null;
  return folderId+"\u0000"+sort+"\u0000"+size;
 }
 export function readRememberedFolderPage(folderId:string,sort:string,size:FolderNotePageSize):number{
  const key=folderPageKey(folderId,sort,validFolderNotePageSize(size));
- return key?rememberedPages.get(key)??1:1;
+ return key?readFolderPageMemory().get(key)??1:1;
 }
 export function rememberFolderPage(folderId:string,sort:string,size:FolderNotePageSize,page:number):number{
  const normalized=Number.isSafeInteger(page)&&page>0&&page<=100_000?page:1;
  const key=folderPageKey(folderId,sort,validFolderNotePageSize(size));
  if(key){
-  rememberedPages.delete(key);
-  if(rememberedPages.size>=FOLDER_PAGE_MEMORY_MAX)rememberedPages.delete(rememberedPages.keys().next().value!);
-  rememberedPages.set(key,normalized);
+  const next=readFolderPageMemory();
+  next.delete(key);
+  if(next.size>=FOLDER_PAGE_MEMORY_MAX)next.delete(next.keys().next().value!);
+  next.set(key,normalized);
+  writeFolderPageMemory(next);
  }
  return normalized;
 }

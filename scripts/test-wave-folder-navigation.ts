@@ -116,3 +116,15 @@ assert.deepEqual([...collapsed],["work","a","b","c","d"]);
 assert.deepEqual([...expandFolderBranch(folders,collapsed,"missing")],[...collapsed]);
 assert.deepEqual([...expandFolderBranch(cyclic,new Set(["x","y","other"]),"x")],["other"]);
 assert.ok(home.includes("expandFolderBranch(folders,current,activeFolder)"));
+
+import {readDrawerCollapsed,saveDrawerCollapsed,DRAWER_COLLAPSE_KEY} from "../src/lib/folder-navigation";
+const drawerStorage=new Map<string,string>();
+const oldWindow=Object.getOwnPropertyDescriptor(globalThis,"window");
+Object.defineProperty(globalThis,"window",{configurable:true,value:{localStorage:{getItem:(k:string)=>drawerStorage.get(k)??null,setItem:(k:string,v:string)=>drawerStorage.set(k,v)}}});
+saveDrawerCollapsed(new Set(["all","a","b"]));
+assert.deepEqual([...readDrawerCollapsed()],["a","b"]);
+drawerStorage.set(DRAWER_COLLAPSE_KEY,JSON.stringify(["a","a",null,7,"all",""]));
+assert.deepEqual([...readDrawerCollapsed()],["a"]);
+drawerStorage.set(DRAWER_COLLAPSE_KEY,"not-json");
+assert.equal(readDrawerCollapsed().size,0);
+if(oldWindow)Object.defineProperty(globalThis,"window",oldWindow);else Reflect.deleteProperty(globalThis,"window");

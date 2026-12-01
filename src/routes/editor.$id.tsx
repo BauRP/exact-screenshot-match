@@ -75,7 +75,7 @@ import {WavePageBreak} from "@/lib/wave-page-break";
 import {WaveTextDirection,setWaveTextDirection} from "@/lib/wave-text-direction";
 import {collectNoteOutline,filterNoteOutline,outlineOnPage,currentOutlinePosition,type OutlineFilter,notePagePositions,noteCurrentPage,renameCurrentPage,normalizePageLabel,pageDisplayNames,findNamedPages} from "@/lib/note-outline";
 import {moveSelectedWaveBlock,moveWaveBlocksToAdjacentPage,moveWaveBlocksToPage,copyWaveBlocksToPage,moveWaveBlocksToPageEdge,liftSelectedWaveBlocks,wrapSelectedWaveBlocks,nestSelectedWaveBlock,duplicateSelectedWaveBlock,setSelectedCalloutKind,unwrapSelectedCallout,transferWaveBlocksToNewPage,moveContainingWaveSection,duplicateContainingWaveSection,moveWaveBlocksToSectionEdge} from "@/lib/wave-block-motion";
-import {navigateWavePage,duplicateCurrentPage,duplicateCurrentPageMultiple,moveCurrentPage,moveCurrentPageToEdge,moveCurrentPageToIndex,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithPrevious,mergeCurrentPageWithNext,mergeFollowingWavePages,mergePrecedingWavePages,removeAllEmptyPages,removeEmptyCurrentPage,splitPageAtCaret,splitPageBeforeBlock,validWavePageRange,mergeWavePageRange,duplicateWavePageRange,moveWavePageRange,removeEmptyWavePageRange,rememberNotePage,restoreRememberedNotePage,type WavePageRangeAction} from "@/lib/wave-page-actions";
+import {navigateWavePage,duplicateCurrentPage,duplicateCurrentPageMultiple,moveCurrentPage,moveCurrentPageToEdge,moveCurrentPageToIndex,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithPrevious,mergeCurrentPageWithNext,mergeFollowingWavePages,mergePrecedingWavePages,removeAllEmptyPages,removeEmptyCurrentPage,splitPageAtCaret,splitPageBeforeBlock,validWavePageRange,mergeWavePageRange,duplicateWavePageRange,moveWavePageRange,removeEmptyWavePageRange,splitWavePageByBlocks,rememberNotePage,restoreRememberedNotePage,type WavePageRangeAction} from "@/lib/wave-page-actions";
 import {revealOutlinePosition} from "@/lib/wave-outline-navigation";
 import { saveImageFile,deleteImageFile,imageIdsInHtml } from "@/lib/image-files";
 import {verifiedNoteImage,takeNotePhoto,clipboardImage,droppedImage} from "@/lib/note-image-import";
@@ -1595,6 +1595,10 @@ function EditorPage() {
             onMouseDown={event=>event.preventDefault()}
             className="rounded-md border px-2 py-1 text-xs"
             onClick={()=>{if(!splitPageBeforeBlock(editor))toast("Выберите блок или группу после начала одной страницы");}}>Страница с блока</button>
+          <button type="button" aria-label="Разделить текущую страницу по десять блоков"
+            title="Разделить по 10 целых блоков, не по высоте листа. Одна отмена."
+            className="rounded-md border px-2 py-1 text-xs" onMouseDown={event=>event.preventDefault()}
+            onClick={()=>{const added=splitWavePageByBlocks(editor,10);toast(added?"Добавлено страниц: "+added:"Нет подходящих блоков для разделения");}}>По 10 блоков</button>
           <button type="button" aria-label="Объединить со следующей страницей" disabled={currentPage>=pagePositions.length}
             className="rounded-md border px-2 py-1 text-xs disabled:opacity-30"
             onClick={()=>{if(!mergeCurrentPageWithNext(editor))toast("Не удалось объединить страницы");}}>Со след. объединить</button>

@@ -51,8 +51,8 @@ import {
 import { Input } from "@/components/ui/input";
 import {Sheet,SheetContent,SheetHeader,SheetTitle} from "@/components/ui/sheet";
 import {noteCountsByFolder} from "@/lib/folder-tree-counts";
-import {folderNavigationRows,folderDisplayPath,folderNavigationQuery,parentFolderMoves,expandFolderBranch} from "@/lib/folder-navigation";
-import {folderPageForAnchor,selectFolderPage,folderSelectionSummary,retainFolderResultSelection,selectedFolderPages,paginateFolderNotes,readFolderNotePageSize,saveFolderNotePageSize,readRememberedFolderPage,rememberFolderPage,FOLDER_NOTE_PAGE_SIZES,type FolderNotePageSize} from "@/lib/folder-note-pages";
+import {folderNavigationRows,folderDisplayPath,folderNavigationQuery,parentFolderMoves,expandFolderBranch,readDrawerCollapsed,saveDrawerCollapsed} from "@/lib/folder-navigation";
+import {folderPageForAnchor,selectFolderPage,folderSelectionSummary,retainFolderResultSelection,selectedFolderPages,paginateFolderNotes,readFolderNotePageSize,saveFolderNotePageSize,readRememberedFolderPage,rememberFolderPage,forgetFolderPage,FOLDER_NOTE_PAGE_SIZES,type FolderNotePageSize} from "@/lib/folder-note-pages";
 import {
   addFolder,
   deleteFolder,
@@ -187,7 +187,8 @@ function Index() {
   const [moveSearch,setMoveSearch]=useState("");
   const moveTarget=useRef<{id:string;value:string}[]>([]);
   const [drawerQuery,setDrawerQuery]=useState("");
-  const [drawerCollapsed,setDrawerCollapsed]=useState<Set<string>>(()=>new Set());
+  const [drawerCollapsed,setDrawerCollapsed]=useState<Set<string>>(readDrawerCollapsed);
+  useEffect(()=>{saveDrawerCollapsed(drawerCollapsed);},[drawerCollapsed]);
   const [exportDialog,setExportDialog]=useState(false);
   const [searchOpen,setSearchOpen]=useState(false);
   const [searchTerm,setSearchTerm]=useState("");
@@ -224,6 +225,8 @@ function Index() {
   const copyOperation=useRef<NoteCopyOperation|null>(null);
   const [copyProgress,setCopyProgress]=useState({done:0,total:0,cancelling:false});
   const [transferBusy,setTransferBusy]=useState(false);
+  const shareOperation=useRef<NoteCopyOperation|null>(null);
+  const [shareProgress,setShareProgress]=useState<{done:number;total:number;handoff:boolean;cancelling:boolean}|null>(null);
   const transferLock=useRef(false);
   const importOperation=useRef<NoteCopyOperation|null>(null);
   const [importProgress,setImportProgress]=useState<{done:number;total:number;cancelling:boolean}|null>(null);
@@ -733,13 +736,22 @@ function Index() {
     if(!selectedNotes.length||transferLock.current||copyLock.current)return;
     if(selectedNotes.length>10){toast.error("Для передачи выберите не более 10 заметок");return;}
     transferLock.current=true;setTransferBusy(true);
+    const operation=new NoteCopyOperation();
+    shareOperation.current=operation;
+    const sources=[...selectedNotes];
+    setShareProgress({done:0,total:sources.length,handoff:false,cancelling:false});
+    const control={
+      checkpoint:()=>operation.checkpoint(),
+      onProgress:(done:number,total:number)=>setShareProgress(current=>current?{...current,done,total}:current),
+      onHandoff:()=>{operation.publish(()=>{});setShareProgress(current=>current?{...current,handoff:true}:current);}
+    };
     try{
-      if(selectedNotes.length===1)await shareWaveNote(selectedNotes[0]);
-      else await shareWaveNotes(selectedNotes);
-      setSelected(new Set());
+      if(sources.length===1)await shareWaveNote(sources[0],control);
+      else await shareWaveNotes(sources,control);
+      setSelected(current=>{const next=new Set(current);for(const note of sources)next.delete(note.id);return next;});
     }
-    catch(error){toast.error(error instanceof Error?error.message:"Ошибка передачи файла");}
-    finally{transferLock.current=false;setTransferBusy(false);}
+    catch(error){if(operation.isCancelled)toast("Передача отменена. Исходные заметки сохранены.");else toast.error(error instanceof Error?error.message:"Ошибка передачи файла");}
+    finally{shareOperation.current=null;setShareProgress(null);transferLock.current=false;setTransferBusy(false);}
   };
   
   const importPdf = async () => {
@@ -977,6 +989,8 @@ function Index() {
             try {
               moveNotesToFolder(folder.id);
               deleteFolder(folder.id);
+              forgetFolderPage(folder.id);
+              setDrawerCollapsed(current=>{const next=new Set(current);next.delete(folder.id);return next;});
               toast.success("Заметки перемещены в общую папку");
             } catch (error) {
               toast.error(error instanceof Error ? error.message : "Не удалось удалить папку");
@@ -1124,6 +1138,12 @@ function Index() {
                       className="rounded-md border border-border px-2 py-2">Снять</button>
                   </div>)}
                 </div>
+              </section>}
+              {shareProgress&&<section role="status" aria-label="Подготовка передачи заметок" className="mb-2 grid gap-2 rounded-lg border p-2 text-xs">
+                <span>{shareProgress.handoff?"Файл передан системному меню":shareProgress.cancelling?"Отмена подготовки…":"Подготовлено: "+shareProgress.done+" из "+shareProgress.total}</span>
+                <progress className="w-full" max={shareProgress.total} value={shareProgress.done}/>
+                <button type="button" disabled={shareProgress.handoff||shareProgress.cancelling} className="rounded-md border p-2"
+                  onClick={()=>{if(shareOperation.current?.cancel())setShareProgress(current=>current?{...current,cancelling:true}:current);}}>Отменить передачу</button>
               </section>}
               {pagedNotes.items.length>0&&<div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
                 <button type="button" className="rounded-md border border-border px-2 py-1.5"

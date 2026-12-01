@@ -73,3 +73,16 @@ assert.ok(paste.includes('tag==="SPAN"||textBlock.has(tag)'));
 assert.ok(editor.includes('parseSlice(container,{preserveWhitespace:"full"})'));
 assert.ok(editor.includes('literalPlainClipboardHtml(plain)'));
 assert.ok(editor.includes('if(inCode){'));
+
+import {safeClipboardFont,safeClipboardFontSize} from "../src/lib/wave-smart-paste";
+assert.ok(safeClipboardFont('"Times New Roman", serif').includes("Tinos"));
+assert.ok(safeClipboardFont("Roboto").includes("Roboto"));
+assert.equal(safeClipboardFont("unknown, sans-serif"),"");
+assert.equal(safeClipboardFont("url(https://example.com/a)"),"");
+assert.equal(safeClipboardFontSize("12pt"),"16px");
+assert.equal(safeClipboardFontSize("10.5px"),"10.5px");
+assert.equal(safeClipboardFontSize("54pt"),"72px");
+assert.equal(safeClipboardFontSize("55pt"),"");
+assert.equal(safeClipboardFontSize("calc(12px)"),"");
+assert.ok(paste.includes("clipboardVisibleText(element)"));
+assert.ok(paste.includes('copy.querySelectorAll("[data-wave-tape]")'));

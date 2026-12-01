@@ -134,3 +134,20 @@ export function expandFolderBranch(folders:readonly Folder[],collapsed:ReadonlyS
  for(const ancestor of folderAncestors(folders,root))next.delete(ancestor.id);
  return next;
 }
+
+/** Drawer collapse is a local display preference, not folder structure. */
+export const DRAWER_COLLAPSE_KEY="wave.folder-drawer-collapse.v1";
+export function readDrawerCollapsed():Set<string>{
+ try{
+  if(typeof window==="undefined")return new Set();
+  const raw=window.localStorage.getItem(DRAWER_COLLAPSE_KEY);
+  if(!raw||raw.length>65536)return new Set();
+  const parsed:unknown=JSON.parse(raw);
+  return new Set(Array.isArray(parsed)?parsed.filter((id):id is string=>typeof id==="string"&&id!=="all"&&id.length>0&&id.length<=128).slice(0,500):[]);
+ }catch{return new Set();}
+}
+export function saveDrawerCollapsed(ids:ReadonlySet<string>):void{
+ try{
+  if(typeof window!=="undefined")window.localStorage.setItem(DRAWER_COLLAPSE_KEY,JSON.stringify([...ids].filter(id=>id!=="all"&&id.length>0&&id.length<=128).slice(0,500)));
+ }catch{/* Navigation remains usable if storage is unavailable. */}
+}

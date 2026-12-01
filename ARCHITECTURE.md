@@ -357,3 +357,8 @@ For the exact current stop point, prioritized open list, three-question transfer
 ### Локальная память навигации после перезапуска 01.12.2026 (до CI)
 
 - NotePageMemory ограничивает отдельный localStorage ключ 100 записьми ID/updatedAt/page/pageCount/caret, валидирует входные значения, не хранит текст, медиа или выделение. При чтении проверяет текущую версию; удаление заметок и clearAll удаляют записи после durable commit. Ошибки настроек изолированы от сохранения заметок. Restore проверяет границы и видимость, при невозможности точного возврата переходит к началу сохранённой страницы включая первую, без фокуса/Undo. Экспорт/backup, формат заметок, native ads и PDF runs не меняются. Нет автоматической пагинации.
+
+### Пакет навигации, блочных страниц, вставки и передачи 01.12.2026 (до CI)
+
+- splitWavePageByBlocks добавляет divider на границах целых верхнеуровневых блоков активной страницы в одном closeHistory transaction; не переразмечает физическую высоту и не разрезает вложенные узлы. Folder page memory и drawer collapse используют отдельные ограниченные localStorage keys; при удалении папки очищаются записи. Модель заметок не меняется.
+- safeClipboardFont выбирает CSS только из APP_FONTS, safeClipboardFontSize нормализует допустимые px/pt; направление auto не учитывает Tape. WaveShareControl передаёт checkpoints/progress через makeWaveNote/makeWaveNotesBundle и handoff; до передачи можно отменить подготовку без изменения оригинала. После handoff управление принадлежит Android/браузеру. Native ads, PDF runs и формат архивов не меняются.

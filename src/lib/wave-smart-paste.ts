@@ -3,6 +3,7 @@
  * Tiptap will parse the returned small allowlisted HTML into editor nodes. */
 import {directionForText} from "./wave-text-direction";
 import {normalizedSafeNoteLink} from "./external-links";
+import {APP_FONTS} from "./app-fonts";
 /** Only explicit RTL text needs a direction attribute. The editor retains
  * its existing defaults for Latin, Cyrillic, Kazakh, Japanese and Chinese. */
 export function clipboardRtlAttribute(value:string):string{
@@ -58,6 +59,26 @@ export function clipboardDirection(attribute:string|null,css:string,inherited:"l
  if(dir==="auto")return directionForText(text);
  return inherited;
 }
+/** Only fonts already bundled by Wave Notes may survive pasted CSS. */
+export function safeClipboardFont(value:string):string{
+ if(typeof value!=="string"||value.length>200||/[();{}\\]/.test(value))return "";
+ const first=value.split(",")[0].trim().replace(/^(['"])(.*)\1$/,"$2").toLowerCase();
+ return APP_FONTS.find(font=>font.actual.toLowerCase()===first||font.name.toLowerCase()===first)?.css??"";
+}
+export function safeClipboardFontSize(value:string):string{
+ const match=/^(\d{1,3}(?:\.\d{1,2})?)(px|pt)$/i.exec(value.trim());
+ if(!match)return "";
+ const pixels=Number(match[1])*(match[2].toLowerCase()==="pt"?4/3:1);
+ if(pixels<8||pixels>72)return "";
+ return Math.round(pixels*100)/100+"px";
+}
+function clipboardVisibleText(element:HTMLElement):string{
+ if(element.hasAttribute("data-wave-tape"))return "";
+ if(!element.querySelector("[data-wave-tape]"))return element.textContent||"";
+ const copy=element.cloneNode(true) as HTMLElement;
+ copy.querySelectorAll("[data-wave-tape]").forEach(node=>node.remove());
+ return copy.textContent||"";
+}
 export function safeBrowserClipboardHtml(html:string):string{
  if(typeof html!=="string"||!html.trim()||html.length>MAX_PASTE_HTML)return "";
  const source=new DOMParser().parseFromString(html,"text/html");
@@ -68,7 +89,7 @@ export function safeBrowserClipboardHtml(html:string):string{
   if(node.nodeType!==Node.ELEMENT_NODE)return target.createDocumentFragment();
   const element=node as HTMLElement,tag=element.tagName;
   if(forbidden.has(tag))return target.createDocumentFragment();
-  const direction=clipboardDirection(element.getAttribute("dir"),element.style.direction,inherited,element.textContent||"");
+  const direction=clipboardDirection(element.getAttribute("dir"),element.style.direction,inherited,clipboardVisibleText(element));
   if(tag==="IMG" || tag==="PICTURE" || tag==="SOURCE"){
    return target.createTextNode(tag==="IMG"?"[Внешнее изображение не вставлено]":"");
   }
@@ -128,8 +149,10 @@ export function safeBrowserClipboardHtml(html:string):string{
    if(ink)out.style.color=ink;
    const highlight=safeClipboardColor(element.style.backgroundColor);
    if(highlight)out.style.backgroundColor=highlight;
-   const size=element.style.fontSize;
-   if(/^(?:[8-9]|[1-6][0-9]|7[0-2])px$/.test(size))out.style.fontSize=size;
+   const family=safeClipboardFont(element.style.fontFamily);
+   if(family)out.style.fontFamily=family;
+   const size=safeClipboardFontSize(element.style.fontSize);
+   if(size)out.style.fontSize=size;
    const weight=element.style.fontWeight;
    if(weight==="bold"||/^[6-9]00$/.test(weight))out.style.fontWeight="bold";
    if(element.style.fontStyle==="italic")out.style.fontStyle="italic";
@@ -141,7 +164,7 @@ export function safeBrowserClipboardHtml(html:string):string{
   return out;
  };
  const root=target.createElement("div");
- const bodyDirection=clipboardDirection(source.body.getAttribute("dir"),source.body.style.direction,null,source.body.textContent||"");
+ const bodyDirection=clipboardDirection(source.body.getAttribute("dir"),source.body.style.direction,null,clipboardVisibleText(source.body));
  Array.from(source.body.childNodes).forEach(child=>root.appendChild(clean(child,bodyDirection)));
  return root.innerHTML;
 }

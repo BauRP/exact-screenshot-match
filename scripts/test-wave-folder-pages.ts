@@ -79,3 +79,14 @@ assert.deepEqual(selectedFolderPages(new Set(["missing"]),notes,12),[]);
 assert.ok(ui.includes('aria-label="Следующая страница с выбранными заметками"'));
 assert.ok(ui.includes('aria-label="Предыдущая страница с выбранными заметками"'));
 assert.ok(ui.includes("Вне результатов выбрано"));
+
+import {FOLDER_PAGE_MEMORY_KEY,forgetFolderPage} from "../src/lib/folder-note-pages";
+rememberFolderPage("persistent-folder","manual",24,7);
+assert.ok(values.get(FOLDER_PAGE_MEMORY_KEY)?.includes("persistent-folder"));
+values.set(FOLDER_PAGE_MEMORY_KEY,JSON.stringify([["persistent-folder\u0000manual\u000024",5]]));
+assert.equal(readRememberedFolderPage("persistent-folder","manual",24),5);
+forgetFolderPage("persistent-folder");
+assert.equal(readRememberedFolderPage("persistent-folder","manual",24),1);
+values.set(FOLDER_PAGE_MEMORY_KEY,JSON.stringify([["broken",4],["bad\u0000manual\u000012",999999]]));
+assert.equal(readRememberedFolderPage("bad","manual",12),1);
+assert.ok(ui.includes("forgetFolderPage(folder.id)"));

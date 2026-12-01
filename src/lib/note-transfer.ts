@@ -127,7 +127,9 @@ export async function inspectWaveFile(file:File):Promise<{title:string;originId:
   containsPdf:envelope.hasPdf,audioCount:envelope.audioIds.length,imageCount:envelope.imageIds?.length||0,
   preview,comparisonText:visible.slice(0,12000),visibleLength:visible.length,modifiedAt};
 }
-export async function makeWaveNote(note:Note):Promise<Blob>{
+export type WaveShareControl={checkpoint:()=>void;onProgress?:(done:number,total:number)=>void;onHandoff?:()=>void};
+export async function makeWaveNote(note:Note,control?:WaveShareControl):Promise<Blob>{
+ control?.checkpoint();
  const audioIds=audioIdsInHtml(note.body);
  const imageIds=imageIdsInHtml(note.body);
  if(!ID.test(note.id)||(note.originId!==undefined&&!ID.test(note.originId))||
@@ -142,20 +144,26 @@ export async function makeWaveNote(note:Note):Promise<Blob>{
   files[path]=bytes;
  };
  for(const id of audioIds){
+  control?.checkpoint();
   const blob=await loadAudioFile(id);
+  control?.checkpoint();
   if(!blob)throw Error("Не найдена прикреплённая аудиозапись");
   if(blob.size>LIMIT-totalBytes)throw Error("Аудиовложения превышают 80 МБ");
   add("audio/"+id+".blob",new Uint8Array(await blob.arrayBuffer()));
   if(safeAudioMime(blob.type))audioTypes[id]=blob.type;
  }
  for(const id of imageIds){
+  control?.checkpoint();
   const blob=await loadImageFile(id);
+  control?.checkpoint();
   if(!blob)throw Error("Не найдена прикреплённая фотография");
   if(blob.size>LIMIT-totalBytes)throw Error("Фотографии превышают 80 МБ");
   add("images/"+id+".blob",new Uint8Array(await blob.arrayBuffer()));
  }
  if(note.kind==="pdf"){
+  control?.checkpoint();
   const data=await loadPdfFile(note.id);
+  control?.checkpoint();
   if(!data)throw Error("Исходный PDF не найден");
   if(data.byteLength>LIMIT-totalBytes)throw Error("PDF превышает 80 МБ");
   add("document.pdf",new Uint8Array(data));
@@ -170,36 +178,45 @@ export async function makeWaveNote(note:Note):Promise<Blob>{
  // Do not offer an archive our own importer would refuse (missing or
  // invalid attachments, malformed metadata or mismatched references).
  parseManifest(files);
+ control?.checkpoint();
  const binary=await pack(files);
+ control?.checkpoint();
  if(binary.byteLength>LIMIT)throw Error("Размер заметки превышает 80 МБ");
  return new Blob([binary.slice().buffer],{type:"application/octet-stream"});
 }
 /** Each .wnote in the outer ZIP is individually editable after unpacking.
  * The batch never merges note identities or creates an unsupported format. */
-export async function makeWaveNotesBundle(notes:readonly Note[]):Promise<Blob>{
+export async function makeWaveNotesBundle(notes:readonly Note[],control?:WaveShareControl):Promise<Blob>{
+ control?.checkpoint();
  if(notes.length<2||notes.length>10)throw Error("Для передачи выберите от 2 до 10 заметок");
  if(new Set(notes.map(note=>note.id)).size!==notes.length)throw Error("Заметка выбрана повторно");
  const files:Record<string,Uint8Array>={};
  let total=0;
  for(let i=0;i<notes.length;i++){
-  const blob=await makeWaveNote(notes[i]);
+  const blob=await makeWaveNote(notes[i],control);
   total+=blob.size;
   if(total>LIMIT)throw Error("Выбранные заметки превышают предел 80 МБ");
   files["WaveNotes-"+String(i+1).padStart(2,"0")+".wnote"]=new Uint8Array(await blob.arrayBuffer());
+  control?.checkpoint();
+  control?.onProgress?.(i+1,notes.length);
  }
+ control?.checkpoint();
  const bytes=await pack(files);
+ control?.checkpoint();
  if(bytes.byteLength>LIMIT)throw Error("Архив заметок превышает 80 МБ");
  return new Blob([bytes.slice().buffer],{type:"application/zip"});
 }
-export async function shareWaveNotes(notes:readonly Note[]):Promise<void>{
- const blob=await makeWaveNotesBundle(notes);
- return shareWaveBlob(blob,"WaveNotes-"+Date.now()+"-"+crypto.randomUUID()+".zip","Заметки Wave Notes");
+export async function shareWaveNotes(notes:readonly Note[],control?:WaveShareControl):Promise<void>{
+ const blob=await makeWaveNotesBundle(notes,control);
+ return shareWaveBlob(blob,"WaveNotes-"+Date.now()+"-"+crypto.randomUUID()+".zip","Заметки Wave Notes",control);
 }
-export async function shareWaveNote(note:Note):Promise<void>{
- const blob=await makeWaveNote(note);
- return shareWaveBlob(blob,"WaveNotes-"+Date.now()+"-"+crypto.randomUUID()+".wnote","Заметка Wave Notes");
+export async function shareWaveNote(note:Note,control?:WaveShareControl):Promise<void>{
+ const blob=await makeWaveNote(note,control);
+ control?.onProgress?.(1,1);
+ return shareWaveBlob(blob,"WaveNotes-"+Date.now()+"-"+crypto.randomUUID()+".wnote","Заметка Wave Notes",control);
 }
-async function shareWaveBlob(blob:Blob,name:string,title:string):Promise<void>{
+async function shareWaveBlob(blob:Blob,name:string,title:string,control?:WaveShareControl):Promise<void>{
+ control?.checkpoint();
  const {Capacitor}=await import("@capacitor/core");
  if(Capacitor.isNativePlatform()&&Capacitor.getPlatform()==="android"){
   const [{Filesystem,Directory},{Share}]=await Promise.all([import("@capacitor/filesystem"),import("@capacitor/share")]);
@@ -208,10 +225,14 @@ async function shareWaveBlob(blob:Blob,name:string,title:string):Promise<void>{
    reader.onload=()=>{const data=String(reader.result||"");resolve(data.slice(data.indexOf(",")+1));};
    reader.readAsDataURL(blob);
   });
+  control?.checkpoint();
   const output=await Filesystem.writeFile({directory:Directory.Cache,path:name,data:encoded});
+  try{control?.checkpoint();control?.onHandoff?.();}
+  catch(error){await Filesystem.deleteFile({directory:Directory.Cache,path:name}).catch(()=>undefined);throw error;}
   await Share.share({title,url:output.uri});
   return;
  }
+ control?.checkpoint();control?.onHandoff?.();
  const url=URL.createObjectURL(blob);
  const a=document.createElement("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
  setTimeout(()=>URL.revokeObjectURL(url),60000);

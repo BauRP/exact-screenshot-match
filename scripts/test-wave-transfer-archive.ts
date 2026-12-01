@@ -106,3 +106,14 @@ await assert.rejects(receiveWaveNote(make({}),"all",()=>{reachedCommit=true;},{
 assert.equal(reachedCommit,false);
 await assert.rejects(receiveWaveNote(make({}),"all",()=>{reachedCommit=true;},{checkpoint:check}),/cancel-test/);
 assert.equal(reachedCommit,false);
+
+import {makeWaveNotesBundle} from "../src/lib/note-transfer";
+let cancelledShare=false;
+const shareCounts:number[]=[];
+const sourceA={...base.note,id:"source-a"} as Note,sourceB={...base.note,id:"source-b"} as Note;
+await assert.rejects(makeWaveNotesBundle([sourceA,sourceB],{
+ checkpoint:()=>{if(cancelledShare)throw Error("cancel-share");},
+ onProgress:(done,total)=>{assert.equal(total,2);shareCounts.push(done);cancelledShare=true;}
+}),/cancel-share/);
+assert.deepEqual(shareCounts,[1]);
+await assert.rejects(makeWaveNote(sourceA,{checkpoint:()=>{throw Error("cancel-share");}}),/cancel-share/);

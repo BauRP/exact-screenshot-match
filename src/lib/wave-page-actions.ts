@@ -640,3 +640,30 @@ export function restoreRememberedNotePage(editor:Editor,id:string,updatedAt:numb
  }
  return !!remembered&&navigateWavePage(editor,index,"start",false);
 }
+
+/** Split the active logical page at existing top-level block boundaries.
+ * Never split a list, section, image, table or paragraph internally. Existing
+ * page markers and neighbouring pages are untouched. One undo event. */
+export function splitWavePageByBlocks(editor:Editor,limit:number):number{
+ if(!editor.isEditable||editor.isDestroyed||!Number.isSafeInteger(limit)||limit<2||limit>100)return 0;
+ const {state,view}=editor,{doc,selection,schema}=state;
+ const pages=topLevelPageRanges(doc),index=singleSelectedPageIndex(pages,selection),divider=schema.nodes.wavePageBreak;
+ if(index===undefined||!divider)return 0;
+ const page=pages[index],positions:number[]=[];
+ let count=0;
+ doc.forEach((node,pos)=>{
+  if(pos<page.bodyStart||pos>=page.end||node.type.name==="wavePageBreak")return;
+  if(count>0&&count%limit===0)positions.push(pos);
+  count++;
+ });
+ if(!positions.length||positions.length>100)return 0;
+ const tr=closeHistory(state.tr);
+ for(let i=positions.length-1;i>=0;i--){
+  const pos=positions[i],resolved=tr.doc.resolve(pos);
+  if(resolved.parent!==tr.doc||!tr.doc.canReplaceWith(resolved.index(),resolved.index(),divider))return 0;
+  tr.insert(pos,divider.create());
+ }
+ if(!tr.doc.type.validContent(tr.doc.content))return 0;
+ view.dispatch(tr.scrollIntoView());
+ return positions.length;
+}
