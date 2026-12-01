@@ -90,6 +90,8 @@ import {
   changeReminderBatchIfCurrent,
   completeSelectedRemindersIfCurrent,
   changeSelectedReminderRepeatIfCurrent,
+  setSelectedReminderScheduleIfCurrent,
+  type ReminderSchedule,
   setSelectedNotesPinned,
   noteCardUndoEntries,
   noteCardFieldValue,
@@ -122,13 +124,14 @@ import { pickPdfFile, savePdfFile } from "@/lib/pdf-files";
 import { toast } from "sonner";
 import {inspectWaveFile,receiveWaveNote,shareWaveNote,shareWaveNotes,inspectWaveNotesBundle,receiveWaveNotesBundle,type WaveBundleEntry} from "@/lib/note-transfer";
 import {rewriteNoteAttachmentIds} from "@/lib/note-attachment-refs";
-import {copyPdfMetadata,copyTitleWithSuffix,noteCopySourceMatches,independentCopyFields,validNoteCopyBatch,reserveNoteCopyTitle} from "@/lib/note-copy";
+import {copyPdfMetadata,copyTitleWithSuffix,noteCopySourceMatches,independentCopyFields,validNoteCopyBatch,reserveNoteCopyTitle,noteCopySelectionMatches} from "@/lib/note-copy";
 import {NoteListHistory,noteHistoryShortcut,type NoteListAction} from "@/lib/note-list-history";
 import {findReturnedOriginal,returnedNoteComparison,returnedNoteCandidates} from "@/lib/wave-note-conflicts";
 import {noteMatchesSearch,parseNoteQuery,type NoteSearchFilter} from "@/lib/note-search";
 import {shareNoteExport,shareNoteExportBundle,type NoteExportFormat} from "@/lib/note-export";
-import {snoozeReminderTime,reminderLabel,type ReminderSnooze,type ReminderRepeat} from "@/lib/note-reminders";
+import {snoozeReminderTime,reminderLabel,parseReminderInput,toReminderInput,type ReminderSnooze,type ReminderRepeat} from "@/lib/note-reminders";
 import {reminderHomePreview} from "@/lib/reminder-dashboard";
+import {reminderScheduleSummary,requestNativeReminderPermission} from "@/lib/native-reminders";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -175,6 +178,11 @@ function Index() {
   const [colorDialog,setColorDialog]=useState(false);
   const colorTarget=useRef<{id:string;value:string|boolean|undefined}[]>([]);
   const [moveDialog,setMoveDialog]=useState(false);
+  const [reminderTarget,setReminderTarget]=useState<{id:string;schedule:ReminderSchedule}[]|null>(null);
+  const [reminderDate,setReminderDate]=useState("");
+  const [reminderRepeat,setReminderRepeat]=useState<ReminderRepeat|undefined>(undefined);
+  const [copyTarget,setCopyTarget]=useState<Note[]|null>(null);
+  const [copySearch,setCopySearch]=useState("");
   const [moveSearch,setMoveSearch]=useState("");
   const moveTarget=useRef<{id:string;value:string}[]>([]);
   const [drawerQuery,setDrawerQuery]=useState("");
@@ -239,9 +247,9 @@ function Index() {
   // Google renders native ads above WebView; temporarily hide that overlay
   // while the popup is open so the popup remains readable and clickable.
   useEffect(() => {
-    setNativeAdDialogBlocked(drawerOpen || menuOpen || renameValue !== null || confirmDelete || Boolean(folderDialog) || exportDialog || Boolean(incomingWave) || Boolean(incomingBundle) || colorDialog || moveDialog);
+    setNativeAdDialogBlocked(drawerOpen || menuOpen || renameValue !== null || confirmDelete || Boolean(folderDialog) || exportDialog || Boolean(incomingWave) || Boolean(incomingBundle) || colorDialog || moveDialog || Boolean(reminderTarget) || Boolean(copyTarget));
     return () => setNativeAdDialogBlocked(false);
-  }, [drawerOpen,menuOpen, renameValue, confirmDelete, folderDialog, exportDialog, incomingWave, incomingBundle, colorDialog, moveDialog]);
+  }, [drawerOpen,menuOpen, renameValue, confirmDelete, folderDialog, exportDialog, incomingWave, incomingBundle, colorDialog, moveDialog, reminderTarget, copyTarget]);
 
   // Selection is scoped to the folder being viewed and to notes that still exist.
   useEffect(() => setSelected(new Set()), [activeFolder]);
@@ -292,7 +300,7 @@ function Index() {
   useEffect(()=>{
     const onKeyDown=(event:KeyboardEvent)=>{
       if(status!=="ready"||copyLock.current||transferLock.current||drawerOpen||menuOpen||renameValue!==null||
-         confirmDelete||folderDialog||exportDialog||incomingWave||incomingBundle||colorDialog||moveDialog)return;
+         confirmDelete||folderDialog||exportDialog||incomingWave||incomingBundle||colorDialog||moveDialog||reminderTarget||copyTarget)return;
       const target=event.target;
       if(target instanceof Element&&target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="dialog"],[role="menu"],[role="textbox"]'))return;
       const command=noteHistoryShortcut(event);
@@ -372,10 +380,11 @@ function Index() {
       }
     }catch(error){toast.error(error instanceof Error?error.message:"Не удалось перенести заметки");}
   };
-  const duplicateSelectedNote = async (count:1|2|3=1) => {
+  const duplicateSelectedNote = async (count:1|2|3=1,destination?:string) => {
     if(copyLock.current||transferLock.current||!selectedNotes.length||status!=="ready")return;
     if(selectedNotes.length!==selected.size){toast.error("Выбранная заметка удалена. Выберите заметки заново.");return;}
     if(!validNoteCopyBatch(selectedNotes.length,count)){toast.error("За один раз можно создать до 20 копий; несколько копий одной заметки доступны при одиночном выборе");return;}
+    if(destination!==undefined&&!folderExists(destination)){toast.error("Папка больше не существует. Выберите другую.");return;}
     copyLock.current=true;setCopyBusy(true);
     const addedAudioIds:string[]=[],addedImageIds:string[]=[],addedPdfIds:string[]=[];
     try{
@@ -412,7 +421,7 @@ function Index() {
         }
         const title=count===1?copyTitleWithSuffix(original.title," — копия"):
           copyTitleWithSuffix(original.title," — копия "+(copyIndex+1));
-        copies.push({...original,id:copyId,title,
+        copies.push({...original,id:copyId,title,...(destination!==undefined?{folderId:destination}:{}),
           body:rewriteNoteAttachmentIds(original.body,audioMap,imageMap),
           pdf:copyPdfMetadata(original.pdf),
           ...independentCopyFields(original),createdAt:Date.now(),updatedAt:Date.now()});
@@ -425,6 +434,8 @@ function Index() {
         if(!noteCopySourceMatches(original,live)||!folderExists(original.folderId??"all"))
           throw Error("Исходная заметка или папка изменилась. Повторите копирование.");
       }
+      if(destination!==undefined&&!folderExists(destination))
+        throw Error("Папка для копий была удалена. Повторите копирование.");
       // Resolve copy labels against the live destination folder immediately
       // before publication. Keep long source titles intact.
       const occupied=new Map<string,Set<string>>();
@@ -441,6 +452,7 @@ function Index() {
         copy.title=reserveNoteCopyTitle(selectedNotes[Math.floor(index/count)].title,copy.title,titles);
       });
       createNotesBatch(copies);
+      setCopyTarget(null);setCopySearch("");
       setSelected(new Set());
       toast.success(copies.length===1?"Независимая копия создана":"Создано копий: "+copies.length);
     }catch(error){
@@ -503,16 +515,17 @@ function Index() {
   const dueNotes=reminderPreview.overdue;
   const upcomingNotes=reminderPreview.upcoming;
   const reminderWithHistory=(change:()=>boolean|number,message:string)=>{
-    if(copyLock.current||transferLock.current||status!=="ready")return;
+    if(copyLock.current||transferLock.current||status!=="ready")return undefined;
     try{
       const before=getAllSavedNotes();
       const count=change();
-      if(!count)return;
+      if(!count)return count;
       const entries=reminderScheduleChanges(before,getAllSavedNotes());
       if(entries.length)recordListAction({label:"Напоминания",undo:()=>undoReminderScheduleChanges(entries),
         redo:()=>undoReminderScheduleChanges(reverseReminderScheduleChanges(entries))},
         message+(typeof count==="number"?": "+count:""));
-    }catch(error){toast.error(error instanceof Error?error.message:"Не удалось изменить напоминание");}
+      return count;
+    }catch(error){toast.error(error instanceof Error?error.message:"Не удалось изменить напоминание");return undefined;}
   };
   const changeDueReminder=(id:string,operation:ReminderSnooze|"clear")=>{
     const note=[...dueNotes,...upcomingNotes].find(item=>item.id===id);
@@ -542,6 +555,29 @@ function Index() {
       id:note.id,schedule:{at:note.reminderAt,repeat:note.reminderRepeat}
     })),repeat),"Изменён повтор напоминаний");
   };
+  const openReminderDialog=()=>{
+    if(!selectedNotes.length||selectedNotes.length!==selected.size||copyLock.current||transferLock.current)return;
+    const first=selectedNotes[0];
+    const at=first.reminderAt!==undefined&&first.reminderAt>Date.now()?first.reminderAt:snoozeReminderTime("hour");
+    setReminderDate(toReminderInput(at));
+    setReminderRepeat(selectedNotes.length===1?first.reminderRepeat:undefined);
+    setReminderTarget(selectedNotes.map(note=>({id:note.id,schedule:{at:note.reminderAt,repeat:note.reminderRepeat}})));
+  };
+  const saveSelectedReminderDialog=()=>{
+    if(!reminderTarget||copyLock.current||transferLock.current)return;
+    if(reminderTarget.length!==selected.size||reminderTarget.some(entry=>!selected.has(entry.id))){
+      toast.error("Выбор заметок изменился. Откройте напоминания заново.");return;
+    }
+    const at=parseReminderInput(reminderDate);
+    if(at===undefined||at<=Date.now()){toast.error("Укажите будущую дату и время напоминания");return;}
+    const count=reminderWithHistory(()=>setSelectedReminderScheduleIfCurrent(reminderTarget,{at,repeat:reminderRepeat}),"Назначено напоминаний");
+    if(count===undefined)return;
+    setReminderTarget(null);
+    if(count)void requestNativeReminderPermission().then(granted=>{
+      if(!granted)toast("Напоминания сохранены. Разрешите уведомления в настройках Android.");
+    });
+  };
+  const nativeReminderSummary=useMemo(()=>reminderScheduleSummary(notes,reminderMinute*60000),[notes,reminderMinute]);
   const finishDueReminder=(note:Note)=>{
     reminderWithHistory(()=>{
       const live=getNote(note.id);
@@ -771,6 +807,8 @@ function Index() {
                           <Copy className="h-4 w-4"/>Создать 3 копии
                         </DropdownMenuItem>
                       </>}
+                      {selected.size>0&&<DropdownMenuItem disabled={copyBusy||transferBusy||status!=="ready"}
+                        onClick={openReminderDialog} className="min-h-10 gap-2">Назначить дату напоминания</DropdownMenuItem>}
                       {selectedReminderCount>0&&<>
                         <DropdownMenuItem disabled={copyBusy||transferBusy} onClick={()=>changeSelectedReminders("hour")} className="min-h-10 gap-2">
                           Отложить напоминания на час <span className="ml-auto text-xs text-muted-foreground">{selectedReminderCount}</span>
@@ -794,6 +832,9 @@ function Index() {
                           Снять напоминания <span className="ml-auto text-xs text-muted-foreground">{selectedReminderCount}</span>
                         </DropdownMenuItem>
                       </>}
+                      {selected.size>0&&<DropdownMenuItem disabled={copyBusy||transferBusy||selectedNotes.length>20}
+                        onClick={()=>{if(selectedNotes.length!==selected.size){toast.error("Выбор изменился");return;}setCopyTarget([...selectedNotes]);setCopySearch("");}}
+                        className="min-h-10 gap-2"><Copy className="h-4 w-4"/>Создать копии в папке…</DropdownMenuItem>}
                       {selected.size>0 && <DropdownMenuItem aria-label="Поделиться редактируемой заметкой" disabled={transferBusy||copyBusy||selectedNotes.length>10}
                         onClick={()=>void doShareSelected()} className="min-h-10 gap-2">
                         <Share2 className="h-4 w-4"/>{selected.size===1?"Поделиться заметкой":"Поделиться выбранными (.zip)"}
@@ -946,6 +987,9 @@ function Index() {
             <DatabaseErrorState message={databaseError} />
           ) : (
             <>
+              {!searchOpen&&nativeReminderSummary.total>nativeReminderSummary.entries.length&&<p role="status" className="mb-2 rounded-lg border border-border p-2 text-xs text-muted-foreground">
+                Android запланирует {nativeReminderSummary.entries.length} из {nativeReminderSummary.total} ближайших активных напоминаний. Остальные доступны в списке.
+              </p>}
               {!searchOpen&&dueNotes.length>0&&<section aria-label="Просроченные напоминания"
                 className="mb-3 rounded-xl border border-amber-400/30 bg-secondary/50 p-3">
                 <div className="mb-2 flex items-center justify-between gap-2">
@@ -1229,6 +1273,50 @@ function Index() {
                 style={{backgroundColor:color||"#1D222B"}}>{!color&&<span className="text-xs text-white">Сброс</span>}</button>
             )}
           </div>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={Boolean(reminderTarget)} onOpenChange={open=>{if(!open)setReminderTarget(null);}}>
+        <DialogContent className="max-w-sm rounded-2xl">
+          <DialogHeader><DialogTitle>Напоминания: {reminderTarget?.length??0} заметок</DialogTitle></DialogHeader>
+          <p className="text-xs text-muted-foreground">Назначить одну дату и повтор для всех выбранных заметок, включая заметки без напоминаний. Старые расписания можно восстановить отменой.</p>
+          <label className="grid gap-1 text-xs">Дата и время
+            <input type="datetime-local" aria-label="Дата выбранных напоминаний" value={reminderDate}
+              onChange={event=>setReminderDate(event.target.value)} className="min-w-0 rounded-lg border border-border bg-background p-2 text-sm"/>
+          </label>
+          <label className="grid gap-1 text-xs">Повтор
+            <select aria-label="Повтор выбранных напоминаний" value={reminderRepeat??""}
+              onChange={event=>setReminderRepeat(event.target.value==="daily"?"daily":event.target.value==="weekly"?"weekly":undefined)}
+              className="rounded-lg border border-border bg-background p-2 text-sm">
+              <option value="">Без повтора</option><option value="daily">Ежедневно</option><option value="weekly">Еженедельно</option>
+            </select>
+          </label>
+          <p className="text-xs text-muted-foreground">Android планирует ближайшие 64 активных напоминания. Остальные сохраняются в приложении.</p>
+          <DialogFooter>
+            <button type="button" className="rounded-lg border px-3 py-2 text-sm" onClick={()=>setReminderTarget(null)}>Отмена</button>
+            <button type="button" disabled={copyBusy||transferBusy||status!=="ready"}
+              className="rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground disabled:opacity-40"
+              onClick={saveSelectedReminderDialog}>Сохранить</button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={Boolean(copyTarget)} onOpenChange={open=>{if(!open&&!copyBusy){setCopyTarget(null);setCopySearch("");}}}>
+        <DialogContent className="max-w-sm rounded-2xl">
+          <DialogHeader><DialogTitle>Создать копии в папке ({copyTarget?.length??0})</DialogTitle></DialogHeader>
+          <p className="text-xs text-muted-foreground">Оригиналы и их папки останутся без изменений. Копии получат независимые вложения.</p>
+          <Input aria-label="Найти папку для копий" placeholder="Поиск папки…" maxLength={80}
+            value={copySearch} disabled={copyBusy} onChange={event=>setCopySearch(event.target.value)}/>
+          <div className="max-h-64 space-y-1 overflow-y-auto">
+            {folderNavigationRows(folders,new Set(),copySearch).map(({folder,path})=><button key={folder.id} type="button"
+              disabled={copyBusy||transferBusy||status!=="ready"}
+              className="flex min-h-11 w-full items-center rounded-lg px-3 text-left text-sm hover:bg-secondary disabled:opacity-40"
+              onClick={()=>{
+                if(!copyTarget||selectedNotes.length!==selected.size||!noteCopySelectionMatches(copyTarget,selectedNotes)){
+                  toast.error("Выбранные заметки изменились. Откройте копирование заново.");return;
+                }
+                void duplicateSelectedNote(1,folder.id);
+              }}>{folder.id==="all"?localizedFolderName(folder):path}</button>)}
+          </div>
+          {copyBusy&&<p role="status" className="text-xs text-muted-foreground">Копирование вложений…</p>}
         </DialogContent>
       </Dialog>
       <Dialog open={moveDialog} onOpenChange={open=>{setMoveDialog(open);if(!open){setMoveSearch("");moveTarget.current=[];}}}>

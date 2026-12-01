@@ -1,6 +1,6 @@
 import {strict as assert} from "node:assert";
 import {readFileSync} from "node:fs";
-import {reminderSchedule} from "../src/lib/native-reminders";
+import {reminderSchedule,reminderScheduleSummary} from "../src/lib/native-reminders";
 const now=Date.now();
 const list=Array.from({length:70},(_,i)=>({id:"id"+i,title:"Secret",body:"hidden",createdAt:now,updatedAt:now,reminderAt:now+(70-i)*60000}));
 assert.equal(reminderSchedule(list,now).length,64);
@@ -51,3 +51,8 @@ assert.ok(native.includes('item.put("at",next>now?next:0L)'));
 assert.ok(native.includes('synchronized(NativeReminderPlugin.class)'));
 const receive=native.slice(native.indexOf("public static class AlarmReceiver"));
 assert.ok(receive.indexOf('commit())return;')<receive.indexOf("manager.notify(BASE+slot"));
+
+assert.equal(reminderScheduleSummary(list,now).total,70);
+assert.equal(reminderScheduleSummary(list,now).entries.length,64);
+assert.equal(reminderScheduleSummary([dupe("same",30),dupe("same",5),dupe("other",10),dupe("bad/id",1)],now).total,2);
+assert.deepEqual(reminderScheduleSummary(list,NaN),{entries:[],total:0});

@@ -10,8 +10,8 @@ const plugin=registerPlugin<{
 const android=()=>Capacitor.isNativePlatform()&&Capacitor.getPlatform()==="android";
 let pending:Promise<void>=Promise.resolve();
 
-export function reminderSchedule(notes:readonly Note[],now=Date.now()):Entry[]{
- if(!Number.isFinite(now)||!Number.isSafeInteger(now))return [];
+export function reminderScheduleSummary(notes:readonly Note[],now=Date.now()):{entries:Entry[];total:number}{
+ if(!Number.isFinite(now)||!Number.isSafeInteger(now))return {entries:[],total:0};
  // One alarm per note. Imported or corrupt duplicate IDs must not create
  // two notifications for the same item, and native code requires safe IDs.
  const unique=new Map<string,Entry>();
@@ -25,7 +25,11 @@ export function reminderSchedule(notes:readonly Note[],now=Date.now()):Entry[]{
   const old=unique.get(n.id);
   if(!old||next<old.at)unique.set(n.id,{id:n.id,at:next,repeat});
  }
- return [...unique.values()].sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id)).slice(0,64);
+ const entries=[...unique.values()].sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id)).slice(0,64);
+ return {entries,total:unique.size};
+}
+export function reminderSchedule(notes:readonly Note[],now=Date.now()):Entry[]{
+ return reminderScheduleSummary(notes,now).entries;
 }
 /** Serialize bridge calls to avoid older schedules racing with newer saves. */
 export function queueNativeReminderSync(notes:readonly Note[]):void{

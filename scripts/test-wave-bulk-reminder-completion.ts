@@ -108,6 +108,27 @@ const recurrenceHistory=db.reminderScheduleChanges(recurrenceBefore,db.getAllSav
 assert.equal(db.undoReminderScheduleChanges(recurrenceHistory),3);
 assert.equal(db.getNote(dueRepeat.id)?.reminderRepeat,"daily");
 assert.equal(db.getNote(dueOne.id)?.body,"keep");
+// Assign an exact future date to both existing and previously unscheduled notes.
+const scheduleTargets=[once.id,dueRepeat.id].map(id=>{
+ const n=db.getNote(id)!;return {id,schedule:{at:n.reminderAt,repeat:n.reminderRepeat}};
+});
+const scheduleBefore=db.getAllSavedNotes(),scheduleWrites=writes;
+assert.equal(db.setSelectedReminderScheduleIfCurrent(scheduleTargets,{at:nextTime,repeat:"weekly"},now),2);
+assert.equal(writes,scheduleWrites+1);
+assert.equal(db.getNote(once.id)?.reminderAt,nextTime);
+assert.equal(db.getNote(dueRepeat.id)?.reminderRepeat,"weekly");
+assert.equal(db.getNote(untouched.id)?.reminderAt,due);
+assert.throws(()=>db.setSelectedReminderScheduleIfCurrent(scheduleTargets,{at:nextTime,repeat:undefined},now),/уже изменились/);
+assert.throws(()=>db.setSelectedReminderScheduleIfCurrent(scheduleTargets,{at:due,repeat:undefined},now),/будущую дату/);
+assert.equal(writes,scheduleWrites+1);
+const newScheduleHistory=db.reminderScheduleChanges(scheduleBefore,db.getAllSavedNotes());
+assert.equal(db.undoReminderScheduleChanges(newScheduleHistory),2);
+assert.equal(db.getNote(once.id)?.reminderAt,undefined);
+assert.equal(db.getNote(dueRepeat.id)?.reminderAt,due);
+assert.equal(db.getNote(dueRepeat.id)?.reminderRepeat,"daily");
+assert.equal(db.getNote(dueRepeat.id)?.body,"keep repeat");
+assert.equal(db.undoReminderScheduleChanges(db.reverseReminderScheduleChanges(newScheduleHistory)),2);
+assert.equal(db.undoReminderScheduleChanges(newScheduleHistory),2);
 const prev=raw.get("sn.notes.v1");
 fail=true;
 assert.throws(()=>db.changeReminderBatchIfCurrent(selected,nextTime),/Unable to save notes/);

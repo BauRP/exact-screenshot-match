@@ -55,7 +55,7 @@ assert.ok(home.includes('undoNoteCardChanges(field,entries)'));
 
 // Multi-step history survives toast expiry. Field-only undo preserves edits.
 import {NoteListHistory,noteHistoryShortcut} from "../src/lib/note-list-history";
-import {noteCopySourceMatches,validNoteCopyBatch,reserveNoteCopyTitle} from "../src/lib/note-copy";
+import {noteCopySourceMatches,validNoteCopyBatch,reserveNoteCopyTitle,noteCopySelectionMatches} from "../src/lib/note-copy";
 fail=false;
 const h=new NoteListHistory();
 const c=db.createNote({title:"Original",body:"<p>keep</p>",folderId:"all"});
@@ -206,3 +206,14 @@ assert.equal(reserveNoteCopyTitle("План","План — копия 1",titles)
 const longTitle="Я".repeat(250);
 assert.equal(reserveNoteCopyTitle(longTitle,longTitle,new Set([longTitle])),longTitle);
 assert.ok(home.includes("reserveNoteCopyTitle(selectedNotes[Math.floor(index/count)].title,copy.title,titles)"));
+
+const copySample={id:"copy-sample",title:"Original",body:"body",createdAt:1,updatedAt:1};
+const copyOther={...copySample,id:"copy-other"};
+assert.ok(noteCopySelectionMatches([copySample,copyOther],[copyOther,copySample]));
+assert.equal(noteCopySelectionMatches([copySample],[{...copySample,body:"edited"}]),false);
+assert.equal(noteCopySelectionMatches([copySample,copyOther],[copySample]),false);
+assert.equal(noteCopySelectionMatches([copySample,copySample],[copySample,copyOther]),false);
+assert.equal(noteCopySelectionMatches([],[]),false);
+assert.ok(home.includes("noteCopySelectionMatches(copyTarget,selectedNotes)"));
+assert.ok(home.includes("duplicateSelectedNote(1,folder.id)"));
+assert.ok(home.includes("destination!==undefined&&!folderExists(destination)"));

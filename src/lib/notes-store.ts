@@ -1115,6 +1115,29 @@ export function changeSelectedReminderRepeatIfCurrent(
  return undoReminderScheduleChanges(reverseReminderScheduleChanges(entries));
 }
 
+/** Schedule selected notes in one transaction, including notes that had no
+ * reminder. The dialog explicitly chooses the date and repetition; every
+ * captured schedule must still match before any write. */
+export function setSelectedReminderScheduleIfCurrent(
+ expected:readonly {id:string;schedule:ReminderSchedule}[],next:ReminderSchedule,now=Date.now()
+):number{
+ ensureReadyForMutation();
+ if(next.at===undefined||validReminderTime(next.at)!==next.at||!Number.isFinite(now)||next.at<=now)
+  throw Error("Укажите будущую дату и время напоминания");
+ if(next.repeat!==undefined&&validReminderRepeat(next.repeat)!==next.repeat)
+  throw Error("Недопустимый повтор напоминания");
+ const current=new Map(state.notes.map(note=>[note.id,note]));
+ const ids=new Set<string>(),entries:ReminderScheduleChange[]=[];
+ for(const {id,schedule} of expected){
+  const live=current.get(id);
+  if(ids.has(id)||!live||!sameReminder(reminderSchedule(live),schedule))
+   throw Error("Напоминания уже изменились. Выберите заметки заново.");
+  ids.add(id);
+  if(!sameReminder(schedule,next))entries.push({id,before:schedule,after:{...next}});
+ }
+ return undoReminderScheduleChanges(reverseReminderScheduleChanges(entries));
+}
+
 /** Explicit actions from a reminder card must not overwrite a newer schedule. */
 export function changeReminderIfCurrent(id:string,expected:ReminderSchedule,nextAt:number|undefined):boolean{
  ensureReadyForMutation();

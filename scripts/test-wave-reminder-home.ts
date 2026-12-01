@@ -46,3 +46,5 @@ assert.ok(source.includes('changeSelectedReminders("week")'));
 assert.ok(source.includes('changeSelectedReminders("complete")'));
 
 for(const token of ['changeSelectedReminderRepeat("daily")','changeSelectedReminderRepeat("weekly")','changeSelectedReminderRepeat(undefined)'])assert.ok(source.includes(token),token);
+
+for(const token of ['setSelectedReminderScheduleIfCurrent(reminderTarget,{at,repeat:reminderRepeat})','aria-label="Дата выбранных напоминаний"','requestNativeReminderPermission().then','nativeReminderSummary.total>nativeReminderSummary.entries.length'])assert.ok(source.includes(token),token);

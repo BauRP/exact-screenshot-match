@@ -52,3 +52,13 @@ export function reserveNoteCopyTitle(original:string,preferred:string,occupied:S
  occupied.add(preferred);
  return preferred;
 }
+
+/** A folder picker captures the exact original records, not just the
+ * current selection count. Reordering the list is harmless; edited or
+ * removed notes require opening the picker again. */
+export function noteCopySelectionMatches(expected:readonly Note[],live:readonly Note[]):boolean{
+ if(!expected.length||expected.length!==live.length)return false;
+ const byId=new Map(live.map(note=>[note.id,note]));
+ return byId.size===live.length&&new Set(expected.map(note=>note.id)).size===expected.length&&
+  expected.every(note=>noteCopySourceMatches(note,byId.get(note.id)));
+}
