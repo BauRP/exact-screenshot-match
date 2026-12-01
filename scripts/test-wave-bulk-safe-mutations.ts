@@ -54,7 +54,7 @@ assert.ok(home.includes('label:redo?"Повторить":"Отменить"'));
 assert.ok(home.includes('undoNoteCardChanges(field,entries)'));
 
 // Multi-step history survives toast expiry. Field-only undo preserves edits.
-import {NoteListHistory} from "../src/lib/note-list-history";
+import {NoteListHistory,noteHistoryShortcut} from "../src/lib/note-list-history";
 import {noteCopySourceMatches} from "../src/lib/note-copy";
 fail=false;
 const h=new NoteListHistory();
@@ -131,6 +131,34 @@ assert.throws(()=>db.assertNoteCardSelection("folderId",[{id:"deleted",value:"al
 assert.throws(()=>db.assertNoteCardSelection("folderId",[...selection,...selection]),/изменились/);
 assert.ok(home.includes('assertNoteCardSelection("folderId",expected)'));
 assert.ok(home.includes("listHistory.discardBlocked"));
+// All requested IDs must be present before a batch is allowed to mutate any card.
+const liveFolder=folders.addFolder("Live destination");
+const beforeBatch=writes;
+assert.throws(()=>db.moveSelectedNotesToFolder([a.id,"missing"],liveFolder.id),/удалена/);
+assert.throws(()=>db.setSelectedNotesCardColor([a.id,"missing"],"#123456"),/удалена/);
+assert.equal(writes,beforeBatch);
+const colors=[{id:a.id,value:db.getNote(a.id)?.cardColor}];
+assert.doesNotThrow(()=>db.assertNoteCardSelection("cardColor",colors));
+db.setSelectedNotesCardColor([a.id],"#123456");
+assert.throws(()=>db.assertNoteCardSelection("cardColor",colors),/изменились/);
+db.setSelectedNotesCardColor([a.id],colors[0].value);
+const key={key:"z",ctrlKey:true,metaKey:false,altKey:false,shiftKey:false};
+assert.equal(noteHistoryShortcut(key),"undo");
+assert.equal(noteHistoryShortcut({...key,shiftKey:true}),"redo");
+assert.equal(noteHistoryShortcut({...key,key:"y"}),"redo");
+assert.equal(noteHistoryShortcut({...key,ctrlKey:false,metaKey:true}),"undo");
+for(const patch of [{isComposing:true},{defaultPrevented:true},{repeat:true},{altKey:true},{ctrlKey:false},{key:"a"}])
+ assert.equal(noteHistoryShortcut({...key,...patch}),undefined);
+const counted=new NoteListHistory();
+counted.record({label:"first",undo:()=>true,redo:()=>true});
+counted.record({label:"second",undo:()=>true,redo:()=>true});
+assert.deepEqual([counted.undoCount,counted.redoCount],[2,0]);
+assert.ok(counted.step(false));assert.deepEqual([counted.undoCount,counted.redoCount],[1,1]);
+assert.ok(counted.step(true));assert.deepEqual([counted.undoCount,counted.redoCount],[2,0]);
+assert.ok(home.includes('assertNoteCardSelection("cardColor",expected)'));
+assert.ok(home.includes('window.removeEventListener("keydown",onKeyDown)'));
+assert.ok(home.includes("listHistory.undoCount"));
+assert.ok(home.includes("listHistory.redoCount"));
 // A storage failure deliberately leaves the database write-locked. Run last.
 const beforeFailed=storage.get("sn.notes.v1");
 const failureUndo=db.noteCardUndoEntries([db.getNote(a.id)!],"cardColor","#303947");

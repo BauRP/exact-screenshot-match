@@ -94,7 +94,8 @@ console.log("Multi-selection moves one position in own folder/pin group, atomica
  assert.throws(()=>db.setSortIfCurrent("created","alpha"),/Сортировка уже изменена/);
  assert.equal(saved.get("sn.notes.v1"),sortBytes);
  assert.equal(writes,sortWrites);
- assert.ok(ui.includes("onChoose={changeSortWithHistory}"));
+ assert.ok(ui.includes("onSort={changeSortWithHistory}"));
+ assert.equal(ui.split("onChoose={onSort}").length-1,4,"Every sort item receives the parent callback");
  // Restore the original failure scenario: A must have a following sibling.
  // A failed durable write is intentionally terminal for this store session.
 const oldBytes=saved.get("sn.notes.v1"),oldSort=saved.get("sn.sort.v1");

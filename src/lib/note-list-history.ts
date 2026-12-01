@@ -8,6 +8,8 @@ export class NoteListHistory {
  private generation=0;
  private running=false;
  get revision(){return this.generation;}
+ get undoCount(){return this.past.length;}
+ get redoCount(){return this.future.length;}
  get undoLabel(){return this.past[this.past.length-1]?.label;}
  get redoLabel(){return this.future[this.future.length-1]?.label;}
  record(action:NoteListAction):void{
@@ -44,4 +46,14 @@ export class NoteListHistory {
   if(this.running)return;
   this.past=[];this.future=[];this.generation++;
  }
+}
+
+/** Only actual history shortcuts. Leave native text-field editing, IME and
+ * other modified shortcuts to the browser. The caller checks focus and dialogs. */
+export function noteHistoryShortcut(event:{key:string;ctrlKey:boolean;metaKey:boolean;altKey:boolean;shiftKey:boolean;isComposing?:boolean;repeat?:boolean;defaultPrevented?:boolean}):"undo"|"redo"|undefined{
+ if(event.defaultPrevented||event.isComposing||event.repeat||event.altKey||!(event.ctrlKey||event.metaKey))return undefined;
+ const key=event.key.toLowerCase();
+ if(key==="z")return event.shiftKey?"redo":"undo";
+ if(key==="y"&&!event.shiftKey)return "redo";
+ return undefined;
 }

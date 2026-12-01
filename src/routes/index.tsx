@@ -120,7 +120,7 @@ import { toast } from "sonner";
 import {inspectWaveFile,receiveWaveNote,shareWaveNote,shareWaveNotes,inspectWaveNotesBundle,receiveWaveNotesBundle,type WaveBundleEntry} from "@/lib/note-transfer";
 import {rewriteNoteAttachmentIds} from "@/lib/note-attachment-refs";
 import {copyPdfMetadata,copyTitleWithSuffix,noteCopySourceMatches} from "@/lib/note-copy";
-import {NoteListHistory,type NoteListAction} from "@/lib/note-list-history";
+import {NoteListHistory,noteHistoryShortcut,type NoteListAction} from "@/lib/note-list-history";
 import {findReturnedOriginal,returnedNoteComparison,returnedNoteCandidates} from "@/lib/wave-note-conflicts";
 import {noteMatchesSearch,parseNoteQuery,type NoteSearchFilter} from "@/lib/note-search";
 import {shareNoteExport,shareNoteExportBundle,type NoteExportFormat} from "@/lib/note-export";
@@ -170,6 +170,7 @@ function Index() {
   useEffect(()=>()=>listHistory.clear(),[listHistory]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [colorDialog,setColorDialog]=useState(false);
+  const colorTarget=useRef<{id:string;value:string|boolean|undefined}[]>([]);
   const [moveDialog,setMoveDialog]=useState(false);
   const [moveSearch,setMoveSearch]=useState("");
   const moveTarget=useRef<{id:string;value:string}[]>([]);
@@ -283,6 +284,22 @@ function Index() {
       toast.error(error instanceof Error?error.message:"Не удалось изменить заметки");
     }
   };
+  // Hardware keyboard shortcuts are scoped to the list, not to text fields
+  // or open dialogs. Use a fresh handler each render, with cleanup.
+  useEffect(()=>{
+    const onKeyDown=(event:KeyboardEvent)=>{
+      if(status!=="ready"||copyLock.current||transferLock.current||drawerOpen||menuOpen||renameValue!==null||
+         confirmDelete||folderDialog||exportDialog||incomingWave||incomingBundle||colorDialog||moveDialog)return;
+      const target=event.target;
+      if(target instanceof Element&&target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="dialog"],[role="menu"],[role="textbox"]'))return;
+      const command=noteHistoryShortcut(event);
+      if(!command||(command==="redo"?!listHistory.redoLabel:!listHistory.undoLabel))return;
+      event.preventDefault();
+      runListHistory(command==="redo");
+    };
+    window.addEventListener("keydown",onKeyDown);
+    return ()=>window.removeEventListener("keydown",onKeyDown);
+  });
   const recordListAction=(action:NoteListAction,message:string)=>{
     listHistory.record(action);refreshHistory();showHistoryToast(message);
   };
@@ -293,9 +310,10 @@ function Index() {
       redo:()=>undoNoteCardChanges(field,reverseNoteCardChanges(entries))},message);
   };
   const cardWithHistory=(field:NoteCardField,value:string|boolean|undefined,change:()=>number,message:string)=>{
-    if(copyLock.current||transferLock.current)return 0;
+    if(copyLock.current||transferLock.current||status!=="ready")return 0;
     // Use the actual pre-write record, not a potentially stale render.
     const before=getAllSavedNotes().filter(note=>selected.has(note.id));
+    if(before.length!==selected.size)throw Error("Выбранная заметка удалена. Выберите заметки заново.");
     const entries=noteCardUndoEntries(before,field,value);
     const count=change();
     if(count){
@@ -706,7 +724,7 @@ function Index() {
                       <DropdownMenuItem onClick={()=>{try{const count=reorderWithHistory(()=>moveSelectedNotesByOne([...selected],"down"),"Заметки опущены");if(!count)toast("Выбранные заметки уже внизу");}catch(error){toast.error(error instanceof Error?error.message:"Не удалось опустить заметки");}}} className="min-h-10 gap-2">
                         Выбранные на одну ниже
                       </DropdownMenuItem>
-                      <DropdownMenuItem disabled={copyBusy||transferBusy} onClick={()=>setColorDialog(true)} className="min-h-10 gap-2">
+                      <DropdownMenuItem disabled={copyBusy||transferBusy} onClick={()=>{colorTarget.current=selectedNotes.map(note=>({id:note.id,value:note.cardColor}));setColorDialog(true);}} className="min-h-10 gap-2">
                         <Palette className="h-4 w-4"/>Цвет карточки
                       </DropdownMenuItem>
                       <DropdownMenuItem disabled={!parentDestination||copyBusy||transferBusy}
@@ -734,6 +752,7 @@ function Index() {
                 onOpenChange={setMenuOpen}
                 view={view}
                 sort={sort}
+                onSort={changeSortWithHistory}
                 onCreateNote={createNoteInCurrentFolder}
                 onCreateChecklist={createChecklistInCurrentFolder}
                 onCreateFolder={() => setFolderDialog({ mode: "add", value: "" })}
@@ -747,10 +766,10 @@ function Index() {
         {(listHistory.undoLabel||listHistory.redoLabel)&&<div className="mx-3 my-1 flex flex-wrap items-center gap-1 text-xs" aria-label="История действий с заметками">
           <button type="button" disabled={!listHistory.undoLabel||copyBusy||transferBusy||status!=="ready"}
             title={listHistory.undoLabel?"Отменить: "+listHistory.undoLabel:"Нет действий для отмены"}
-            className="rounded-md border border-border px-2 py-1.5 disabled:opacity-40" onClick={()=>runListHistory(false)}>↶ Отменить</button>
+            className="rounded-md border border-border px-2 py-1.5 disabled:opacity-40" onClick={()=>runListHistory(false)}>↶ Отменить ({listHistory.undoCount})</button>
           <button type="button" disabled={!listHistory.redoLabel||copyBusy||transferBusy||status!=="ready"}
             title={listHistory.redoLabel?"Повторить: "+listHistory.redoLabel:"Нет действий для повтора"}
-            className="rounded-md border border-border px-2 py-1.5 disabled:opacity-40" onClick={()=>runListHistory(true)}>↷ Повторить</button>
+            className="rounded-md border border-border px-2 py-1.5 disabled:opacity-40" onClick={()=>runListHistory(true)}>↷ Повторить ({listHistory.redoCount})</button>
           <span className="min-w-0 flex-1 text-muted-foreground" aria-live="polite">{listHistory.undoLabel??listHistory.redoLabel}</span>
           {blockedHistory&&blockedHistory.revision===listHistory.revision&&status==="ready"&&
             <button type="button" disabled={copyBusy||transferBusy}
@@ -1058,7 +1077,7 @@ function Index() {
           <p className="text-xs text-muted-foreground">PNG сохраняет читаемый текст, но не интерактивные элементы. Для полного оформления и вложений используйте .wnote.</p>
         </DialogContent>
       </Dialog>
-      <Dialog open={colorDialog} onOpenChange={setColorDialog}>
+      <Dialog open={colorDialog} onOpenChange={open=>{setColorDialog(open);if(!open)colorTarget.current=[];}}>
         <DialogContent className="max-w-sm rounded-2xl">
           <DialogHeader><DialogTitle>Цвет карточки</DialogTitle></DialogHeader>
           <p className="text-xs text-muted-foreground">Изменяется только карточка снаружи, цвет листа внутри заметки остаётся прежним.</p>
@@ -1068,8 +1087,13 @@ function Index() {
                 aria-pressed={selectedNotes.length>0&&selectedNotes.every(note=>note.cardColor===(color||undefined))}
                 disabled={!selectedNotes.length||copyBusy||transferBusy}
                 onClick={()=>{
-                  try{const count=cardWithHistory("cardColor",color||undefined,()=>setSelectedNotesCardColor(selectedNotes.map(note=>note.id),color||undefined),"Цвет изменён: ");
-                    if(count){setSelected(new Set());setColorDialog(false);}
+                  try{
+                    const expected=colorTarget.current;
+                    if(expected.length!==selectedNotes.length||expected.some(entry=>!selected.has(entry.id)))
+                      throw Error("Выбор заметок изменился. Откройте выбор цвета заново.");
+                    assertNoteCardSelection("cardColor",expected);
+                    const count=cardWithHistory("cardColor",color||undefined,()=>setSelectedNotesCardColor(selectedNotes.map(note=>note.id),color||undefined),"Цвет изменён: ");
+                    if(count){colorTarget.current=[];setSelected(new Set());setColorDialog(false);}
                     else toast("Этот цвет уже выбран");}
                   catch(error){toast.error(error instanceof Error?error.message:"Не удалось изменить цвет");}
                 }}
@@ -1226,6 +1250,7 @@ function TopContextMenu({
   onOpenChange,
   view,
   sort,
+  onSort,
   onCreateNote,
   onCreateChecklist,
   onCreateFolder,
@@ -1236,6 +1261,7 @@ function TopContextMenu({
   onOpenChange: (open: boolean) => void;
   view: ViewMode;
   sort: SortMode;
+  onSort: (value:SortMode) => void;
   onCreateNote: () => void;
   onCreateChecklist: () => void;
   onCreateFolder: () => void;
@@ -1298,10 +1324,10 @@ function TopContextMenu({
         </button>
         {expanded === "sort" && (
           <div id="wave-sort-options" className="pl-2">
-            <SortItem current={sort} onChoose={changeSortWithHistory} value="created" label={t("by_created")} icon={<CalendarPlus className="h-4 w-4" />} />
-            <SortItem current={sort} onChoose={changeSortWithHistory} value="updated" label={t("by_updated")} icon={<CalendarClock className="h-4 w-4" />} />
-            <SortItem current={sort} onChoose={changeSortWithHistory} value="alpha" label={t("alpha")} icon={<ArrowDownAZ className="h-4 w-4" />} />
-            <SortItem current={sort} onChoose={changeSortWithHistory} value="manual" label="Мой порядок" icon={<List className="h-4 w-4" />} />
+            <SortItem current={sort} onChoose={onSort} value="created" label={t("by_created")} icon={<CalendarPlus className="h-4 w-4" />} />
+            <SortItem current={sort} onChoose={onSort} value="updated" label={t("by_updated")} icon={<CalendarClock className="h-4 w-4" />} />
+            <SortItem current={sort} onChoose={onSort} value="alpha" label={t("alpha")} icon={<ArrowDownAZ className="h-4 w-4" />} />
+            <SortItem current={sort} onChoose={onSort} value="manual" label="Мой порядок" icon={<List className="h-4 w-4" />} />
           </div>
         )}
       </DropdownMenuContent>

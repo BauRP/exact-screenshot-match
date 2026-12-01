@@ -1042,11 +1042,19 @@ export function changeReminderIfCurrent(id:string,expected:ReminderSchedule,next
  return true;
 }
 
+/** Never perform only the surviving part of a requested card batch. */
+function requireLiveCardIds(noteIds:readonly string[]):Set<string>{
+ const ids=new Set(noteIds);
+ if(ids.size&&state.notes.filter(note=>ids.has(note.id)).length!==ids.size)
+  throw Error("Выбранная заметка удалена. Выберите заметки заново.");
+ return ids;
+}
+
 /** Pin or unpin the current selection in a single durable write. The
  * note text, original timestamps and all binary attachments remain intact. */
 export function setSelectedNotesPinned(noteIds:readonly string[],pinned:boolean):number{
  ensureReadyForMutation();
- const ids=new Set(noteIds);
+ const ids=requireLiveCardIds(noteIds);
  if(!ids.size)return 0;
  let changed=0;
  const next=state.notes.map(note=>{
@@ -1116,7 +1124,7 @@ export function deleteSelectedNotes(noteIds:readonly string[]):number{
 export function moveSelectedNotesToFolder(noteIds:readonly string[],destinationId:string):number {
  ensureReadyForMutation();
  if(!destinationId||destinationId.length>128||!folderExists(destinationId))return 0;
- const ids=new Set(noteIds);
+ const ids=requireLiveCardIds(noteIds);
  if(!ids.size)return 0;
  let changed=0;
  const next=state.notes.map(note=>{
@@ -1134,7 +1142,7 @@ export function moveSelectedNotesToFolder(noteIds:readonly string[],destinationI
 export function setSelectedNotesCardColor(noteIds:readonly string[],color:string|undefined):number {
  ensureReadyForMutation();
  if(color!==undefined&&!/^#[0-9a-f]{6}$/i.test(color))return 0;
- const ids=new Set(noteIds);
+ const ids=requireLiveCardIds(noteIds);
  if(!ids.size)return 0;
  let changed=0;
  const next=state.notes.map(note=>{
