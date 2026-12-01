@@ -325,3 +325,8 @@ For the exact current stop point, prioritized open list, three-question transfer
 
 - setSelectedReminderScheduleIfCurrent проверяет snapshot выбранных расписаний, будущую дату и repeat, создаёт новые активные напоминания либо заменяет старые одной атомарной транзакцией; история сохраняет только schedule. reminderScheduleSummary сообщает количество валидных уникальных записей и прежнюю очередь 64; не увеличивает native cap.
 - noteCopySelectionMatches сверяет захваченные оригиналы диалога. duplicateSelectedNote принимает необязательную папку назначения, проверяет существование до копирования и перед публикацией; независимые вложения и reserveNoteCopyTitle работают в целевой папке. Схемы хранилища и PDF runs не меняются. Оба диалога учитываются при блокировании native ads и горячих клавиш.
+
+### Скользящая очередь напоминаний и копии в папку 01.12.2026 (до CI)
+
+- reminderScheduleSummary передаёт все будущие расписания, activeCount ограничен 64; pendingOverdueOneShots передаёт только идентификаторы и даты для сверки уже ожидающих одноразовых уведомлений. NativeReminderPlugin сохраняет весь список и выбирает 64 ближайших стабильных индекса через ReminderQueue. После durable consume/advance refill добавляет освободившиеся слоты без повторного планирования остальных. Sync/restore отменяют старое окно; при разрешении notifications выполняется restore. Старые broadcasts проверяются по slot/id/at. Основная схема заметок не меняется; Android alarm delivery не точный.
+- Выбор папки для независимого дублирования допускает 1/2/3 копии одного оригинала через существующий atomic copy path. Исправлено устаревшее ожидание теста ad overlay, оба диалога продолжают блокировать overlay.

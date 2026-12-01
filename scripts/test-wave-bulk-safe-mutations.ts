@@ -215,5 +215,8 @@ assert.equal(noteCopySelectionMatches([copySample,copyOther],[copySample]),false
 assert.equal(noteCopySelectionMatches([copySample,copySample],[copySample,copyOther]),false);
 assert.equal(noteCopySelectionMatches([],[]),false);
 assert.ok(home.includes("noteCopySelectionMatches(copyTarget,selectedNotes)"));
-assert.ok(home.includes("duplicateSelectedNote(1,folder.id)"));
+assert.ok(home.includes("duplicateSelectedNote(copyCount,folder.id)"));
 assert.ok(home.includes("destination!==undefined&&!folderExists(destination)"));
+
+assert.ok(home.includes('aria-label="Количество копий в папке"'));
+assert.ok(home.includes("copyTarget?.length===1"));

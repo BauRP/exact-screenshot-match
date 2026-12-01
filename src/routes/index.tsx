@@ -183,6 +183,7 @@ function Index() {
   const [reminderRepeat,setReminderRepeat]=useState<ReminderRepeat|undefined>(undefined);
   const [copyTarget,setCopyTarget]=useState<Note[]|null>(null);
   const [copySearch,setCopySearch]=useState("");
+  const [copyCount,setCopyCount]=useState<1|2|3>(1);
   const [moveSearch,setMoveSearch]=useState("");
   const moveTarget=useRef<{id:string;value:string}[]>([]);
   const [drawerQuery,setDrawerQuery]=useState("");
@@ -833,7 +834,7 @@ function Index() {
                         </DropdownMenuItem>
                       </>}
                       {selected.size>0&&<DropdownMenuItem disabled={copyBusy||transferBusy||selectedNotes.length>20}
-                        onClick={()=>{if(selectedNotes.length!==selected.size){toast.error("Выбор изменился");return;}setCopyTarget([...selectedNotes]);setCopySearch("");}}
+                        onClick={()=>{if(selectedNotes.length!==selected.size){toast.error("Выбор изменился");return;}setCopyCount(1);setCopyTarget([...selectedNotes]);setCopySearch("");}}
                         className="min-h-10 gap-2"><Copy className="h-4 w-4"/>Создать копии в папке…</DropdownMenuItem>}
                       {selected.size>0 && <DropdownMenuItem aria-label="Поделиться редактируемой заметкой" disabled={transferBusy||copyBusy||selectedNotes.length>10}
                         onClick={()=>void doShareSelected()} className="min-h-10 gap-2">
@@ -987,8 +988,8 @@ function Index() {
             <DatabaseErrorState message={databaseError} />
           ) : (
             <>
-              {!searchOpen&&nativeReminderSummary.total>nativeReminderSummary.entries.length&&<p role="status" className="mb-2 rounded-lg border border-border p-2 text-xs text-muted-foreground">
-                Android запланирует {nativeReminderSummary.entries.length} из {nativeReminderSummary.total} ближайших активных напоминаний. Остальные доступны в списке.
+              {!searchOpen&&nativeReminderSummary.total>nativeReminderSummary.activeCount&&<p role="status" className="mb-2 rounded-lg border border-border p-2 text-xs text-muted-foreground">
+                В очереди {nativeReminderSummary.total} напоминаний. Android активирует ближайшие {nativeReminderSummary.activeCount}, следующие подключаются автоматически.
               </p>}
               {!searchOpen&&dueNotes.length>0&&<section aria-label="Просроченные напоминания"
                 className="mb-3 rounded-xl border border-amber-400/30 bg-secondary/50 p-3">
@@ -1290,7 +1291,7 @@ function Index() {
               <option value="">Без повтора</option><option value="daily">Ежедневно</option><option value="weekly">Еженедельно</option>
             </select>
           </label>
-          <p className="text-xs text-muted-foreground">Android планирует ближайшие 64 активных напоминания. Остальные сохраняются в приложении.</p>
+          <p className="text-xs text-muted-foreground">Android использует очередь напоминаний: ближайшие 64 активны одновременно, остальные подключаются автоматически. Системные ограничения могут задерживать уведомления.</p>
           <DialogFooter>
             <button type="button" className="rounded-lg border px-3 py-2 text-sm" onClick={()=>setReminderTarget(null)}>Отмена</button>
             <button type="button" disabled={copyBusy||transferBusy||status!=="ready"}
@@ -1303,6 +1304,13 @@ function Index() {
         <DialogContent className="max-w-sm rounded-2xl">
           <DialogHeader><DialogTitle>Создать копии в папке ({copyTarget?.length??0})</DialogTitle></DialogHeader>
           <p className="text-xs text-muted-foreground">Оригиналы и их папки останутся без изменений. Копии получат независимые вложения.</p>
+          {copyTarget?.length===1&&<label className="grid gap-1 text-xs">Количество независимых копий
+            <select aria-label="Количество копий в папке" value={copyCount} disabled={copyBusy}
+              className="rounded-lg border border-border bg-background p-2 text-sm"
+              onChange={event=>setCopyCount(event.target.value==="3"?3:event.target.value==="2"?2:1)}>
+              <option value={1}>1 копия</option><option value={2}>2 копии</option><option value={3}>3 копии</option>
+            </select>
+          </label>}
           <Input aria-label="Найти папку для копий" placeholder="Поиск папки…" maxLength={80}
             value={copySearch} disabled={copyBusy} onChange={event=>setCopySearch(event.target.value)}/>
           <div className="max-h-64 space-y-1 overflow-y-auto">
@@ -1313,7 +1321,7 @@ function Index() {
                 if(!copyTarget||selectedNotes.length!==selected.size||!noteCopySelectionMatches(copyTarget,selectedNotes)){
                   toast.error("Выбранные заметки изменились. Откройте копирование заново.");return;
                 }
-                void duplicateSelectedNote(1,folder.id);
+                void duplicateSelectedNote(copyCount,folder.id);
               }}>{folder.id==="all"?localizedFolderName(folder):path}</button>)}
           </div>
           {copyBusy&&<p role="status" className="text-xs text-muted-foreground">Копирование вложений…</p>}

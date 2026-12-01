@@ -12,6 +12,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import java.util.Calendar;
 import java.util.HashSet;
+import java.util.List;
+import java.util.HashMap;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import androidx.core.content.ContextCompat;
@@ -42,7 +44,9 @@ public class NativeReminderPlugin extends Plugin {
   requestPermissionForAlias("notifications",call,"permissionDone");
  }
  @PermissionCallback private void permissionDone(PluginCall call){
-  JSObject r=new JSObject();r.put("granted",allowed(getContext()));call.resolve(r);
+  boolean granted=allowed(getContext());
+  if(granted)restore(getContext());
+  JSObject r=new JSObject();r.put("granted",granted);call.resolve(r);
  }
  @PluginMethod public void sync(PluginCall call){
   JSArray incoming=call.getArray("entries");
@@ -51,12 +55,12 @@ public class NativeReminderPlugin extends Plugin {
   try{
    JSONArray next=new JSONArray();
    HashSet<String> seenIds=new HashSet<>();
-   for(int i=0;i<incoming.length()&&next.length()<MAX;i++){
+   for(int i=0;i<incoming.length();i++){
     JSONObject e=incoming.optJSONObject(i);
     if(e==null)continue;
     String id=e.optString("id","");
     long at=e.optLong("at",0);
-    if(!id.matches("[a-zA-Z0-9_-]{1,128}")||seenIds.contains(id)||at<=System.currentTimeMillis()||at>=4102444800000L)continue;
+    if(!id.matches("[a-zA-Z0-9_-]{1,128}")||seenIds.contains(id)||at<946684800000L||at>=4102444800000L)continue;
     seenIds.add(id);
     JSONObject item=new JSONObject();item.put("id",id);item.put("at",at);
     String repeat=e.optString("repeat","");
@@ -65,8 +69,26 @@ public class NativeReminderPlugin extends Plugin {
    }
    SharedPreferences prefs=getContext().getSharedPreferences(PREF,Context.MODE_PRIVATE);
    JSONArray old=new JSONArray(prefs.getString(KEY,"[]"));
+   // Retain only pending one-shots whose exact saved date still matches.
+   // Consumed entries have at=0 and cannot be reactivated by this path.
+   JSArray overdue=call.getArray("overdueOneShots");
+   HashMap<String,Long> overdueDates=new HashMap<>();
+   if(overdue!=null)for(int i=0;i<overdue.length();i++){
+    JSONObject item=overdue.optJSONObject(i);if(item==null)continue;
+    String id=item.optString("id","");long at=item.optLong("at",0);
+    if(id.matches("[a-zA-Z0-9_-]{1,128}")&&at>=946684800000L&&at<4102444800000L)
+     overdueDates.put(id,at);
+   }
+   for(int i=0;i<old.length();i++){
+    JSONObject item=old.optJSONObject(i);if(item==null)continue;
+    String id=item.optString("id","");long at=item.optLong("at",0);
+    Long expected=overdueDates.get(id);
+    if(at>0&&expected!=null&&at==expected.longValue()&&item.optString("repeat","").isEmpty()&&!seenIds.contains(id)){
+     next.put(item);seenIds.add(id);
+    }
+   }
    if(!prefs.edit().putString(KEY,next.toString()).commit()){call.reject("Расписание не сохранилось");return;}
-   for(int i=0;i<old.length();i++)cancel(getContext(),BASE+i);
+   for(int i:activeSlots(old))cancel(getContext(),BASE+i);
    schedule(getContext(),next);
    JSObject result=new JSObject();result.put("count",next.length());
    result.put("granted",allowed(getContext()));call.resolve(result);
@@ -94,6 +116,7 @@ public class NativeReminderPlugin extends Plugin {
   try{
    SharedPreferences prefs=c.getSharedPreferences(PREF,Context.MODE_PRIVATE);
    JSONArray items=new JSONArray(prefs.getString(KEY,"[]"));
+   List<Integer> before=activeSlots(items);
    long now=System.currentTimeMillis();
    boolean changed=false;
    for(int i=0;i<items.length();i++){
@@ -105,32 +128,53 @@ public class NativeReminderPlugin extends Plugin {
     if(next>now){item.put("at",next);changed=true;}
    }
    if(changed&&!prefs.edit().putString(KEY,items.toString()).commit())return;
+   for(int i:before)cancel(c,BASE+i);
    schedule(c,items);
   }catch(Exception ignored){}
  }
  static PendingIntent alarm(Context c,int id){
   Intent intent=new Intent(c,AlarmReceiver.class);intent.putExtra("id",id);
-  return PendingIntent.getBroadcast(c,id,intent,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+  return PendingIntent.getBroadcast(c,id,intent,PendingIntent.FLAG_NO_CREATE|PendingIntent.FLAG_IMMUTABLE);
  }
  static void cancel(Context c,int id){
   AlarmManager manager=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);
-  if(manager!=null)manager.cancel(alarm(c,id));
+  PendingIntent pending=alarm(c,id);
+  if(pending!=null){if(manager!=null)manager.cancel(pending);pending.cancel();}
  }
- static void schedule(Context c,JSONArray entries){
+ /** Keep stable persisted slot indices while only the earliest MAX
+  * entries have live AlarmManager requests. Consumed entries have at=0. */
+ static List<Integer> activeSlots(JSONArray entries){
+  long[] times=new long[entries.length()];
+  for(int i=0;i<times.length;i++){
+   JSONObject item=entries.optJSONObject(i);times[i]=item==null?0:item.optLong("at",0);
+  }
+  return ReminderQueue.earliestSlots(times,MAX);
+ }
+ static void scheduleSlot(Context c,JSONArray entries,int i){
   if(!allowed(c))return;
   AlarmManager manager=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);
   if(manager==null)return;
-  for(int i=0;i<entries.length();i++){
-   JSONObject e=entries.optJSONObject(i);if(e==null)continue;
-   long at=e.optLong("at",0);if(at<=System.currentTimeMillis())continue;
-   Intent intent=new Intent(c,AlarmReceiver.class);
-   intent.putExtra("id",BASE+i);
-   intent.putExtra("noteId",e.optString("id",""));
-   intent.putExtra("at",at);
-   PendingIntent p=PendingIntent.getBroadcast(c,BASE+i,intent,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-   if(Build.VERSION.SDK_INT>=23)manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,at,p);
-   else manager.set(AlarmManager.RTC_WAKEUP,at,p);
-  }
+  JSONObject e=entries.optJSONObject(i);if(e==null)return;
+  long at=e.optLong("at",0);if(at<=0)return;
+  Intent intent=new Intent(c,AlarmReceiver.class);
+  intent.putExtra("id",BASE+i);
+  intent.putExtra("noteId",e.optString("id",""));
+  intent.putExtra("at",at);
+  PendingIntent p=PendingIntent.getBroadcast(c,BASE+i,intent,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+  long trigger=Math.max(at,System.currentTimeMillis());
+  if(Build.VERSION.SDK_INT>=23)manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,trigger,p);
+  else manager.set(AlarmManager.RTC_WAKEUP,trigger,p);
+ }
+ static void schedule(Context c,JSONArray entries){
+  for(int i:activeSlots(entries))scheduleSlot(c,entries,i);
+ }
+ /** Refill the window after a one-shot or recurrence without resetting
+  * unrelated existing alarms (which may already be waiting for delivery). */
+ static void refill(Context c,JSONArray entries,List<Integer> before,int fired){
+  List<Integer> after=activeSlots(entries);
+  HashSet<Integer> oldSlots=new HashSet<>(before),nextSlots=new HashSet<>(after);
+  for(int i:before)if(!nextSlots.contains(i))cancel(c,BASE+i);
+  for(int i:after)if(i==fired||!oldSlots.contains(i))scheduleSlot(c,entries,i);
  }
  public static class BootReceiver extends BroadcastReceiver{
   @Override public void onReceive(Context c,Intent intent){
@@ -159,7 +203,7 @@ public class NativeReminderPlugin extends Plugin {
     .setContentText("Откройте приложение, чтобы посмотреть напоминания")
     .setContentIntent(click).setAutoCancel(true);
    int slot=intent==null?-1:intent.getIntExtra("id",-1)-BASE;
-   if(slot<0||slot>=MAX)return;
+   if(slot<0)return;
    // An already queued broadcast may outlive a schedule change. Validate
    // its exact identity and time against the persisted schedule, then consume
    // it once before notifying. The same lock serializes sync and restore.
@@ -167,17 +211,19 @@ public class NativeReminderPlugin extends Plugin {
     try{
      SharedPreferences prefs=c.getSharedPreferences(PREF,Context.MODE_PRIVATE);
      JSONArray list=new JSONArray(prefs.getString(KEY,"[]"));
+     if(slot>=list.length())return;
      JSONObject item=list.optJSONObject(slot);
      long now=System.currentTimeMillis();
      if(item==null)return;
      long at=item.optLong("at",0);
      if(at<=0||at>now||at!=intent.getLongExtra("at",-1L)||
         !item.optString("id","").equals(intent.getStringExtra("noteId")))return;
+     List<Integer> before=activeSlots(list);
      long next=futureOccurrence(at,item.optString("repeat",""),now);
      item.put("at",next>now?next:0L);
      if(!prefs.edit().putString(KEY,list.toString()).commit())return;
-     manager.notify(BASE+slot,builder.build());
-     if(next>now)schedule(c,list);
+     try{manager.notify(BASE+slot,builder.build());}
+     finally{refill(c,list,before,slot);}
     }catch(Exception e){android.util.Log.w("WaveNotes","Unable to advance reminder",e);}
    }
   }

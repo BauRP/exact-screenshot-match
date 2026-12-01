@@ -1,9 +1,9 @@
 import {strict as assert} from "node:assert";
 import {readFileSync} from "node:fs";
-import {reminderSchedule,reminderScheduleSummary} from "../src/lib/native-reminders";
+import {reminderSchedule,reminderScheduleSummary,pendingOverdueOneShots} from "../src/lib/native-reminders";
 const now=Date.now();
 const list=Array.from({length:70},(_,i)=>({id:"id"+i,title:"Secret",body:"hidden",createdAt:now,updatedAt:now,reminderAt:now+(70-i)*60000}));
-assert.equal(reminderSchedule(list,now).length,64);
+assert.equal(reminderSchedule(list,now).length,70);
 assert.equal(reminderSchedule(list,now)[0].id,"id69");
 assert.ok(reminderSchedule([...list,{...list[0],id:"past",reminderAt:now-1}],now).every(r=>r.at>now));
 const native=readFileSync("android-overlay/app/src/main/java/app/lovable/supernotes/NativeReminderPlugin.java","utf8");
@@ -53,6 +53,26 @@ const receive=native.slice(native.indexOf("public static class AlarmReceiver"));
 assert.ok(receive.indexOf('commit())return;')<receive.indexOf("manager.notify(BASE+slot"));
 
 assert.equal(reminderScheduleSummary(list,now).total,70);
-assert.equal(reminderScheduleSummary(list,now).entries.length,64);
+assert.equal(reminderScheduleSummary(list,now).entries.length,70);
+assert.equal(reminderScheduleSummary(list,now).activeCount,64);
 assert.equal(reminderScheduleSummary([dupe("same",30),dupe("same",5),dupe("other",10),dupe("bad/id",1)],now).total,2);
-assert.deepEqual(reminderScheduleSummary(list,NaN),{entries:[],total:0});
+assert.deepEqual(reminderScheduleSummary(list,NaN),{entries:[],total:0,activeCount:0});
+
+assert.deepEqual(pendingOverdueOneShots([staleSingle,pastDaily,dupe("future",1),{...staleSingle,id:"bad/id"}],now),[{id:"once",at:staleSingle.reminderAt}]);
+assert.ok(native.includes("ReminderQueue.earliestSlots(times,MAX)"));
+assert.ok(native.includes("refill(c,list,before,slot)"));
+assert.ok(native.includes("if(slot>=list.length())return"));
+assert.ok(native.includes("at==expected.longValue()"));
+assert.ok(!native.includes("next.length()<MAX"),"Persist the entire queue instead of truncating it");
+import {mkdtempSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {spawnSync} from "node:child_process";
+const javaTemp=mkdtempSync(join(tmpdir(),"wave-reminders-"));
+try{
+ const compiled=spawnSync("javac",["-d",javaTemp,"android-overlay/app/src/main/java/app/lovable/supernotes/ReminderQueue.java","scripts/ReminderQueueTest.java"],{encoding:"utf8"});
+ assert.equal(compiled.status,0,compiled.stderr||String(compiled.error??"javac failed"));
+ const tested=spawnSync("java",["-cp",javaTemp,"app.lovable.supernotes.ReminderQueueTest"],{encoding:"utf8"});
+ assert.equal(tested.status,0,tested.stderr||String(tested.error??"java failed"));
+ console.log(tested.stdout);
+}finally{rmSync(javaTemp,{recursive:true,force:true});}
