@@ -75,7 +75,7 @@ import {WavePageBreak} from "@/lib/wave-page-break";
 import {WaveTextDirection,setWaveTextDirection} from "@/lib/wave-text-direction";
 import {collectNoteOutline,filterNoteOutline,outlineOnPage,currentOutlinePosition,type OutlineFilter,notePagePositions,noteCurrentPage,renameCurrentPage,normalizePageLabel,pageDisplayNames,findNamedPages} from "@/lib/note-outline";
 import {moveSelectedWaveBlock,moveWaveBlocksToAdjacentPage,moveWaveBlocksToPage,copyWaveBlocksToPage,moveWaveBlocksToPageEdge,liftSelectedWaveBlocks,wrapSelectedWaveBlocks,nestSelectedWaveBlock,duplicateSelectedWaveBlock,setSelectedCalloutKind,unwrapSelectedCallout,transferWaveBlocksToNewPage,moveContainingWaveSection,duplicateContainingWaveSection,moveWaveBlocksToSectionEdge} from "@/lib/wave-block-motion";
-import {navigateWavePage,duplicateCurrentPage,duplicateCurrentPageMultiple,moveCurrentPage,moveCurrentPageToEdge,moveCurrentPageToIndex,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithPrevious,mergeCurrentPageWithNext,mergeFollowingWavePages,mergePrecedingWavePages,removeAllEmptyPages,removeEmptyCurrentPage,splitPageAtCaret,splitPageBeforeBlock,validWavePageRange,mergeWavePageRange,duplicateWavePageRange,moveWavePageRange,removeEmptyWavePageRange,splitWavePageByBlocks,splitWavePageByMeasuredHeight,splitOversizedWaveParagraph,isLivePageInput,rememberNotePage,restoreRememberedNotePage,type WavePageRangeAction} from "@/lib/wave-page-actions";
+import {navigateWavePage,duplicateCurrentPage,duplicateCurrentPageMultiple,moveCurrentPage,moveCurrentPageToEdge,moveCurrentPageToIndex,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithPrevious,mergeCurrentPageWithNext,mergeFollowingWavePages,mergePrecedingWavePages,removeAllEmptyPages,removeEmptyCurrentPage,splitPageAtCaret,splitPageBeforeBlock,validWavePageRange,mergeWavePageRange,duplicateWavePageRange,moveWavePageRange,removeEmptyWavePageRange,splitWavePageByBlocks,splitWavePageByMeasuredHeight,splitOversizedWaveParagraph,isLivePageInput,isLivePageDeletion,mergeFittingAutoPage,rememberNotePage,restoreRememberedNotePage,type WavePageRangeAction} from "@/lib/wave-page-actions";
 import {revealOutlinePosition} from "@/lib/wave-outline-navigation";
 import { saveImageFile,deleteImageFile,imageIdsInHtml } from "@/lib/image-files";
 import {verifiedNoteImage,takeNotePhoto,clipboardImage,droppedImage} from "@/lib/note-image-import";
@@ -470,11 +470,12 @@ function EditorPage() {
     const beforeInput=(event:Event)=>{
       cancel();
       const input=event as InputEvent;
-      if(isLivePageInput(input.inputType,input.isComposing)&&!editor.view.composing)before=editor.state.doc;
+      if((isLivePageInput(input.inputType,input.isComposing)||isLivePageDeletion(input.inputType,input.isComposing))&&!editor.view.composing)before=editor.state.doc;
     };
     const afterInput=(event:Event)=>{
       const input=event as InputEvent;
-      if(!before||!isLivePageInput(input.inputType,input.isComposing)){cancel();return;}
+      const deletion=isLivePageDeletion(input.inputType,input.isComposing);
+      if(!before||(!deletion&&!isLivePageInput(input.inputType,input.isComposing))){cancel();return;}
       const original=before;
       timer=window.setTimeout(()=>{
         timer=undefined;before=undefined;
@@ -482,7 +483,8 @@ function EditorPage() {
            savingRef.current||discardingRef.current||!imageSessionRef.current||
            editor.state.doc===original||!editor.state.selection.empty||
            slashAtSelection(editor.state.selection))return;
-        splitWavePageByMeasuredHeight(editor);
+        if(deletion)mergeFittingAutoPage(editor);
+        else splitWavePageByMeasuredHeight(editor,"page",true);
       },350);
     };
     dom.addEventListener("beforeinput",beforeInput,true);
@@ -1672,7 +1674,7 @@ function EditorPage() {
           <button type="button" aria-label="Разделить длинный абзац по высоте листа"
             className="rounded-md border px-2 py-1 text-xs" onMouseDown={event=>event.preventDefault()}
             onClick={()=>{if(!splitOversizedWaveParagraph(editor))toast("Выберите длинный обычный абзац, который не помещается на листе");}}>Длинный абзац</button>
-          <label className="flex items-center gap-1 rounded-md border px-2 py-1 text-xs" title="Добавляет границы целых блоков при вводе. Не объединяет страницы и не разрезает большие блоки.">
+          <label className="flex items-center gap-1 rounded-md border px-2 py-1 text-xs" title="Добавляет границы при вводе, объединяет только автоматически созданные безымянные страницы после удаления текста.">
             <input type="checkbox" checked={livePageSplit} onChange={event=>setLivePageSplit(event.target.checked)}/>
             Авторазбивка при вводе
           </label>
@@ -2234,7 +2236,7 @@ function EditorPage() {
               const node=editor.state.doc.nodeAt(pageRename.pos);
               if(editor.isDestroyed||!editor.isEditable||editor.state.doc!==pageRename.doc||node?.type.name!=="wavePageBreak"){toast.error("Страница была изменена");setPageRename(null);return;}
               const label=normalizePageLabel(pageRename.label);
-              if(label!==node.attrs.label)editor.view.dispatch(editor.state.tr.setNodeMarkup(pageRename.pos,undefined,{...node.attrs,label}));
+              if(label!==node.attrs.label)editor.view.dispatch(editor.state.tr.setNodeMarkup(pageRename.pos,undefined,{...node.attrs,label,autoLayout:false}));
               setPageRename(null);
             }}>Сохранить</Button>
           </DialogFooter>

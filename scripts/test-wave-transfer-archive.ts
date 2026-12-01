@@ -117,3 +117,10 @@ await assert.rejects(makeWaveNotesBundle([sourceA,sourceB],{
 }),/cancel-share/);
 assert.deepEqual(shareCounts,[1]);
 await assert.rejects(makeWaveNote(sourceA,{checkpoint:()=>{throw Error("cancel-share");}}),/cancel-share/);
+
+const unicodePreview=await inspectWaveFile(make({note:{...base.note,body:"<p>"+"a".repeat(179)+"😀</p>"}}));
+assert.equal(unicodePreview.preview,"a".repeat(179));
+assert.equal(unicodePreview.visibleLength,181);
+const unicodeComparison=await inspectWaveFile(make({note:{...base.note,body:"<p>"+"b".repeat(11999)+"😀</p>"}}));
+assert.equal(unicodeComparison.comparisonText.length,11999);
+assert.equal(unicodeComparison.visibleLength,12001);

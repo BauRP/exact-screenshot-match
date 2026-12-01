@@ -24,6 +24,7 @@ export const AutoLinkExtras = Extension.create({
       new Plugin({
         key: new PluginKey("autoLinkExtras"),
         appendTransaction: (transactions, _oldState, newState) => {
+          if (transactions.some(tr=>tr.getMeta("preventAutolink"))) return null;
           if (!transactions.some((tr) => tr.docChanged)) return null;
           const linkType = newState.schema.marks.link;
           if (!linkType) return null;

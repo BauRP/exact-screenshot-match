@@ -381,3 +381,7 @@ For the exact current stop point, prioritized open list, three-question transfer
 
 - measuredParagraphOffset выбирает границу слов по caret bounds, splitOversizedWaveParagraph разрешает только обычный верхнеуровневый paragraph без Tape/code/inline atoms; splitPageAtCaret принимает проверенную позицию в том же абзаце, использует исходные fragments и closeHistory. Не является полной обратной пагинацией.
 - captureNoteLinkSelection/editSelectedNoteLink: snapshot doc, same textblock, allowlist, remove/add link mark без замены текста, preventAutolink metadata. UI открывается только явным действием. returnedVisibleDifference сравнивает bounded Tape-safe visible text; фрагменты без доступа к бинарным вложениям и без изменения сохранённых версий.
+
+### Обратное объединение автограниц и цвета карточек 02.12.2026 (до CI)
+
+- wavePageBreak autoLayout boolean сериализуется data-page-auto только для live split. mergeFittingAutoPage измеряет две соседние страницы и удаляет только безымянную автоматически созданную границу при достаточной высоте; старые/ручные границы и переименованные страницы защищены. Не заменяет полноценную физическую пагинацию. Card custom HEX использует тот же snapshot guard, batch и историю, без изменения paper. AutoLinkExtras учитывает preventAutolink; импортный preview/comparisonText защищают UTF-16 boundary.

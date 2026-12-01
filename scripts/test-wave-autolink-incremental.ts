@@ -101,3 +101,7 @@ assert.deepEqual(hrefs(falseAddress,0),[]);
 let splitDigits=create(["1234    5678"]);
 splitDigits=splitDigits.apply(splitDigits.tr.insertText("!",splitDigits.doc.content.size-1));
 assert.deepEqual(hrefs(splitDigits,0),[]);
+
+let suppressed=create(["mail@example.org"]);
+suppressed=suppressed.apply(suppressed.tr.insertText("!",suppressed.doc.content.size-1).setMeta("preventAutolink",true));
+assert.deepEqual(hrefs(suppressed,0),[]);

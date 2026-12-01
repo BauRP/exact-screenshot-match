@@ -121,11 +121,11 @@ export async function inspectWaveFile(file:File):Promise<{title:string;originId:
  // Only visible text may enter the import preview or comparison; the full
  // .wnote remains unchanged and keeps its own concealed Tape data.
  const visible=envelope.note.kind==="pdf"?"":readableText(envelope.note.body||"").trim();
- const preview=visible.slice(0,180);
+ const preview=visible.slice(0,180).replace(/[\uD800-\uDBFF]$/u,"");
  const modifiedAt=typeof envelope.note.updatedAt==="number"&&Number.isFinite(envelope.note.updatedAt)&&envelope.note.updatedAt>0?envelope.note.updatedAt:null;
  return {title:envelope.note.title,originId:envelope.originId,kind:envelope.note.kind==="pdf"?"pdf":"note",
   containsPdf:envelope.hasPdf,audioCount:envelope.audioIds.length,imageCount:envelope.imageIds?.length||0,
-  preview,comparisonText:visible.slice(0,12000),visibleLength:visible.length,modifiedAt};
+  preview,comparisonText:visible.slice(0,12000).replace(/[\uD800-\uDBFF]$/u,""),visibleLength:visible.length,modifiedAt};
 }
 export type WaveShareControl={checkpoint:()=>void;onProgress?:(done:number,total:number)=>void;onHandoff?:()=>void};
 export async function makeWaveNote(note:Note,control?:WaveShareControl):Promise<Blob>{

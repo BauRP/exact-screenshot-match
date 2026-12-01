@@ -5,7 +5,7 @@ import {EditorState,TextSelection,NodeSelection} from "@tiptap/pm/state";
 import {history,undo,redo} from "@tiptap/pm/history";
 import {noteCurrentPage,findNamedPages,pageDisplayNames} from "../src/lib/note-outline";
 import {duplicateCurrentPage,moveCurrentPage,moveCurrentPageToIndex,topLevelPageRanges,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithNext,mergeFollowingWavePages,mergePrecedingWavePages,removeAllEmptyPages,removeEmptyCurrentPage,isEmptyPageBody,splitPageAtCaret,splitPageBeforeBlock,pageCopyLabel,validWavePageRange,mergeWavePageRange,duplicateWavePageRange,moveWavePageRange,removeEmptyWavePageRange,rememberNotePage,recalledNotePage,restoreRememberedNotePage} from "../src/lib/wave-page-actions";
-const schema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},wavePageBreak:{group:"block",atom:true,attrs:{label:{default:""}}},waveFold:{group:"block",content:"block+"},text:{group:"inline"}},marks:{}});
+const schema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},wavePageBreak:{group:"block",atom:true,attrs:{label:{default:""},autoLayout:{default:false}}},waveFold:{group:"block",content:"block+"},text:{group:"inline"}},marks:{}});
 const p=(s:string)=>schema.nodes.paragraph.create(null,schema.text(s));
 const page=(s:string)=>schema.nodes.wavePageBreak.create({label:s});
 let state=EditorState.create({schema,doc:schema.nodes.doc.create(null,[p("one"),page("second"),p("two"),page("third"),p("three")])});
@@ -673,3 +673,22 @@ assert.equal(topLevelPageRanges(longState.doc).length,2);
 assert.equal(undo(longState,tr=>{longState=longState.apply(tr);}),true);
 assert.ok(longState.doc.eq(longDoc));
 assert.ok(editorUi.includes("splitOversizedWaveParagraph(editor)"));
+
+import {mergeFittingAutoPage,isLivePageDeletion} from "../src/lib/wave-page-actions";
+assert.ok(isLivePageDeletion("deleteContentBackward",false));
+assert.equal(isLivePageDeletion("historyUndo",false),false);
+assert.equal(isLivePageDeletion("deleteContentBackward",true),false);
+const automaticDoc=schema.nodes.doc.create(null,[p("A"),schema.nodes.wavePageBreak.create({autoLayout:true}),p("B"),page("Protected"),p("C")]);
+let fittingState=EditorState.create({schema,doc:automaticDoc,plugins:[history()]});
+const fittingEditor={isEditable:true,isDestroyed:false,get state(){return fittingState;},view:{get state(){return fittingState;},composing:false,dom:{clientWidth:210},
+ nodeDOM:()=>({nodeType:1,getBoundingClientRect:()=>({width:210,height:20,top:0,bottom:20})}),
+ dispatch(tr:any){fittingState=fittingState.apply(tr);}}} as any;
+assert.equal(mergeFittingAutoPage(fittingEditor),true);
+assert.equal(fittingState.doc.textContent,"ABC");
+assert.equal(topLevelPageRanges(fittingState.doc).length,2);
+assert.equal(pageDisplayNames(fittingState.doc).at(-1),"Protected");
+assert.equal(mergeFittingAutoPage(fittingEditor),false);
+assert.equal(undo(fittingState,tr=>{fittingState=fittingState.apply(tr);}),true);
+assert.ok(fittingState.doc.eq(automaticDoc));
+assert.ok(editorUi.includes("if(deletion)mergeFittingAutoPage(editor)"));
+assert.ok(readFileSync("src/lib/wave-page-break.ts","utf8").includes('data-page-auto'));

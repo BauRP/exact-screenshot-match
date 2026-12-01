@@ -693,7 +693,7 @@ export function planMeasuredWavePages(blocks:readonly MeasuredWaveBlock[],height
 /** Explicit A4-proportion reflow of the active page using actual rendered
  * block bounds at the current editor width. Larger blocks remain intact.
  * Never auto-rewrite a note when typing, rotating or loading attachments. */
-export function splitWavePageByMeasuredHeight(editor:Editor,scope:"page"|"document"="page"):{added:number;oversized:number}|null{
+export function splitWavePageByMeasuredHeight(editor:Editor,scope:"page"|"document"="page",automatic=false):{added:number;oversized:number}|null{
  if(!editor.isEditable||editor.isDestroyed)return null;
  const {state,view}=editor,{doc,selection,schema}=state;
  const pages=topLevelPageRanges(doc),index=singleSelectedPageIndex(pages,selection),divider=schema.nodes.wavePageBreak;
@@ -726,7 +726,7 @@ export function splitWavePageByMeasuredHeight(editor:Editor,scope:"page"|"docume
  for(let i=plan.positions.length-1;i>=0;i--){
   const pos=plan.positions[i],resolved=tr.doc.resolve(pos);
   if(resolved.parent!==tr.doc||!tr.doc.canReplaceWith(resolved.index(),resolved.index(),divider))return null;
-  tr.insert(pos,divider.create());
+  tr.insert(pos,divider.create(automatic?{autoLayout:true}:undefined));
  }
  if(!tr.doc.type.validContent(tr.doc.content))return null;
  view.dispatch(tr.scrollIntoView());
@@ -778,4 +778,38 @@ export function splitOversizedWaveParagraph(editor:Editor):boolean{
   if(offset===null||editor.state.doc!==doc)return false;
   return splitPageAtCaret(editor,from+1+offset);
  }catch{return false;}
+}
+
+/** Reverse only a generated, unnamed boundary when two adjacent pages
+ * now fit in one measured sheet. Include the visible divider in the measured
+ * height for a conservative fit; never guess a height or remove content. */
+export function mergeFittingAutoPage(editor:Editor):boolean{
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing)return false;
+ const {state,view}=editor,{doc,selection}=state;
+ if(!selection.empty)return false;
+ const pages=topLevelPageRanges(doc),index=singleSelectedPageIndex(pages,selection),width=view.dom.clientWidth;
+ if(index===undefined||!Number.isFinite(width)||width<100||width>10000)return false;
+ for(const next of [index,index+1]){
+  if(next<1||next>=pages.length)continue;
+  const left=pages[next-1],right=pages[next],boundary=doc.nodeAt(right.start);
+  if(boundary?.type.name!=="wavePageBreak"||boundary.attrs.autoLayout!==true||boundary.attrs.label)continue;
+  let min=Infinity,max=-Infinity,invalid=false,count=0;
+  doc.forEach((node,pos)=>{
+   if(pos<left.bodyStart||pos>=right.end||node.type.name==="wavePageBreak")return;
+   if(++count>10000){invalid=true;return;}
+   const element=view.nodeDOM(pos);
+   if(!element||element.nodeType!==1){invalid=true;return;}
+   const rect=(element as Element).getBoundingClientRect();
+   if(!Number.isFinite(rect.top)||!Number.isFinite(rect.bottom)||rect.bottom<rect.top||rect.width<=0||rect.height<=0){invalid=true;return;}
+   min=Math.min(min,rect.top);max=Math.max(max,rect.bottom);
+  });
+  if(invalid||!count||max-min>width*297/210||view.state.doc!==doc)continue;
+  const tr=closeHistory(state.tr).delete(right.start,right.start+boundary.nodeSize);
+  if(!tr.doc.type.validContent(tr.doc.content))return false;
+  view.dispatch(tr.scrollIntoView());return true;
+ }
+ return false;
+}
+export function isLivePageDeletion(inputType:string,isComposing:boolean):boolean{
+ return !isComposing&&["deleteContentBackward","deleteContentForward","deleteWordBackward","deleteWordForward","deleteByCut"].includes(inputType);
 }

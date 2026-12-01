@@ -176,6 +176,7 @@ function Index() {
   useEffect(()=>()=>listHistory.clear(),[listHistory]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [colorDialog,setColorDialog]=useState(false);
+  const [customCardColor,setCustomCardColor]=useState("#FDE68A");
   const colorTarget=useRef<{id:string;value:string|boolean|undefined}[]>([]);
   const [moveDialog,setMoveDialog]=useState(false);
   const [reminderTarget,setReminderTarget]=useState<{id:string;schedule:ReminderSchedule}[]|null>(null);
@@ -342,6 +343,19 @@ function Index() {
     recordListAction({label:field==="pinned"?"Закрепление":field==="folderId"?"Перемещение в папку":"Цвет карточек",
       undo:()=>undoNoteCardChanges(field,entries),
       redo:()=>undoNoteCardChanges(field,reverseNoteCardChanges(entries))},message);
+  };
+  const applySelectedCardColor=(color:string)=>{
+    if(copyBusy||transferBusy||!selectedNotes.length)return;
+    try{
+      if(color&&!/^#[0-9a-f]{6}$/i.test(color))throw Error("Введите цвет в формате #RRGGBB");
+      const expected=colorTarget.current;
+      if(expected.length!==selectedNotes.length||expected.some(entry=>!selected.has(entry.id)))
+        throw Error("Выбор заметок изменился. Откройте выбор цвета заново.");
+      assertNoteCardSelection("cardColor",expected);
+      const count=cardWithHistory("cardColor",color||undefined,()=>setSelectedNotesCardColor(selectedNotes.map(note=>note.id),color||undefined),"Цвет изменён: ");
+      if(count){colorTarget.current=[];setSelected(new Set());setColorDialog(false);}
+      else toast("Этот цвет уже выбран");
+    }catch(error){toast.error(error instanceof Error?error.message:"Не удалось изменить цвет");}
   };
   const cardWithHistory=(field:NoteCardField,value:string|boolean|undefined,change:()=>number,message:string)=>{
     if(copyLock.current||transferLock.current||status!=="ready")return 0;
@@ -927,7 +941,7 @@ function Index() {
                       <DropdownMenuItem onClick={()=>{try{const count=reorderWithHistory(()=>moveSelectedNotesByOne([...selected],"down"),"Заметки опущены");if(!count)toast("Выбранные заметки уже внизу");}catch(error){toast.error(error instanceof Error?error.message:"Не удалось опустить заметки");}}} className="min-h-10 gap-2">
                         Выбранные на одну ниже
                       </DropdownMenuItem>
-                      <DropdownMenuItem disabled={copyBusy||transferBusy} onClick={()=>{colorTarget.current=selectedNotes.map(note=>({id:note.id,value:note.cardColor}));setColorDialog(true);}} className="min-h-10 gap-2">
+                      <DropdownMenuItem disabled={copyBusy||transferBusy} onClick={()=>{colorTarget.current=selectedNotes.map(note=>({id:note.id,value:note.cardColor}));setCustomCardColor(selectedNotes[0]?.cardColor||"#FDE68A");setColorDialog(true);}} className="min-h-10 gap-2">
                         <Palette className="h-4 w-4"/>Цвет карточки
                       </DropdownMenuItem>
                       <DropdownMenuItem disabled={!parentMoves?.length||copyBusy||transferBusy} onClick={moveSelectionUp}
@@ -1373,20 +1387,15 @@ function Index() {
               <button type="button" key={color} aria-label={color?"Выбрать цвет "+color:"Вернуть стандартный цвет"}
                 aria-pressed={selectedNotes.length>0&&selectedNotes.every(note=>note.cardColor===(color||undefined))}
                 disabled={!selectedNotes.length||copyBusy||transferBusy}
-                onClick={()=>{
-                  try{
-                    const expected=colorTarget.current;
-                    if(expected.length!==selectedNotes.length||expected.some(entry=>!selected.has(entry.id)))
-                      throw Error("Выбор заметок изменился. Откройте выбор цвета заново.");
-                    assertNoteCardSelection("cardColor",expected);
-                    const count=cardWithHistory("cardColor",color||undefined,()=>setSelectedNotesCardColor(selectedNotes.map(note=>note.id),color||undefined),"Цвет изменён: ");
-                    if(count){colorTarget.current=[];setSelected(new Set());setColorDialog(false);}
-                    else toast("Этот цвет уже выбран");}
-                  catch(error){toast.error(error instanceof Error?error.message:"Не удалось изменить цвет");}
-                }}
+                onClick={()=>applySelectedCardColor(color)}
                 className="h-11 rounded-xl border border-border shadow-sm"
                 style={{backgroundColor:color||"#1D222B"}}>{!color&&<span className="text-xs text-white">Сброс</span>}</button>
             )}
+          </div>
+          <div className="flex items-center gap-2">
+            <input type="color" aria-label="Свой цвет карточки" value={/^#[0-9a-f]{6}$/i.test(customCardColor)?customCardColor:"#FDE68A"} onChange={event=>setCustomCardColor(event.target.value)} className="h-10 w-12 shrink-0"/>
+            <input aria-label="Код цвета карточки" value={customCardColor} maxLength={7} onChange={event=>setCustomCardColor(event.target.value)} className="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-2 text-xs"/>
+            <Button disabled={copyBusy||transferBusy||!selectedNotes.length||!/^#[0-9a-f]{6}$/i.test(customCardColor)} onClick={()=>applySelectedCardColor(customCardColor.toUpperCase())}>Применить</Button>
           </div>
         </DialogContent>
       </Dialog>

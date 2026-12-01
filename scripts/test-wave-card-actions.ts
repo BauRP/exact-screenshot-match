@@ -13,3 +13,8 @@ assert.ok(h.includes("updateNote(note.id,{cardColor:color||undefined})"));
 assert.ok(h.includes("updateNote(note.id,{folderId:folder.id})"));
 assert.ok(!h.includes('aria-label="Найти в заметке"'));
 console.log("Card-only colors and existing-folder actions checked");
+
+assert.ok(h.includes('aria-label="Свой цвет карточки"'));
+assert.ok(h.includes("applySelectedCardColor(customCardColor.toUpperCase())"));
+assert.ok(h.includes('assertNoteCardSelection("cardColor",expected)'));
+assert.ok(h.includes("onClick={()=>applySelectedCardColor(color)}"));
