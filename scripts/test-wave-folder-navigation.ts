@@ -101,3 +101,11 @@ assert.equal(parentFolderMoves(cyclic,[{id:"n",folderId:"x"}]),undefined);
 assert.equal(parentFolderMoves(folders,[{id:"n",folderId:"b"},{id:"n",folderId:"d"}]),undefined);
 assert.ok(home.includes("reverseNoteCardChanges(parentMoves)"));
 assert.ok(editor.includes("if(!folderExists(folderId))throw Error"));
+
+const brokenAbove:Folder[]=[{id:"leaf",name:"Leaf",parentId:"x"},{id:"x",name:"X",parentId:"y"},{id:"y",name:"Y",parentId:"x"}];
+assert.equal(parentFolderMoves(brokenAbove,[{id:"n",folderId:"leaf"}]),undefined);
+assert.equal(parentFolderMoves([{id:"leaf",name:"Leaf",parentId:"x"},{id:"x",name:"X",parentId:"missing"}],[{id:"n",folderId:"leaf"}]),undefined);
+assert.ok(editor.includes("resolveEditorPlacement(initial,getNote(id),placement)"));
+assert.ok(editor.includes("folderExists(placement.folderId)"));
+assert.ok(editor.includes("aria-pressed={pinned}"));
+assert.ok(home.includes('+" к переносу"'));

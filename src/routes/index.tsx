@@ -1132,8 +1132,8 @@ function Index() {
               }
               catch(error){toast.error(error instanceof Error?error.message:"Не удалось переместить");}
             }} className="flex min-h-11 w-full items-center rounded-lg px-3 text-left text-sm hover:bg-secondary"
-              title={folderDisplayPath(folders,folder.id)}>{path==="ALL"?localizedFolderName(folder):path}
-              {selectedNotes.length>0&&selectedNotes.every(note=>(note.folderId??"all")===folder.id)&&<span className="ml-auto text-xs text-muted-foreground">Текущая</span>}</button>)}
+              title={folderDisplayPath(folders,folder.id)}><span className="min-w-0 flex-1 break-words">{path==="ALL"?localizedFolderName(folder):path}</span>
+              <span className="ml-auto shrink-0 pl-2 text-xs text-muted-foreground">{selectedNotes.every(note=>(note.folderId??"all")===folder.id)?"Текущая":selectedNotes.filter(note=>(note.folderId??"all")!==folder.id).length+" к переносу"}</span></button>)}
             {!folderNavigationRows(folders,new Set(),moveSearch).some(r=>r.folder.id!=="all")&&moveSearch.trim()&&
               <p className="px-3 py-2 text-xs text-muted-foreground">Папки не найдены</p>}
           </div>

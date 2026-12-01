@@ -20,3 +20,16 @@ assert.ok(db.getNote(note.id)!.updatedAt>changedAt,"Consecutive edits have stric
 db.updateNote(note.id,{title:db.getNote(note.id)!.title,body:db.getNote(note.id)!.body});
 assert.equal(writes,3,"Identical draft still performs no write");
 console.log("Unchanged Save causes no note database write or backup signal");
+
+const placementInitial=db.getNote(note.id)!;
+const initialFolder=placementInitial.folderId??"all";
+const initialPinned=Boolean(placementInitial.pinned);
+assert.deepEqual(db.resolveEditorPlacement(placementInitial,placementInitial,{folderId:initialFolder,pinned:initialPinned}),{folderId:initialFolder,pinned:initialPinned});
+const moved={...placementInitial,folderId:"work",pinned:true};
+assert.deepEqual(db.resolveEditorPlacement(placementInitial,moved,{folderId:initialFolder,pinned:initialPinned}),{folderId:"work",pinned:true});
+assert.deepEqual(db.resolveEditorPlacement(placementInitial,moved,{folderId:"work",pinned:true}),{folderId:"work",pinned:true});
+assert.throws(()=>db.resolveEditorPlacement(placementInitial,moved,{folderId:"home",pinned:false}),/Папка заметки уже изменена/);
+assert.throws(()=>db.resolveEditorPlacement(placementInitial,{...moved,updatedAt:moved.updatedAt+1},{folderId:"work",pinned:true}),/Содержимое заметки изменилось/);
+assert.throws(()=>db.resolveEditorPlacement(placementInitial,undefined,{folderId:"all",pinned:false}),/удалена/);
+assert.throws(()=>db.resolveEditorPlacement(placementInitial,{...moved,kind:"pdf"},{folderId:"work",pinned:true}),/заменена/);
+assert.equal(writes,3,"Resolving metadata must not write or alter the database");

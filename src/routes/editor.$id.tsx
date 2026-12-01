@@ -54,6 +54,8 @@ import {
   nextDefaultNoteTitle,
   updateNote,
   saveDraftAfterExternalChange,
+  resolveEditorPlacement,
+  type Note,
   useHydrated,
   useNotes,
 } from "@/lib/notes-store";
@@ -210,9 +212,11 @@ function EditorPage() {
 
   // Sync local state once the note hydrates from storage.
   const syncedRef = useRef(false);
+  const initialNoteRef=useRef<Note|undefined>(note);
   useEffect(() => {
     if (syncedRef.current || !note) return;
     syncedRef.current = true;
+    initialNoteRef.current=note;
     setTitle(note.title);
     setPinnedLocal(!!note.pinned);
     setReminderAt(toReminderInput(note.reminderAt));
@@ -704,11 +708,15 @@ function EditorPage() {
       if(!granted)toast.warning("Уведомления Android отключены. Напоминание сохранится внутри приложения.");
     }
 
-    if(!folderExists(folderId))throw Error("Папка больше не существует. Выберите другую папку. Черновик сохранён в редакторе.");
-    if(!isNew&&!getNote(id)){
-      setExternalConflict(true);
-      throw Error("Исходная заметка удалена. Сохраните черновик отдельной копией.");
+    let placement={folderId,pinned};
+    if(!isNew){
+      try{
+        const initial=initialNoteRef.current;
+        if(!initial||initial.id!==id)throw Error("Исходная заметка недоступна. Сохраните черновик отдельной копией.");
+        placement=resolveEditorPlacement(initial,getNote(id),placement);
+      }catch(error){setExternalConflict(true);throw error;}
     }
+    if(!folderExists(placement.folderId))throw Error("Папка больше не существует. Выберите другую папку. Черновик сохранён в редакторе.");
     if (isNew) {
       // A note that was opened and left blank is cancelled entirely.
       // A recording-only note is not empty. Previously its audio would be
@@ -731,12 +739,12 @@ function EditorPage() {
         // Preserve dark default ink when the new yellow note is reopened.
         style: { background: canvasBg, color: NEW_NOTE_INK, paperMood, paperRule, solidPaperColor:solidPaperColorForSave(paperMood,canvasBg,solidBackgroundRef.current) },
       });
-    } else if (note) {
+    } else {
       updateNote(id, {
-        title: typedTitle || note.title,
+        title: typedTitle || initialNoteRef.current?.title || "Заметка",
         body,
-        folderId,
-        pinned,
+        folderId:placement.folderId,
+        pinned:placement.pinned,
         reminderAt:reminderValue,
         reminderRepeat:reminderRepeat==="none"?undefined:reminderRepeat,
         style: { background: canvasBg, paperMood, paperRule, solidPaperColor:solidPaperColorForSave(paperMood,canvasBg,solidBackgroundRef.current) },
@@ -927,7 +935,7 @@ function EditorPage() {
     );
   }
 
-  if (!note && !isNew) {
+  if (!note && !isNew && initialNoteRef.current?.id!==id) {
     return (
       <div className="grid min-h-screen place-items-center px-6 text-center">
         <div>
@@ -965,7 +973,7 @@ function EditorPage() {
                   className="flex h-7 max-w-[6.5rem] shrink-0 items-center rounded-full border border-border bg-secondary/50 px-2.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground hover:bg-secondary"
                   aria-label={t("folder")}
                 >
-                  <span className="truncate">{localizedFolderName(folders.find((f) => f.id === folderId) ?? folders[0])}</span>
+                  <span className="truncate">{folders.some(f=>f.id===folderId)?localizedFolderName(folders.find(f=>f.id===folderId)!):"Папка удалена"}</span>
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" sideOffset={6}
@@ -981,6 +989,7 @@ function EditorPage() {
                     key={f.id}
                     onClick={() => {handleFolder(f.id);setEditorFolderQuery("");}}
                     title={path}
+                    aria-label={f.id==="all"?localizedFolderName(f):path}
                     className={`gap-2 py-2 text-xs font-semibold ${
                       folderId === f.id ? "text-primary" : ""
                     }`}
@@ -1118,6 +1127,8 @@ function EditorPage() {
               pinned ? "text-primary" : "text-muted-foreground"
             }`}
             aria-label={t("star")}
+            aria-pressed={pinned}
+            title={pinned?"Открепить заметку":"Закрепить заметку"}
           >
             <Star className="h-4 w-4" fill={pinned ? "currentColor" : "none"} />
           </button>}

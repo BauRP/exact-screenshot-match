@@ -97,7 +97,17 @@ export function parentFolderMoves(folders:readonly Folder[],notes:readonly {id:s
   if(!folder)return undefined;
   const after=folderParent(folder);
   if(after!=="all"&&!byId.has(after))return undefined;
-  if(after===before||folderAncestors(folders,after).some(item=>item.id===before))return undefined;
+  // Validate the entire ancestry, not only the first parent. In a
+  // corrupted tree a cycle above the immediate parent is still unsafe.
+  const chain=new Set<string>([before]);
+  let cursor=after;
+  while(cursor!=="all"){
+   if(chain.has(cursor))return undefined;
+   chain.add(cursor);
+   const ancestor=byId.get(cursor);
+   if(!ancestor)return undefined;
+   cursor=folderParent(ancestor);
+  }
   moves.push({id:note.id,before,after});
  }
  return moves;

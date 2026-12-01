@@ -882,6 +882,27 @@ export function updateNote(id: string, patch: Partial<Note>) {
   }
 }
 
+/** Resolve draft placement against the note actually stored now. Keeping
+ * an unchanged folder/star in an editor must not undo a later card action.
+ * Explicit divergent folder choices or changed content need user review. */
+export function resolveEditorPlacement(
+ initial:Pick<Note,"id"|"updatedAt"|"folderId"|"pinned">,
+ live:Note|undefined,
+ draft:{folderId:string;pinned:boolean}
+):{folderId:string;pinned:boolean}{
+ if(!live||live.id!==initial.id||live.kind==="pdf")
+  throw Error("Исходная заметка удалена или заменена. Сохраните черновик отдельной копией.");
+ if(live.updatedAt!==initial.updatedAt)
+  throw Error("Содержимое заметки изменилось. Сохраните черновик отдельной копией.");
+ const originalFolder=initial.folderId??"all",currentFolder=live.folderId??"all";
+ if(draft.folderId!==originalFolder&&currentFolder!==originalFolder&&draft.folderId!==currentFolder)
+  throw Error("Папка заметки уже изменена. Сохраните черновик отдельной копией.");
+ return {
+  folderId:draft.folderId===originalFolder?currentFolder:draft.folderId,
+  pinned:draft.pinned===Boolean(initial.pinned)?Boolean(live.pinned):draft.pinned
+ };
+}
+
 /** Rename only the title and refuse stale or deleted targets. Undo/Redo
  * uses the same guard and the normal versioned, durable note update. */
 export function renameNoteIfTitle(id:string,expected:string,title:string):boolean{
