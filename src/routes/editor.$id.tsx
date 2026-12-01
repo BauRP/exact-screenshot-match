@@ -79,7 +79,7 @@ import { saveImageFile,deleteImageFile,imageIdsInHtml } from "@/lib/image-files"
 import {verifiedNoteImage,takeNotePhoto,clipboardImage,droppedImage} from "@/lib/note-image-import";
 import {safeBrowserClipboardHtml,structuredPlainClipboardHtml,structuredMarkdownClipboardHtml,literalPlainClipboardHtml} from "@/lib/wave-smart-paste";
 import {DOMParser as PMDOMParser,type Node as PMNode} from "@tiptap/pm/model";
-import { useFolders, type Folder } from "@/lib/folders-store";
+import { useFolders, folderExists, type Folder } from "@/lib/folders-store";
 import {folderNavigationRows} from "@/lib/folder-navigation";
 import {matchingSlashCommands,nextSlashIndex,slashAtSelection,slashBlankPages,slashNestedSection} from "@/lib/wave-slash-commands";
 import {
@@ -653,6 +653,7 @@ function EditorPage() {
       const body=editor.getHTML();
       const reminderValue=reminderAt?parseReminderInput(reminderAt):undefined;
       if(reminderAt&&reminderValue===undefined)throw Error("Укажите правильную дату и время напоминания");
+      if(!folderExists(folderId))throw Error("Папка больше не существует. Выберите другую папку.");
       const copy=saveDraftAfterExternalChange(id,{
         title:title.trim()||note?.title||"Заметка",body,
         folderId,pinned:false,style:{background:canvasBg,paperMood,paperRule,solidPaperColor:solidPaperColorForSave(paperMood,canvasBg,solidBackgroundRef.current)},
@@ -703,6 +704,11 @@ function EditorPage() {
       if(!granted)toast.warning("Уведомления Android отключены. Напоминание сохранится внутри приложения.");
     }
 
+    if(!folderExists(folderId))throw Error("Папка больше не существует. Выберите другую папку. Черновик сохранён в редакторе.");
+    if(!isNew&&!getNote(id)){
+      setExternalConflict(true);
+      throw Error("Исходная заметка удалена. Сохраните черновик отдельной копией.");
+    }
     if (isNew) {
       // A note that was opened and left blank is cancelled entirely.
       // A recording-only note is not empty. Previously its audio would be

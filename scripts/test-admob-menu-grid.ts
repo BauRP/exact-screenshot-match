@@ -28,7 +28,10 @@ assert.ok(index.includes("<TopFolderTabs"), "Folder tabs remain immediately belo
 assert.ok(index.includes("<DropdownMenuItem onClick={onCreateNote}"), "Original add-note action works");
 assert.ok(index.includes("<DropdownMenuItem onClick={onImportPdf}"), "Original add-PDF action works");
 assert.ok(index.includes("<DropdownMenuItem onClick={() => setView(value)}"), "View switching remains available");
-assert.ok(index.includes("<DropdownMenuItem onClick={() => setSort(value)}"), "Sorting remains available");
+assert.ok(index.includes("<DropdownMenuItem onClick={() => onChoose(value)}"), "Sorting remains available");
+assert.ok(index.includes("onSort={changeSortWithHistory}"), "Top menu receives the actual sorting action");
+assert.equal(index.split("onChoose={onSort}").length-1,4,"All four sorting choices use the same action");
+assert.ok(index.includes("setSortIfCurrent(sort,next)"),"Sorting still writes the selected preference");
 
 assert.ok(index.includes('className="col-span-full min-w-0"'), "Native ads span the whole grid row");
 assert.ok(index.includes("% 5 === 0"), "Ad follows every five note/PDF items");

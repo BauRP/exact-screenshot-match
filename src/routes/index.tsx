@@ -51,7 +51,7 @@ import {
 import { Input } from "@/components/ui/input";
 import {Sheet,SheetContent,SheetHeader,SheetTitle} from "@/components/ui/sheet";
 import {noteCountsByFolder} from "@/lib/folder-tree-counts";
-import {folderNavigationRows,folderDisplayPath,folderNavigationQuery} from "@/lib/folder-navigation";
+import {folderNavigationRows,folderDisplayPath,folderNavigationQuery,parentFolderMoves} from "@/lib/folder-navigation";
 import {folderPageForAnchor,selectFolderPage,folderSelectionSummary,retainFolderResultSelection,paginateFolderNotes,readFolderNotePageSize,saveFolderNotePageSize,readRememberedFolderPage,rememberFolderPage,FOLDER_NOTE_PAGE_SIZES,type FolderNotePageSize} from "@/lib/folder-note-pages";
 import {
   addFolder,
@@ -343,15 +343,22 @@ function Index() {
     if(count)showOrderHistory(message,captureNoteOrder(),before);
     return count;
   };
-  const selectedFolderId=selectedNotes.length&&selectedNotes.every(note=>
-    (note.folderId??"all")===(selectedNotes[0].folderId??"all"))
-    ?(selectedNotes[0].folderId??"all"):null;
-  const parentOfSelection=selectedFolderId&&selectedFolderId!=="all"
-    ?folders.find(folder=>folder.id===selectedFolderId):undefined;
-  const parentDestination=parentOfSelection
-    ?(folders.some(folder=>folder.id===folderParent(parentOfSelection))
-       ?folderParent(parentOfSelection):"all")
-    :null;
+  const parentMoves=parentFolderMoves(folders,selectedNotes);
+  const pinnedSelectedCount=selectedNotes.filter(note=>note.pinned).length;
+  const moveSelectionUp=()=>{
+    if(copyLock.current||transferLock.current||status!=="ready"||!parentMoves?.length)return;
+    try{
+      if(selectedNotes.length!==selected.size)throw Error("Выбор заметок изменился");
+      assertNoteCardSelection("folderId",selectedNotes.map(note=>({id:note.id,value:note.folderId??"all"})));
+      // The existing atomic field transaction validates every source and
+      // destination before committing; reversing entries applies the move.
+      const count=undoNoteCardChanges("folderId",reverseNoteCardChanges(parentMoves));
+      if(count){
+        showCardHistory("Перенесено на уровень выше: "+count,"folderId",parentMoves);
+        setSelected(new Set());
+      }
+    }catch(error){toast.error(error instanceof Error?error.message:"Не удалось перенести заметки");}
+  };
   const duplicateSelectedNote = async () => {
     if(copyLock.current||transferLock.current||!selectedNotes.length)return;
     if(selectedNotes.length>20){toast.error("За один раз можно создать до 20 копий");return;}
@@ -707,10 +714,10 @@ function Index() {
                         <Download className="h-4 w-4"/>{selectedNotes.length===1?"Экспорт в файл":selectedNotes.length>10?"Экспорт (до 10 заметок)":"Экспорт выбранных в ZIP"}
                       </DropdownMenuItem>}
                       <DropdownMenuItem disabled={copyBusy||transferBusy||selectedNotes.every(note=>note.pinned)} onClick={()=>{try{const count=cardWithHistory("pinned",true,()=>setSelectedNotesPinned([...selected],true),"Закреплено заметок: ");if(count)setSelected(new Set());}catch(error){toast.error(error instanceof Error?error.message:"Не удалось закрепить заметки");}}} className="min-h-10 gap-2">
-                        Закрепить выбранные
+                        Закрепить выбранные <span className="ml-auto text-xs text-muted-foreground">{selectedNotes.length-pinnedSelectedCount}</span>
                       </DropdownMenuItem>
                       <DropdownMenuItem disabled={copyBusy||transferBusy||selectedNotes.every(note=>!note.pinned)} onClick={()=>{try{const count=cardWithHistory("pinned",false,()=>setSelectedNotesPinned([...selected],false),"Откреплено заметок: ");if(count)setSelected(new Set());}catch(error){toast.error(error instanceof Error?error.message:"Не удалось открепить заметки");}}} className="min-h-10 gap-2">
-                        Открепить выбранные
+                        Открепить выбранные <span className="ml-auto text-xs text-muted-foreground">{pinnedSelectedCount}</span>
                       </DropdownMenuItem>
                       <DropdownMenuItem onClick={()=>{try{const count=reorderWithHistory(()=>moveSelectedNotesToEdge([...selected],"top"),"Заметки перемещены вверх");if(count)setSelected(new Set());}catch(error){toast.error(error instanceof Error?error.message:"Не удалось изменить порядок");}}} className="min-h-10 gap-2">
                         Выбранные в начало
@@ -727,10 +734,10 @@ function Index() {
                       <DropdownMenuItem disabled={copyBusy||transferBusy} onClick={()=>{colorTarget.current=selectedNotes.map(note=>({id:note.id,value:note.cardColor}));setColorDialog(true);}} className="min-h-10 gap-2">
                         <Palette className="h-4 w-4"/>Цвет карточки
                       </DropdownMenuItem>
-                      <DropdownMenuItem disabled={!parentDestination||copyBusy||transferBusy}
-                        onClick={()=>{if(!parentDestination)return;try{const count=cardWithHistory("folderId",parentDestination,()=>moveSelectedNotesToFolder([...selected],parentDestination),"Перенесено в родительскую папку: ");if(count)setSelected(new Set());else toast("Заметки уже в этой папке");}catch(error){toast.error(error instanceof Error?error.message:"Не удалось перенести заметки");}}}
+                      <DropdownMenuItem disabled={!parentMoves?.length||copyBusy||transferBusy} onClick={moveSelectionUp}
                         className="min-h-10 gap-2">
                         <FolderInput className="h-4 w-4"/>Переместить на уровень выше
+                        <span className="ml-auto text-xs text-muted-foreground">{parentMoves?.length??0}</span>
                       </DropdownMenuItem>
                       <DropdownMenuItem disabled={copyBusy||transferBusy} onClick={()=>{moveTarget.current=selectedNotes.map(note=>({id:note.id,value:note.folderId??"all"}));setMoveDialog(true);}} className="min-h-10 gap-2">
                         <FolderInput className="h-4 w-4"/>Переместить в папку

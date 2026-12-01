@@ -159,6 +159,26 @@ assert.ok(home.includes('assertNoteCardSelection("cardColor",expected)'));
 assert.ok(home.includes('window.removeEventListener("keydown",onKeyDown)'));
 assert.ok(home.includes("listHistory.undoCount"));
 assert.ok(home.includes("listHistory.redoCount"));
+// Moving mixed selections one level up preserves per-note destinations.
+const parentA=folders.addFolder("Parent A"),parentB=folders.addFolder("Parent B");
+const childA=folders.addFolder("Child",false,parentA.id),childB=folders.addFolder("Child",false,parentB.id);
+const ma=db.createNote({title:"MA",body:"keep A",folderId:childA.id,pinned:true});
+const mb=db.createNote({title:"MB",body:"keep B",folderId:childB.id});
+const moveEntries=[{id:ma.id,before:childA.id,after:parentA.id},{id:mb.id,before:childB.id,after:parentB.id}];
+const moveWrites=writes;
+assert.equal(db.undoNoteCardChanges("folderId",db.reverseNoteCardChanges(moveEntries)),2);
+assert.equal(writes,moveWrites+1);
+assert.equal(db.getNote(ma.id)?.folderId,parentA.id);
+assert.equal(db.getNote(mb.id)?.folderId,parentB.id);
+assert.equal(db.getNote(ma.id)?.pinned,true);
+assert.equal(db.undoNoteCardChanges("folderId",moveEntries),2);
+assert.equal(db.getNote(ma.id)?.folderId,childA.id);
+assert.equal(db.getNote(mb.id)?.folderId,childB.id);
+assert.equal(db.getNote(ma.id)?.body,"keep A");
+assert.equal(db.undoNoteCardChanges("folderId",db.reverseNoteCardChanges(moveEntries)),2);
+assert.equal(db.getNote(mb.id)?.folderId,parentB.id);
+assert.ok(home.includes("selectedNotes.length-pinnedSelectedCount"));
+assert.ok(home.includes("showCardHistory(\"Перенесено на уровень выше: \"+count,\"folderId\",parentMoves)"));
 // A storage failure deliberately leaves the database write-locked. Run last.
 const beforeFailed=storage.get("sn.notes.v1");
 const failureUndo=db.noteCardUndoEntries([db.getNote(a.id)!],"cardColor","#303947");

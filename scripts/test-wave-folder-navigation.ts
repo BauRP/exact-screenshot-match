@@ -89,3 +89,15 @@ assert.ok(home.includes("disabled={drawerSearching}"));
 const twins=[{id:"all",name:"Все"},{id:"work",name:"Работа"},{id:"home",name:"Дом"},{id:"w",name:"Архив",parentId:"work"},{id:"h",name:"Архив",parentId:"home"}] as Folder[];
 assert.deepEqual(folderNavigationRows(twins,new Set(),"архив").filter(row=>row.folder.name==="Архив").map(row=>row.path).sort(),["Дом / Архив","Работа / Архив"].sort());
 assert.ok(home.includes("moveTarget.current=selectedNotes.map"));
+
+import {parentFolderMoves} from "../src/lib/folder-navigation";
+assert.deepEqual(parentFolderMoves(folders,[{id:"n1",folderId:"b"},{id:"n2",folderId:"d"},{id:"root",folderId:"all"}]),[
+ {id:"n1",before:"b",after:"a"},{id:"n2",before:"d",after:"c"}
+]);
+assert.deepEqual(parentFolderMoves(folders,[{id:"root",folderId:"all"}]),[]);
+assert.deepEqual(parentFolderMoves(folders,[{id:"n",folderId:"work"}]),[{id:"n",before:"work",after:"all"}]);
+assert.equal(parentFolderMoves(folders,[{id:"n",folderId:"missing"}]),undefined);
+assert.equal(parentFolderMoves(cyclic,[{id:"n",folderId:"x"}]),undefined);
+assert.equal(parentFolderMoves(folders,[{id:"n",folderId:"b"},{id:"n",folderId:"d"}]),undefined);
+assert.ok(home.includes("reverseNoteCardChanges(parentMoves)"));
+assert.ok(editor.includes("if(!folderExists(folderId))throw Error"));

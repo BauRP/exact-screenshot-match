@@ -82,3 +82,23 @@ export function folderNavigationRows(
   }];
  });
 }
+
+/** Compute one level up separately for each note, never silently move an
+ * orphan or use an unrelated destination. Notes already at root stay there. */
+export function parentFolderMoves(folders:readonly Folder[],notes:readonly {id:string;folderId?:string}[]):{id:string;before:string;after:string}[]|undefined{
+ const byId=new Map(folders.map(folder=>[folder.id,folder]));
+ const seen=new Set<string>(),moves:{id:string;before:string;after:string}[]=[];
+ for(const note of notes){
+  if(seen.has(note.id))return undefined;
+  seen.add(note.id);
+  const before=note.folderId??"all";
+  if(before==="all")continue;
+  const folder=byId.get(before);
+  if(!folder)return undefined;
+  const after=folderParent(folder);
+  if(after!=="all"&&!byId.has(after))return undefined;
+  if(after===before||folderAncestors(folders,after).some(item=>item.id===before))return undefined;
+  moves.push({id:note.id,before,after});
+ }
+ return moves;
+}
