@@ -667,3 +667,58 @@ export function splitWavePageByBlocks(editor:Editor,limit:number):number{
  view.dispatch(tr.scrollIntoView());
  return positions.length;
 }
+
+/** Measured top-level block spans, in CSS pixels. Page breaks are placed
+ * between blocks, never inside text, a list, a table or an attachment. */
+export type MeasuredWaveBlock={pos:number;top:number;bottom:number};
+export function planMeasuredWavePages(blocks:readonly MeasuredWaveBlock[],height:number):{positions:number[];oversized:number}|null{
+ if(!Number.isFinite(height)||height<100||height>20000||blocks.length>10000)return null;
+ const positions:number[]=[];
+ let start=0,end=0,previousPos=-1,previousTop=-Infinity,oversized=0;
+ for(let i=0;i<blocks.length;i++){
+  const {pos,top,bottom}=blocks[i];
+  if(!Number.isSafeInteger(pos)||pos<=previousPos||!Number.isFinite(top)||!Number.isFinite(bottom)||top<previousTop||bottom<top)return null;
+  if(bottom-top>height)oversized++;
+  if(i===0){start=top;end=bottom;}
+  else if(Math.max(end,bottom)-start>height){
+   positions.push(pos);start=top;end=bottom;
+   if(positions.length>100)return null;
+  }else end=Math.max(end,bottom);
+  previousPos=pos;previousTop=top;
+ }
+ return {positions,oversized};
+}
+/** Explicit A4-proportion reflow of the active page using actual rendered
+ * block bounds at the current editor width. Larger blocks remain intact.
+ * Never auto-rewrite a note when typing, rotating or loading attachments. */
+export function splitWavePageByMeasuredHeight(editor:Editor):{added:number;oversized:number}|null{
+ if(!editor.isEditable||editor.isDestroyed)return null;
+ const {state,view}=editor,{doc,selection,schema}=state;
+ const pages=topLevelPageRanges(doc),index=singleSelectedPageIndex(pages,selection),divider=schema.nodes.wavePageBreak;
+ if(index===undefined||!divider||view.composing)return null;
+ const width=view.dom.clientWidth;
+ if(!Number.isFinite(width)||width<100||width>10000)return null;
+ const page=pages[index],blocks:MeasuredWaveBlock[]=[];
+ let invalid=false;
+ doc.forEach((node,pos)=>{
+  if(pos<page.bodyStart||pos>=page.end||node.type.name==="wavePageBreak")return;
+  const element=view.nodeDOM(pos);
+  if(!element||element.nodeType!==1||blocks.length>=10000){invalid=true;return;}
+  const rect=(element as Element).getBoundingClientRect();
+  if(rect.width<=0||rect.height<=0){invalid=true;return;}
+  blocks.push({pos,top:rect.top,bottom:rect.bottom});
+ });
+ if(invalid||view.state.doc!==doc)return null;
+ const plan=planMeasuredWavePages(blocks,width*297/210);
+ if(!plan)return null;
+ if(!plan.positions.length)return {added:0,oversized:plan.oversized};
+ const tr=closeHistory(state.tr);
+ for(let i=plan.positions.length-1;i>=0;i--){
+  const pos=plan.positions[i],resolved=tr.doc.resolve(pos);
+  if(resolved.parent!==tr.doc||!tr.doc.canReplaceWith(resolved.index(),resolved.index(),divider))return null;
+  tr.insert(pos,divider.create());
+ }
+ if(!tr.doc.type.validContent(tr.doc.content))return null;
+ view.dispatch(tr.scrollIntoView());
+ return {added:plan.positions.length,oversized:plan.oversized};
+}

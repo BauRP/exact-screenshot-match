@@ -622,3 +622,20 @@ assert.ok(autoState.doc.eq(autoDoc));
 assert.equal(splitWavePageByBlocks(autoEditor,0),0);
 assert.equal(splitWavePageByBlocks(autoEditor,100),0);
 assert.ok(editorUi.includes("splitWavePageByBlocks(editor,10)"));
+
+import {planMeasuredWavePages,splitWavePageByMeasuredHeight} from "../src/lib/wave-page-actions";
+assert.deepEqual(planMeasuredWavePages([{pos:0,top:0,bottom:100},{pos:2,top:110,bottom:210},{pos:4,top:220,bottom:320}],220),{positions:[4],oversized:0});
+assert.deepEqual(planMeasuredWavePages([{pos:0,top:10,bottom:600},{pos:2,top:610,bottom:650}],300),{positions:[2],oversized:1});
+assert.equal(planMeasuredWavePages([{pos:2,top:5,bottom:10},{pos:1,top:20,bottom:30}],200),null);
+assert.equal(planMeasuredWavePages([{pos:0,top:0,bottom:NaN}],200),null);
+const measurePositions=new Map<number,number>();
+autoDoc.forEach((node,pos,index)=>{if(index<5)measurePositions.set(pos,index);});
+const measuredEditor={...autoEditor,get state(){return autoState;},view:{get state(){return autoState;},dom:{clientWidth:210},composing:false,nodeDOM(pos:number){
+ const i=measurePositions.get(pos);return i===undefined?null:{nodeType:1,getBoundingClientRect:()=>({width:210,height:130,top:i*140,bottom:i*140+130})};
+},dispatch(tr:any){autoWrites++;autoState=autoState.apply(tr);}}} as any;
+assert.deepEqual(splitWavePageByMeasuredHeight(measuredEditor),{added:2,oversized:0});
+assert.equal(autoState.doc.textContent,"ABCDEFG");
+assert.equal(pageDisplayNames(autoState.doc).at(-1),"Keep");
+assert.equal(undo(autoState,tr=>{autoState=autoState.apply(tr);}),true);
+assert.ok(autoState.doc.eq(autoDoc));
+assert.ok(editorUi.includes("splitWavePageByMeasuredHeight(editor)"));

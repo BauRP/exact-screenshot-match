@@ -89,7 +89,8 @@ export function safeBrowserClipboardHtml(html:string):string{
   if(node.nodeType!==Node.ELEMENT_NODE)return target.createDocumentFragment();
   const element=node as HTMLElement,tag=element.tagName;
   if(forbidden.has(tag))return target.createDocumentFragment();
-  const direction=clipboardDirection(element.getAttribute("dir"),element.style.direction,inherited,clipboardVisibleText(element));
+  const dirAttribute=element.getAttribute("dir");
+  const direction=clipboardDirection(dirAttribute,element.style.direction,inherited,dirAttribute?.trim().toLowerCase()==="auto"?clipboardVisibleText(element):"");
   if(tag==="IMG" || tag==="PICTURE" || tag==="SOURCE"){
    return target.createTextNode(tag==="IMG"?"[Внешнее изображение не вставлено]":"");
   }
@@ -164,7 +165,8 @@ export function safeBrowserClipboardHtml(html:string):string{
   return out;
  };
  const root=target.createElement("div");
- const bodyDirection=clipboardDirection(source.body.getAttribute("dir"),source.body.style.direction,null,clipboardVisibleText(source.body));
+ const bodyDir=source.body.getAttribute("dir");
+ const bodyDirection=clipboardDirection(bodyDir,source.body.style.direction,null,bodyDir?.trim().toLowerCase()==="auto"?clipboardVisibleText(source.body):"");
  Array.from(source.body.childNodes).forEach(child=>root.appendChild(clean(child,bodyDirection)));
  return root.innerHTML;
 }

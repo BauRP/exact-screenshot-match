@@ -52,7 +52,7 @@ import { Input } from "@/components/ui/input";
 import {Sheet,SheetContent,SheetHeader,SheetTitle} from "@/components/ui/sheet";
 import {noteCountsByFolder} from "@/lib/folder-tree-counts";
 import {folderNavigationRows,folderDisplayPath,folderNavigationQuery,parentFolderMoves,expandFolderBranch,readDrawerCollapsed,saveDrawerCollapsed} from "@/lib/folder-navigation";
-import {folderPageForAnchor,selectFolderPage,folderSelectionSummary,retainFolderResultSelection,selectedFolderPages,paginateFolderNotes,readFolderNotePageSize,saveFolderNotePageSize,readRememberedFolderPage,rememberFolderPage,forgetFolderPage,FOLDER_NOTE_PAGE_SIZES,type FolderNotePageSize} from "@/lib/folder-note-pages";
+import {folderPageForAnchor,selectFolderPage,folderSelectionSummary,retainFolderResultSelection,selectedFolderPages,paginateFolderNotes,readFolderNotePageSize,saveFolderNotePageSize,readRememberedFolderPage,rememberFolderPage,forgetFolderPage,clampRememberedFolderPage,FOLDER_NOTE_PAGE_SIZES,type FolderNotePageSize} from "@/lib/folder-note-pages";
 import {
   addFolder,
   deleteFolder,
@@ -534,7 +534,10 @@ function Index() {
   // actual page state as well as its displayed slice. Do not clamp while
   // the database is loading. A later insert must not revive an old page.
   useEffect(()=>{
-    if(status==="ready")setFolderPage(current=>Math.max(1,Math.min(current,pagedNotes.pageCount)));
+    if(status==="ready"){
+      setFolderPage(current=>Math.max(1,Math.min(current,pagedNotes.pageCount)));
+      if(!searchOpen)clampRememberedFolderPage(activeFolder,sort,folderPageSize,pagedNotes.pageCount);
+    }
   },[status,pagedNotes.pageCount,activeFolder,sort,searchOpen,folderPageSize]);
   const changeFolderPage=(next:number)=>{
     const page=Number.isSafeInteger(next)?Math.max(1,Math.min(next,pagedNotes.pageCount)):pagedNotes.page;

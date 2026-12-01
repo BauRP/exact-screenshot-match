@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from "react";
 import type {PointerEvent as ReactPointerEvent} from "react";
-import {appendInkPoint,arrowInkPoints,ellipseInkPoints,inkStrokeAt,inkStrokeIndicesAlong,parseInk,serializeInk,prepareInkTransform,prepareInkStyle,prepareInkLayerMove,type InkLayerMove,moveInkStrokeAt,translateInkStrokes,duplicateInkStrokeAt,type InkTransform,type InkPoint,type InkStroke} from "@/lib/wave-ink";
+import {appendInkPoint,arrowInkPoints,ellipseInkPoints,inkStrokeAt,inkStrokeIndicesAlong,parseInk,serializeInk,prepareInkTransform,prepareInkStyle,prepareInkLayerMove,prepareInkScale,type InkLayerMove,moveInkStrokeAt,translateInkStrokes,duplicateInkStrokeAt,type InkTransform,type InkPoint,type InkStroke} from "@/lib/wave-ink";
 type InkTool="select"|"pen"|"marker"|"line"|"arrow"|"rectangle"|"ellipse"|"eraser";
 
 /** Per-drawing undo/redo also works for ink layered over a photograph. */
@@ -229,6 +229,11 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
    if(!prepared){setSaveError(true);return;}
    commitEdit(prepared.strokes,selectedStroke,prepared.encoded);
  };
+ const scaleInk=(factor:number)=>{
+   if(!editable||!active||gesture.current!==null)return;
+   const prepared=prepareInkScale(current.current,factor,selectedStroke??undefined);
+   if(prepared)commitEdit(prepared.strokes,selectedStroke,prepared.encoded);
+ };
  const nudgeInk=(dx:number,dy:number)=>{
    if(!editable||!active||gesture.current!==null)return;
    let next:InkStroke[]|null=null;
@@ -337,6 +342,10 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
        title="Повернуть нарисованные линии влево с возможностью отмены"
        disabled={strokes.length===0} onClick={()=>transformAll("rotate-ccw")}
        className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">⟲ 90°</button>
+     <div role="group" aria-label="Масштаб линий" className="flex items-center gap-1">
+       <button type="button" aria-label="Уменьшить линии рисунка" disabled={!strokes.length} onClick={()=>scaleInk(.8)} className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">−20%</button>
+       <button type="button" aria-label="Увеличить линии рисунка" disabled={!strokes.length} onClick={()=>scaleInk(1.25)} className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">+25%</button>
+     </div>
      <div role="group" aria-label="Передвинуть линии рисунка" className="flex items-center gap-1">
        {([
          {dx:0,dy:-20,label:"Сдвинуть линии вверх",text:"↑"},

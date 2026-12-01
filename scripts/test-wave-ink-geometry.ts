@@ -300,3 +300,18 @@ assert.equal(overlap.strokes[inkStrokeAt(overlap.strokes,[500,0])].color,"#e11d4
 assert.ok(canvas.includes("commitEdit(prepared.strokes,prepared.index,prepared.encoded)"));
 assert.ok(canvas.includes('if(next!=="select")setSelectedStroke(null)'));
 assert.ok(canvas.includes('aria-label="Слои рисунка"'));
+
+import {prepareInkScale} from "../src/lib/wave-ink";
+const small:InkStroke={...line,points:[[300,300],[700,700]]};
+const smaller=prepareInkScale([small,box],.5,0)!;
+assert.deepEqual(smaller.strokes[0].points,[[400,400],[600,600]]);
+assert.equal(smaller.strokes[1],box);
+assert.equal(smaller.strokes[0].width,small.width);
+assert.equal(smaller.strokes[0].color,small.color);
+assert.deepEqual(parseInk(smaller.encoded),smaller.strokes);
+assert.deepEqual(prepareInkScale(smaller.strokes,2,0)!.strokes[0].points,small.points);
+assert.equal(prepareInkScale([{...small,points:[[0,0],[1000,1000]]}],1.25),null);
+assert.equal(prepareInkScale([small],0),null);
+assert.equal(prepareInkScale([small],1,0),null);
+assert.equal(prepareInkScale([small],.8,2),null);
+assert.ok(canvas.includes("prepareInkScale(current.current,factor,selectedStroke??undefined)"));

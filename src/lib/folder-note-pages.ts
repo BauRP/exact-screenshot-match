@@ -126,3 +126,10 @@ export function selectedFolderPages<T extends {id:string}>(selected:ReadonlySet<
  results.forEach((note,index)=>{if(selected.has(note.id))found.add(Math.floor(index/valid)+1);});
  return [...found];
 }
+
+/** Clamp the stored browse position when the final page disappears. */
+export function clampRememberedFolderPage(folderId:string,sort:string,size:FolderNotePageSize,pageCount:number):number{
+ const prior=readRememberedFolderPage(folderId,sort,size);
+ if(!Number.isSafeInteger(pageCount)||pageCount<1)return prior;
+ return prior>pageCount?rememberFolderPage(folderId,sort,size,pageCount):prior;
+}

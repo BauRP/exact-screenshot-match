@@ -21,7 +21,15 @@ assert.equal(one.format,"wave-notes-single");assert.equal(two.format,"wave-notes
 await assert.rejects(makeWaveNotesBundle([first]),/2 до 10/);
 await assert.rejects(makeWaveNotesBundle(Array.from({length:11},(_,i)=>note("n"+i,"X"))),/2 до 10/);
 const ui=readFileSync("src/routes/index.tsx","utf8");
-assert.ok(ui.includes("shareWaveNotes(selectedNotes)"));
+assert.ok(ui.includes("const sources=[...selectedNotes]"));
+assert.ok(ui.includes("shareWaveNotes(sources,control)"));
+assert.ok(ui.includes("shareWaveNote(sources[0],control)"));
+assert.ok(ui.includes("checkpoint:()=>operation.checkpoint()"));
+assert.ok(ui.includes("onHandoff:()=>{operation.publish(()=>{})"));
+const progressEvents:number[]=[];
+const progressArchive=await makeWaveNotesBundle([first,second],{checkpoint:()=>{},onProgress:(done,total)=>{assert.equal(total,2);progressEvents.push(done);}});
+assert.deepEqual(progressEvents,[1,2]);
+assert.deepEqual(Object.keys(unzipSync(new Uint8Array(await progressArchive.arrayBuffer()))).sort(),Object.keys(outer).sort());
 assert.ok(ui.includes("Поделиться выбранными (.zip)"));
 console.log("ZIP bundles preserve independently importable editable .wnote files");
 

@@ -116,3 +116,7 @@ assert.equal(jumpSlashIndex(0,9,"next"),0);
 assert.equal(jumpSlashIndex(3,NaN,"next"),2);
 assert.ok(editor.includes("ref={slashListRef}"));
 assert.ok(editor.includes('event.key==="PageUp"||event.key==="PageDown"'));
+
+assert.ok(editor.includes('event.key==="Home"||event.key==="End"'));
+assert.ok(editor.includes('setSlashActive(event.key==="Home"?0:visibleSlashChoices.length-1)'));
+assert.ok(editor.includes("event.ctrlKey||event.metaKey||event.altKey||event.shiftKey"));

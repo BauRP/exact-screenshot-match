@@ -276,3 +276,32 @@ export function prepareInkLayerMove(strokes:readonly InkStroke[],index:number,mo
  next.splice(target,0,selected);
  try{return {strokes:next,encoded:serializeInk(next),index:target};}catch{return null;}
 }
+
+/** Uniform geometric scaling around the bounds of selected strokes.
+ * Reject overflow rather than clipping/warping individual points. Existing
+ * thickness and colors stay unchanged. Serialization is checked first. */
+export function prepareInkScale(strokes:readonly InkStroke[],factor:number,selectedIndex?:number):{strokes:InkStroke[];encoded:string}|null{
+ if(!strokes.length||!Number.isFinite(factor)||factor<0.5||factor>2||factor===1||
+  (selectedIndex!==undefined&&(!Number.isSafeInteger(selectedIndex)||selectedIndex<0||selectedIndex>=strokes.length)))return null;
+ const chosen=selectedIndex===undefined?strokes:[strokes[selectedIndex]];
+ let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+ for(const stroke of chosen)for(const [x,y] of stroke.points){
+  if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>1000||y<0||y>1000)return null;
+  minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);
+ }
+ if(!Number.isFinite(minX)||!Number.isFinite(minY))return null;
+ const cx=(minX+maxX)/2,cy=(minY+maxY)/2;
+ if(cx+(minX-cx)*factor<0||cx+(maxX-cx)*factor>1000||cy+(minY-cy)*factor<0||cy+(maxY-cy)*factor>1000)return null;
+ let changed=false;
+ const next=strokes.map((stroke,index)=>{
+  if(selectedIndex!==undefined&&index!==selectedIndex)return stroke;
+  const points=stroke.points.map(([x,y]):InkPoint=>{
+   const nx=Math.round(cx+(x-cx)*factor),ny=Math.round(cy+(y-cy)*factor);
+   if(nx!==x||ny!==y)changed=true;
+   return [nx,ny];
+  });
+  return {...stroke,points};
+ });
+ if(!changed)return null;
+ try{return {strokes:next,encoded:serializeInk(next)};}catch{return null;}
+}

@@ -362,3 +362,8 @@ For the exact current stop point, prioritized open list, three-question transfer
 
 - splitWavePageByBlocks добавляет divider на границах целых верхнеуровневых блоков активной страницы в одном closeHistory transaction; не переразмечает физическую высоту и не разрезает вложенные узлы. Folder page memory и drawer collapse используют отдельные ограниченные localStorage keys; при удалении папки очищаются записи. Модель заметок не меняется.
 - safeClipboardFont выбирает CSS только из APP_FONTS, safeClipboardFontSize нормализует допустимые px/pt; направление auto не учитывает Tape. WaveShareControl передаёт checkpoints/progress через makeWaveNote/makeWaveNotesBundle и handoff; до передачи можно отменить подготовку без изменения оригинала. После handoff управление принадлежит Android/браузеру. Native ads, PDF runs и формат архивов не меняются.
+
+### Измеренное разделение страниц и масштаб рисунков 01.12.2026 (до CI)
+
+- planMeasuredWavePages рассчитывает разрезы только между верхнеуровневыми блоками по реальным DOM bounds, целевая высота = ширина редактора × 297/210. splitWavePageByMeasuredHeight проверяет live doc, layout, IME и схему; применяет один closeHistory transaction. Нет автоматического изменения текста при вводе/resize, oversized блоки остаются целыми.
+- prepareInkScale проверяет общие bounds, преобразует выбранные координаты вокруг центра, сохраняет thickness/color и сериализует до commitEdit. Фото и формат ink без изменений. clampRememberedFolderPage корректирует только сохранённую позицию списка вне поиска. Slash Home/End и модификаторы, dir=auto clipboard вычисляет видимый текст только при необходимости. Исправлено устаревшее ожидание multi-share без изменения ZIP/проверок данных.

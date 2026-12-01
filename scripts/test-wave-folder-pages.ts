@@ -90,3 +90,11 @@ assert.equal(readRememberedFolderPage("persistent-folder","manual",24),1);
 values.set(FOLDER_PAGE_MEMORY_KEY,JSON.stringify([["broken",4],["bad\u0000manual\u000012",999999]]));
 assert.equal(readRememberedFolderPage("bad","manual",12),1);
 assert.ok(ui.includes("forgetFolderPage(folder.id)"));
+
+import {clampRememberedFolderPage} from "../src/lib/folder-note-pages";
+rememberFolderPage("clamped","manual",12,8);
+assert.equal(clampRememberedFolderPage("clamped","manual",12,3),3);
+assert.equal(readRememberedFolderPage("clamped","manual",12),3);
+assert.equal(clampRememberedFolderPage("clamped","manual",12,9),3);
+assert.equal(clampRememberedFolderPage("clamped","manual",12,0),3);
+assert.ok(ui.includes("if(!searchOpen)clampRememberedFolderPage(activeFolder,sort,folderPageSize,pagedNotes.pageCount)"));

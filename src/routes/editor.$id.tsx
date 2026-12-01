@@ -75,7 +75,7 @@ import {WavePageBreak} from "@/lib/wave-page-break";
 import {WaveTextDirection,setWaveTextDirection} from "@/lib/wave-text-direction";
 import {collectNoteOutline,filterNoteOutline,outlineOnPage,currentOutlinePosition,type OutlineFilter,notePagePositions,noteCurrentPage,renameCurrentPage,normalizePageLabel,pageDisplayNames,findNamedPages} from "@/lib/note-outline";
 import {moveSelectedWaveBlock,moveWaveBlocksToAdjacentPage,moveWaveBlocksToPage,copyWaveBlocksToPage,moveWaveBlocksToPageEdge,liftSelectedWaveBlocks,wrapSelectedWaveBlocks,nestSelectedWaveBlock,duplicateSelectedWaveBlock,setSelectedCalloutKind,unwrapSelectedCallout,transferWaveBlocksToNewPage,moveContainingWaveSection,duplicateContainingWaveSection,moveWaveBlocksToSectionEdge} from "@/lib/wave-block-motion";
-import {navigateWavePage,duplicateCurrentPage,duplicateCurrentPageMultiple,moveCurrentPage,moveCurrentPageToEdge,moveCurrentPageToIndex,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithPrevious,mergeCurrentPageWithNext,mergeFollowingWavePages,mergePrecedingWavePages,removeAllEmptyPages,removeEmptyCurrentPage,splitPageAtCaret,splitPageBeforeBlock,validWavePageRange,mergeWavePageRange,duplicateWavePageRange,moveWavePageRange,removeEmptyWavePageRange,splitWavePageByBlocks,rememberNotePage,restoreRememberedNotePage,type WavePageRangeAction} from "@/lib/wave-page-actions";
+import {navigateWavePage,duplicateCurrentPage,duplicateCurrentPageMultiple,moveCurrentPage,moveCurrentPageToEdge,moveCurrentPageToIndex,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithPrevious,mergeCurrentPageWithNext,mergeFollowingWavePages,mergePrecedingWavePages,removeAllEmptyPages,removeEmptyCurrentPage,splitPageAtCaret,splitPageBeforeBlock,validWavePageRange,mergeWavePageRange,duplicateWavePageRange,moveWavePageRange,removeEmptyWavePageRange,splitWavePageByBlocks,splitWavePageByMeasuredHeight,rememberNotePage,restoreRememberedNotePage,type WavePageRangeAction} from "@/lib/wave-page-actions";
 import {revealOutlinePosition} from "@/lib/wave-outline-navigation";
 import { saveImageFile,deleteImageFile,imageIdsInHtml } from "@/lib/image-files";
 import {verifiedNoteImage,takeNotePhoto,clipboardImage,droppedImage} from "@/lib/note-image-import";
@@ -1599,6 +1599,12 @@ function EditorPage() {
             title="Разделить по 10 целых блоков, не по высоте листа. Одна отмена."
             className="rounded-md border px-2 py-1 text-xs" onMouseDown={event=>event.preventDefault()}
             onClick={()=>{const added=splitWavePageByBlocks(editor,10);toast(added?"Добавлено страниц: "+added:"Нет подходящих блоков для разделения");}}>По 10 блоков</button>
+          <button type="button" aria-label="Разделить текущую страницу по высоте листа"
+            title="Разделить по высоте A4 при текущей ширине редактора, сохраняя целые блоки"
+            className="rounded-md border px-2 py-1 text-xs" onMouseDown={event=>event.preventDefault()}
+            onClick={()=>{const result=splitWavePageByMeasuredHeight(editor);
+              if(!result){toast("Не удалось измерить страницу. Дождитесь загрузки содержимого.");return;}
+              toast((result.added?"Добавлено страниц: "+result.added:"Разделение не требуется")+(result.oversized?". Крупных блоков оставлено целиком: "+result.oversized:""));}}>По высоте листа</button>
           <button type="button" aria-label="Объединить со следующей страницей" disabled={currentPage>=pagePositions.length}
             className="rounded-md border px-2 py-1 text-xs disabled:opacity-30"
             onClick={()=>{if(!mergeCurrentPageWithNext(editor))toast("Не удалось объединить страницы");}}>Со след. объединить</button>
@@ -2161,8 +2167,11 @@ function EditorPage() {
             if(event.key==="Escape"){
               event.preventDefault();event.stopPropagation();setSlashText(null);return;
             }
-            if(!visibleSlashChoices.length)return;
-            if(event.key==="ArrowDown"||event.key==="ArrowUp"){
+            if(!visibleSlashChoices.length||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
+            if(event.key==="Home"||event.key==="End"){
+              event.preventDefault();event.stopPropagation();
+              setSlashActive(event.key==="Home"?0:visibleSlashChoices.length-1);
+            }else if(event.key==="ArrowDown"||event.key==="ArrowUp"){
               event.preventDefault();event.stopPropagation();
               setSlashActive(current=>nextSlashIndex(visibleSlashChoices.length,current,event.key==="ArrowDown"?1:-1));
             }else if(event.key==="PageUp"||event.key==="PageDown"){
