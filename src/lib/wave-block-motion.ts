@@ -311,21 +311,51 @@ export function duplicateSelectedWaveBlock(editor:Editor):boolean{
  return true;
 }
 
-/** Change the highlighted callout without rebuilding paragraphs or losing marks. */
-export function setSelectedCalloutKind(editor:Editor,kind:"important"|"tip"|"warning"|"info"):boolean{
- if(!editor.isEditable||editor.isDestroyed)return false;
+/** Resolve the exact selected callout, including a whole-node selection.
+ * Equal immutable nodes at different positions are not the same container. */
+function selectedCallout(editor:Editor):{node:PMNode;pos:number}|undefined{
  const {selection}=editor.state,{$from,$to}=selection;
+ if(selection instanceof NodeSelection&&selection.node.type.name==="waveCallout")
+  return {node:selection.node,pos:selection.from};
  for(let depth=$from.depth;depth>0;depth--){
   const node=$from.node(depth);
   if(node.type.name!=="waveCallout")continue;
-  // Do not change only the first callout of a multi-block selection.
-  if(!selection.empty&&($to.depth<depth||$to.node(depth)!==node))return false;
-  if(node.attrs.kind===kind)return false;
-  const pos=$from.before(depth);
-  editor.view.dispatch(editor.state.tr.setNodeMarkup(pos,undefined,{...node.attrs,kind}).scrollIntoView());
-  return true;
+  if(!selection.empty&&($to.depth<depth||$to.node(depth)!==node||$to.start(depth)!==$from.start(depth)))return undefined;
+  return {node,pos:$from.before(depth)};
  }
- return false;
+ return undefined;
+}
+/** Change the highlighted callout without rebuilding paragraphs or losing marks. */
+export function setSelectedCalloutKind(editor:Editor,kind:"important"|"tip"|"warning"|"info"):boolean{
+ if(!editor.isEditable||editor.isDestroyed||!["important","tip","warning","info"].includes(kind))return false;
+ const selected=selectedCallout(editor);
+ if(!selected||selected.node.attrs.kind===kind)return false;
+ const {node,pos}=selected,{state,view}=editor;
+ const tr=state.tr.setNodeMarkup(pos,undefined,{...node.attrs,kind});
+ if(state.selection instanceof NodeSelection&&state.selection.from===pos)
+  tr.setSelection(NodeSelection.create(tr.doc,pos));
+ view.dispatch(tr.scrollIntoView());
+ return true;
+}
+/** Remove just the information-box wrapper, keeping every child block,
+ * mark and attachment. Never turn a nested divider into a page boundary. */
+export function unwrapSelectedCallout(editor:Editor):boolean{
+ if(!editor.isEditable||editor.isDestroyed)return false;
+ const selected=selectedCallout(editor);
+ if(!selected)return false;
+ const {node,pos}=selected,{state,view}=editor;
+ if(node.content.content.some(child=>child.type.name==="wavePageBreak"))return false;
+ const $at=state.doc.resolve(pos),index=$at.index();
+ if(!$at.parent.canReplace(index,index+1,node.content))return false;
+ const tr=state.tr.replaceWith(pos,pos+node.nodeSize,node.content);
+ const sel=state.selection;
+ if(sel instanceof TextSelection&&sel.from>=pos+1&&sel.to<=pos+node.nodeSize-1)
+  tr.setSelection(TextSelection.create(tr.doc,sel.anchor-1,sel.head-1));
+ else if(sel instanceof NodeSelection&&sel.from>pos&&sel.to<pos+node.nodeSize)
+  tr.setSelection(NodeSelection.create(tr.doc,sel.from-1));
+ else tr.setSelection(Selection.near(tr.doc.resolve(pos),1));
+ view.dispatch(tr.scrollIntoView());
+ return true;
 }
 
 /** Nearest enclosing section, including its title, child blocks and media.
@@ -579,6 +609,45 @@ export function moveWaveBlocksToSectionEdge(editor:Editor,edge:"start"|"end"):bo
  if($target.parent.type.name!=="waveFold"||
     !$target.parent.canReplace($target.index(),$target.index(),moved))return false;
  tr=tr.insert(at,moved);
+ if(!tr.doc.type.validContent(tr.doc.content))return false;
+ retainMovedSelection(tr,selection,from,to,at);
+ view.dispatch(tr.scrollIntoView());
+ return true;
+}
+
+/** Move or copy explicitly selected top-level blocks to a new page directly
+ * after the source page. One transaction includes creation of the divider.
+ * A caret inside a nested section is not consent to transfer that section. */
+export function transferWaveBlocksToNewPage(editor:Editor,mode:"move"|"copy"):boolean{
+ if(!editor.isEditable||editor.isDestroyed||(mode!=="move"&&mode!=="copy"))return false;
+ const {state,view}=editor,{doc,schema,selection}=state;
+ const range=movableWaveRange(editor),divider=schema.nodes.wavePageBreak;
+ if(!range||range.parent!==doc||!divider)return false;
+ const {from,to}=range;
+ const page=topLevelPageRanges(doc).find(item=>from>=item.bodyStart&&from<item.end);
+ if(!page||to>page.end)return false;
+ const content=doc.content.cut(from,to);
+ if(!content.childCount||content.content.some(node=>node.type.name==="wavePageBreak"))return false;
+ const marker=divider.create(),created=Fragment.from(marker).append(content);
+ let tr:Transaction,at:number;
+ if(mode==="copy"){
+  const boundary=doc.resolve(page.end);
+  if(boundary.parent!==doc||!doc.canReplace(boundary.index(),boundary.index(),created))return false;
+  tr=state.tr.insert(page.end,created);
+  at=page.end+marker.nodeSize;
+ }else{
+  let remaining=doc.content.cut(page.bodyStart,from).append(doc.content.cut(to,page.end));
+  if(!remaining.childCount){
+   const paragraph=schema.nodes.paragraph;
+   if(!paragraph)return false;
+   remaining=Fragment.from(paragraph.create());
+  }
+  const start=doc.resolve(page.bodyStart),end=doc.resolve(page.end);
+  const replacement=remaining.append(created);
+  if(start.parent!==doc||end.parent!==doc||!doc.canReplace(start.index(),end.index(),replacement))return false;
+  tr=state.tr.replaceWith(page.bodyStart,page.end,replacement);
+  at=page.bodyStart+remaining.size+marker.nodeSize;
+ }
  if(!tr.doc.type.validContent(tr.doc.content))return false;
  retainMovedSelection(tr,selection,from,to,at);
  view.dispatch(tr.scrollIntoView());

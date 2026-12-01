@@ -1,8 +1,9 @@
 import {strict as assert} from "node:assert";
 import {Schema} from "@tiptap/pm/model";
-import {EditorState,TextSelection} from "@tiptap/pm/state";
+import {EditorState,TextSelection,NodeSelection} from "@tiptap/pm/state";
+import {history,undo,redo} from "@tiptap/pm/history";
 import {topLevelPageRanges,navigateWavePage} from "../src/lib/wave-page-actions";
-import {moveWaveBlocksToPage,copyWaveBlocksToPage,moveWaveBlocksToPageEdge,moveWaveBlocksToAdjacentPage} from "../src/lib/wave-block-motion";
+import {moveWaveBlocksToPage,copyWaveBlocksToPage,moveWaveBlocksToPageEdge,moveWaveBlocksToAdjacentPage,transferWaveBlocksToNewPage} from "../src/lib/wave-block-motion";
 import {readFileSync} from "node:fs";
 const schema=new Schema({nodes:{
  doc:{content:"block+"},
@@ -151,3 +152,45 @@ for(const command of [(ed:any)=>moveWaveBlocksToPage(ed,2,"start"),(ed:any)=>mov
  assert.equal(topLevelPageRanges(soleState.doc).length,2);
  assert.equal(soleState.doc.check(),undefined);
 }
+
+// Transfer to a new page is a single undoable transaction, including divider.
+for(const mode of ["move","copy"] as const){
+ const photo=schema.nodes.waveImage.create({imageId:"preserved"});
+ const original=schema.nodes.doc.create(null,[p("keep"),p("alpha"),photo,p("omega"),mark("next"),p("tail")]);
+ let st=EditorState.create({schema,doc:original,plugins:[history()]}),transactions=0;
+ const ed={isEditable:true,isDestroyed:false,get state(){return st;},view:{dispatch(tr:any){transactions++;st=st.apply(tr);}}} as any;
+ const alpha=original.child(0).nodeSize+1,omega=alpha+original.child(1).nodeSize+photo.nodeSize;
+ st=st.apply(st.tr.setSelection(TextSelection.create(st.doc,omega+2,alpha+1)));
+ const originalText=st.doc.textContent;
+ assert.equal(transferWaveBlocksToNewPage(ed,mode),true);
+ assert.equal(transactions,1);
+ const ranges=topLevelPageRanges(st.doc);
+ assert.equal(ranges.length,3);
+ assert.equal(st.doc.nodeAt(ranges[2].start)?.attrs.label,"next");
+ const body=st.doc.content.cut(ranges[1].bodyStart,ranges[1].end);
+ assert.deepEqual(body.content.map(n=>n.type.name),["paragraph","waveImage","paragraph"]);
+ assert.equal(body.child(1).attrs.imageId,"preserved");
+ assert.equal(st.selection.anchor,ranges[1].bodyStart+1+original.child(1).nodeSize+photo.nodeSize+2);
+ assert.equal(st.selection.head,ranges[1].bodyStart+2);
+ if(mode==="move")assert.equal(st.doc.textContent,originalText);
+ assert.equal(st.doc.check(),undefined);
+ assert.ok(undo(st,tr=>{st=st.apply(tr);}));
+ assert.ok(st.doc.eq(original));
+ assert.ok(redo(st,tr=>{st=st.apply(tr);}));
+ const pagesNow=topLevelPageRanges(st.doc);
+ st=st.apply(st.tr.setSelection(TextSelection.create(st.doc,pagesNow[0].bodyStart+1,pagesNow[1].bodyStart+1)));
+ const unchanged=st.doc;
+ assert.equal(transferWaveBlocksToNewPage(ed,mode),false);
+ assert.ok(st.doc.eq(unchanged));
+}
+let whole=EditorState.create({schema,doc:schema.nodes.doc.create(null,[schema.nodes.waveImage.create({imageId:"only"}),mark("next"),p("tail")]),plugins:[history()]});
+const wholeEd={isEditable:true,isDestroyed:false,get state(){return whole;},view:{dispatch(tr:any){whole=whole.apply(tr);}}} as any;
+whole=whole.apply(whole.tr.setSelection(NodeSelection.create(whole.doc,0)));
+assert.equal(transferWaveBlocksToNewPage(wholeEd,"move"),true);
+assert.equal(whole.doc.child(0).type.name,"paragraph");
+assert.equal(whole.doc.child(0).textContent,"");
+assert.equal(whole.doc.child(2).attrs.imageId,"only");
+assert.ok(whole.selection instanceof NodeSelection);
+assert.equal(whole.doc.check(),undefined);
+assert.ok(ui.includes('transferWaveBlocksToNewPage(editor,"move")'));
+assert.ok(ui.includes('transferWaveBlocksToNewPage(editor,"copy")'));

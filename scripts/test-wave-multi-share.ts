@@ -3,6 +3,7 @@ import {readFileSync} from "node:fs";
 import {unzipSync,strFromU8} from "fflate";
 import {makeWaveNotesBundle} from "../src/lib/note-transfer";
 import type {Note} from "../src/lib/notes-store";
+import {noteCopySourceMatches} from "../src/lib/note-copy";
 const now=Date.now();
 const note=(id:string,title:string):Note=>({id,title,body:"<p>"+title+"</p>",
  createdAt:now,updatedAt:now,pinned:false,folderId:"all",kind:"note"});
@@ -26,6 +27,12 @@ console.log("ZIP bundles preserve independently importable editable .wnote files
 
 await assert.rejects(makeWaveNotesBundle([first,first]),/повторно/);
 assert.ok(ui.includes("copyLock.current=true;setCopyBusy(true)"));
-assert.ok(ui.includes("live.updatedAt!==original.updatedAt"));
+assert.ok(ui.includes("noteCopySourceMatches(original,live)"));
+assert.ok(noteCopySourceMatches(first,{...first}));
+assert.equal(noteCopySourceMatches(first,{...first,updatedAt:first.updatedAt+1}),false);
+assert.equal(noteCopySourceMatches(first,{...first,body:"<p>changed</p>"}),false);
+assert.equal(noteCopySourceMatches(first,{...first,style:{background:"#112233"}}),false);
+assert.equal(noteCopySourceMatches(first,{...first,pinned:true}),false);
+assert.equal(noteCopySourceMatches(first,undefined),false);
 assert.ok(ui.includes('!folderExists(original.folderId??"all")'));
 assert.ok(ui.includes("copyLock.current=false;setCopyBusy(false)"));

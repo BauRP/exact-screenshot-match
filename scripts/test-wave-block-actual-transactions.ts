@@ -1,7 +1,7 @@
 import {strict as assert} from "node:assert";
 import {Schema} from "@tiptap/pm/model";
 import {EditorState,TextSelection,NodeSelection} from "@tiptap/pm/state";
-import {moveSelectedWaveBlock,nestSelectedWaveBlock,liftWaveBlock,selectedWaveBlockPos,duplicateSelectedWaveBlock,setSelectedCalloutKind,moveContainingWaveSection,duplicateContainingWaveSection,containingWaveSectionPos,moveWaveBlocksToSectionEdge,wrapSelectedWaveBlocks} from "../src/lib/wave-block-motion";
+import {moveSelectedWaveBlock,nestSelectedWaveBlock,liftWaveBlock,selectedWaveBlockPos,duplicateSelectedWaveBlock,setSelectedCalloutKind,unwrapSelectedCallout,moveContainingWaveSection,duplicateContainingWaveSection,containingWaveSectionPos,moveWaveBlocksToSectionEdge,wrapSelectedWaveBlocks} from "../src/lib/wave-block-motion";
 const schema=new Schema({
  nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},
  waveFold:{group:"block",content:"block+",attrs:{title:{default:"Section"},collapsed:{default:false}}},
@@ -231,3 +231,21 @@ assert.equal(state.selection.$from.parent.textContent,"first");
 assert.equal(state.selection.$to.parent.textContent,"second");
 assert.equal(state.doc.child(1).textContent,"tail");
 assert.equal(state.doc.check(),undefined);
+
+// Identical immutable callouts at separate positions are different targets.
+const sameCallout=schema.nodes.waveCallout.create({kind:"info"},[p("same")]);
+callState=EditorState.create({schema,doc:schema.nodes.doc.create(null,[sameCallout,sameCallout,p("keep")])});
+callState=callState.apply(callState.tr.setSelection(TextSelection.create(callState.doc,2,sameCallout.nodeSize+3)));
+assert.equal(setSelectedCalloutKind(callEditor,"warning"),false);
+assert.equal(unwrapSelectedCallout(callEditor),false);
+callState=callState.apply(callState.tr.setSelection(NodeSelection.create(callState.doc,0)));
+assert.equal(setSelectedCalloutKind(callEditor,"tip"),true);
+assert.equal(callState.doc.firstChild?.attrs.kind,"tip");
+assert.ok(callState.selection instanceof NodeSelection);
+assert.equal(setSelectedCalloutKind(callEditor,"invalid" as any),false);
+assert.equal(unwrapSelectedCallout(callEditor),true);
+assert.equal(callState.doc.child(0).type.name,"paragraph");
+assert.equal(callState.doc.child(0).textContent,"same");
+assert.equal(callState.doc.child(1).attrs.kind,"info");
+assert.equal(callState.doc.child(2).textContent,"keep");
+assert.equal(callState.doc.check(),undefined);

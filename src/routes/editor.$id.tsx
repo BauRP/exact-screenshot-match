@@ -72,7 +72,7 @@ import { WaveDrawing } from "@/components/editor/WaveDrawing";
 import {WavePageBreak} from "@/lib/wave-page-break";
 import {WaveTextDirection,setWaveTextDirection} from "@/lib/wave-text-direction";
 import {collectNoteOutline,filterNoteOutline,outlineOnPage,currentOutlinePosition,type OutlineFilter,notePagePositions,noteCurrentPage,renameCurrentPage,normalizePageLabel,pageDisplayNames} from "@/lib/note-outline";
-import {moveSelectedWaveBlock,moveWaveBlocksToAdjacentPage,moveWaveBlocksToPage,copyWaveBlocksToPage,moveWaveBlocksToPageEdge,liftSelectedWaveBlocks,wrapSelectedWaveBlocks,nestSelectedWaveBlock,duplicateSelectedWaveBlock,setSelectedCalloutKind,moveContainingWaveSection,duplicateContainingWaveSection,moveWaveBlocksToSectionEdge} from "@/lib/wave-block-motion";
+import {moveSelectedWaveBlock,moveWaveBlocksToAdjacentPage,moveWaveBlocksToPage,copyWaveBlocksToPage,moveWaveBlocksToPageEdge,liftSelectedWaveBlocks,wrapSelectedWaveBlocks,nestSelectedWaveBlock,duplicateSelectedWaveBlock,setSelectedCalloutKind,unwrapSelectedCallout,transferWaveBlocksToNewPage,moveContainingWaveSection,duplicateContainingWaveSection,moveWaveBlocksToSectionEdge} from "@/lib/wave-block-motion";
 import {navigateWavePage,duplicateCurrentPage,duplicateCurrentPageMultiple,moveCurrentPage,moveCurrentPageToEdge,moveCurrentPageToIndex,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithPrevious,mergeCurrentPageWithNext,removeAllEmptyPages,removeEmptyCurrentPage,splitPageAtCaret,splitPageBeforeBlock} from "@/lib/wave-page-actions";
 import {revealOutlinePosition} from "@/lib/wave-outline-navigation";
 import { saveImageFile,deleteImageFile,imageIdsInHtml } from "@/lib/image-files";
@@ -1678,6 +1678,14 @@ function EditorPage() {
             className="rounded-md border px-2 py-1 text-xs disabled:opacity-30"
             onClick={()=>{if(!copyWaveBlocksToPage(editor,targetBlockPageNumber,"start"))toast("Выберите блок на другой странице");}}>
             Копия в начало стр.</button>
+          <button type="button" aria-label="Перенести выбранные блоки на новую страницу"
+            title="Создать страницу после текущей и перенести выбранные блоки одним действием"
+            onMouseDown={event=>event.preventDefault()} className="rounded-md border px-2 py-1 text-xs"
+            onClick={()=>{if(!transferWaveBlocksToNewPage(editor,"move"))toast("Выберите блоки верхнего уровня на одной странице");}}>Блок на новую стр.</button>
+          <button type="button" aria-label="Копировать выбранные блоки на новую страницу"
+            title="Создать страницу после текущей, оставив оригиналы на месте"
+            onMouseDown={event=>event.preventDefault()} className="rounded-md border px-2 py-1 text-xs"
+            onClick={()=>{if(!transferWaveBlocksToNewPage(editor,"copy"))toast("Выберите блоки верхнего уровня на одной странице");}}>Копия на новую стр.</button>
           <button type="button" aria-label="Вложить блок в раздел" title="Переместить блок или выделенную группу в предыдущий раздел"
             onMouseDown={event=>event.preventDefault()} className="rounded-md border px-2 py-1 text-xs" onClick={()=>{if(!nestSelectedWaveBlock(editor))toast("Выберите блоки сразу после раздела");}}>↘</button>
           <button type="button" aria-label="Дублировать блок или группу"
@@ -1695,6 +1703,10 @@ function EditorPage() {
             <option value="warning">Предупреждение</option>
             <option value="info">Информация</option>
           </select>
+          <button type="button" aria-label="Убрать рамку информационного блока"
+            title="Сохранить все вложенные блоки, убрав только рамку"
+            onMouseDown={event=>event.preventDefault()} className="rounded-md border px-2 py-1 text-xs"
+            onClick={()=>{if(!unwrapSelectedCallout(editor))toast("Выберите один информационный блок");}}>Убрать рамку</button>
           <button type="button" aria-label="Переместить выбранные блоки в начало текущего раздела"
             onMouseDown={event=>event.preventDefault()} title="Без изменения соседних разделов"
             className="rounded-md border px-2 py-1 text-xs"
