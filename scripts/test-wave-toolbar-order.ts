@@ -1,5 +1,5 @@
 import {strict as assert} from "node:assert";
-import {validToolbarOrder,moveToolbarTool,toolbarVisibilityPatch,TOOLBAR_TOOLS} from "../src/lib/editor-preferences";
+import {validToolbarOrder,moveToolbarTool,moveToolbarToolToPosition,toolbarVisibilityPatch,TOOLBAR_TOOLS} from "../src/lib/editor-preferences";
 import {readFileSync} from "node:fs";
 const original=TOOLBAR_TOOLS.map(x=>x.id);
 assert.deepEqual(validToolbarOrder(null),original);
@@ -46,3 +46,11 @@ for(const mode of ["writing","media","tasks","pages","all"] as const){
 }
 assert.equal(matchesToolbarPreset(toolbarPreset("writing"),"all"),false);
 assert.ok(settings.includes("toolbarVisibilityPatch(latest.hiddenToolbar"));
+
+const direct=moveToolbarToolToPosition(original,"audio",4);
+assert.deepEqual(direct,["drawing","camera","gallery","audio",...original.slice(4)]);
+assert.deepEqual(moveToolbarToolToPosition(direct,"audio",1),original);
+for(const invalid of [0,original.length,NaN,1.5])assert.deepEqual(moveToolbarToolToPosition(original,"audio",invalid),original);
+assert.deepEqual(moveToolbarToolToPosition(original,"pageActions",1),original);
+assert.ok(settings.includes("moveToolbarToolToPosition(latest.toolbarOrder,id,position)"));
+assert.ok(editor.includes("moveToolbarToolToPosition(latest.toolbarOrder,toolbarMoveTarget,position)"));

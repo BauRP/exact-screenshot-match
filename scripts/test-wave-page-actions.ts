@@ -4,7 +4,7 @@ import {Schema} from "@tiptap/pm/model";
 import {EditorState,TextSelection,NodeSelection} from "@tiptap/pm/state";
 import {history,undo,redo} from "@tiptap/pm/history";
 import {noteCurrentPage} from "../src/lib/note-outline";
-import {duplicateCurrentPage,moveCurrentPage,moveCurrentPageToIndex,topLevelPageRanges,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithNext,mergeFollowingWavePages,removeAllEmptyPages,removeEmptyCurrentPage,isEmptyPageBody,splitPageAtCaret,splitPageBeforeBlock,pageCopyLabel} from "../src/lib/wave-page-actions";
+import {duplicateCurrentPage,moveCurrentPage,moveCurrentPageToIndex,topLevelPageRanges,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithNext,mergeFollowingWavePages,mergePrecedingWavePages,removeAllEmptyPages,removeEmptyCurrentPage,isEmptyPageBody,splitPageAtCaret,splitPageBeforeBlock,pageCopyLabel} from "../src/lib/wave-page-actions";
 const schema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},wavePageBreak:{group:"block",atom:true,attrs:{label:{default:""}}},waveFold:{group:"block",content:"block+"},text:{group:"inline"}},marks:{}});
 const p=(s:string)=>schema.nodes.paragraph.create(null,schema.text(s));
 const page=(s:string)=>schema.nodes.wavePageBreak.create({label:s});
@@ -451,3 +451,21 @@ assert.equal(emojiState.doc.textContent,"A😀B");
 emojiState=emojiState.apply(emojiState.tr.setSelection(TextSelection.create(emojiState.doc,4)));
 assert.equal(splitPageAtCaret(emojiEditor),true);
 assert.equal(emojiState.doc.textContent,"A😀B");
+
+// Reverse-direction multi-page merge uses the same boundaries. Keep the
+// earlier first page, surviving named page and later page unchanged.
+let previousState=EditorState.create({schema,doc:multiDoc,plugins:[history()]});
+const previousEditor={isEditable:true,isDestroyed:false,get state(){return previousState;},view:{dispatch(tr:any){previousState=previousState.apply(tr);}}} as any;
+const previousRanges=topLevelPageRanges(previousState.doc);
+previousState=previousState.apply(previousState.tr.setSelection(TextSelection.create(previousState.doc,previousRanges[3].bodyStart+1)));
+assert.equal(mergePrecedingWavePages(previousEditor,2),true);
+assert.equal(topLevelPageRanges(previousState.doc).length,3);
+assert.equal(previousState.doc.textContent,"ABCDE");
+assert.equal(previousState.doc.child(1).attrs.label,"B");
+assert.equal(previousState.doc.child(previousState.doc.childCount-2).attrs.label,"E");
+assert.equal(previousState.selection.$from.parent.textContent,"D");
+assert.equal(undo(previousState,tr=>{previousState=previousState.apply(tr);}),true);
+assert.ok(previousState.doc.eq(multiDoc));
+assert.equal(mergePrecedingWavePages(previousEditor,3),true);
+assert.equal(topLevelPageRanges(previousState.doc).length,2);
+assert.equal(previousState.doc.textContent,"ABCDE");

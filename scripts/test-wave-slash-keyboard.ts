@@ -1,6 +1,6 @@
 import {strict as assert} from "node:assert";
 import {readFileSync} from "node:fs";
-import {matchingSlashCommands,nextSlashIndex,slashCommandAtCaret,slashAtSelection} from "../src/lib/wave-slash-commands";
+import {matchingSlashCommands,nextSlashIndex,jumpSlashIndex,slashCommandAtCaret,slashAtSelection} from "../src/lib/wave-slash-commands";
 const list=[{id:"checklist",label:"Список дел"},{id:"heading",label:"Заголовок"},{id:"fold",label:"Сворачиваемый раздел"},{id:"date",label:"Дата"}];
 assert.deepEqual(matchingSlashCommands(list,"список").map(x=>x.id),["checklist"]);
 assert.deepEqual(matchingSlashCommands(list,"  ЗАГОЛОВОК  ").map(x=>x.id),["heading"]);
@@ -108,3 +108,11 @@ const inside=(value:string,offset:number)=>{
 assert.equal(slashAtSelection(inside("/page",3)),null);
 assert.equal(slashAtSelection(inside("/page/path",5)),null);
 assert.deepEqual(slashAtSelection(inside("/page later",5)),{query:"page",length:5});
+
+assert.equal(jumpSlashIndex(30,0,"next"),5);
+assert.equal(jumpSlashIndex(30,28,"next"),29);
+assert.equal(jumpSlashIndex(30,2,"previous"),0);
+assert.equal(jumpSlashIndex(0,9,"next"),0);
+assert.equal(jumpSlashIndex(3,NaN,"next"),2);
+assert.ok(editor.includes("ref={slashListRef}"));
+assert.ok(editor.includes('event.key==="PageUp"||event.key==="PageDown"'));

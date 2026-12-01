@@ -75,7 +75,7 @@ import {WavePageBreak} from "@/lib/wave-page-break";
 import {WaveTextDirection,setWaveTextDirection} from "@/lib/wave-text-direction";
 import {collectNoteOutline,filterNoteOutline,outlineOnPage,currentOutlinePosition,type OutlineFilter,notePagePositions,noteCurrentPage,renameCurrentPage,normalizePageLabel,pageDisplayNames} from "@/lib/note-outline";
 import {moveSelectedWaveBlock,moveWaveBlocksToAdjacentPage,moveWaveBlocksToPage,copyWaveBlocksToPage,moveWaveBlocksToPageEdge,liftSelectedWaveBlocks,wrapSelectedWaveBlocks,nestSelectedWaveBlock,duplicateSelectedWaveBlock,setSelectedCalloutKind,unwrapSelectedCallout,transferWaveBlocksToNewPage,moveContainingWaveSection,duplicateContainingWaveSection,moveWaveBlocksToSectionEdge} from "@/lib/wave-block-motion";
-import {navigateWavePage,duplicateCurrentPage,duplicateCurrentPageMultiple,moveCurrentPage,moveCurrentPageToEdge,moveCurrentPageToIndex,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithPrevious,mergeCurrentPageWithNext,mergeFollowingWavePages,removeAllEmptyPages,removeEmptyCurrentPage,splitPageAtCaret,splitPageBeforeBlock} from "@/lib/wave-page-actions";
+import {navigateWavePage,duplicateCurrentPage,duplicateCurrentPageMultiple,moveCurrentPage,moveCurrentPageToEdge,moveCurrentPageToIndex,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithPrevious,mergeCurrentPageWithNext,mergeFollowingWavePages,mergePrecedingWavePages,removeAllEmptyPages,removeEmptyCurrentPage,splitPageAtCaret,splitPageBeforeBlock} from "@/lib/wave-page-actions";
 import {revealOutlinePosition} from "@/lib/wave-outline-navigation";
 import { saveImageFile,deleteImageFile,imageIdsInHtml } from "@/lib/image-files";
 import {verifiedNoteImage,takeNotePhoto,clipboardImage,droppedImage} from "@/lib/note-image-import";
@@ -83,7 +83,7 @@ import {safeBrowserClipboardHtml,structuredPlainClipboardHtml,structuredMarkdown
 import {DOMParser as PMDOMParser,type Node as PMNode} from "@tiptap/pm/model";
 import { useFolders, folderExists, type Folder } from "@/lib/folders-store";
 import {folderNavigationRows} from "@/lib/folder-navigation";
-import {matchingSlashCommands,nextSlashIndex,slashAtSelection,slashBlankPages,slashNestedSection} from "@/lib/wave-slash-commands";
+import {matchingSlashCommands,nextSlashIndex,jumpSlashIndex,slashAtSelection,slashBlankPages,slashNestedSection} from "@/lib/wave-slash-commands";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -94,7 +94,7 @@ import { useT } from "@/lib/i18n";
 import { APP_FONTS, fontNameFromCss } from "@/lib/app-fonts";
 import { InNoteSearch, noteSearchKey, findWords } from "@/lib/in-note-search";
 import {replaceOneInNote,replaceAllInNote} from "@/lib/wave-find-replace";
-import { readEditorPreferences,saveEditorPreferences,toolbarPreset,toolbarVisibilityPatch,moveToolbarTool,TOOLBAR_TOOLS,EDITOR_PREFS_CHANGED,SPELLCHECK_LANGUAGES,validSpellcheckLanguage,editorSpellcheckLang,type EditorTool } from "@/lib/editor-preferences";
+import { readEditorPreferences,saveEditorPreferences,toolbarPreset,toolbarVisibilityPatch,moveToolbarTool,moveToolbarToolToPosition,TOOLBAR_TOOLS,EDITOR_PREFS_CHANGED,SPELLCHECK_LANGUAGES,validSpellcheckLanguage,editorSpellcheckLang,type EditorTool } from "@/lib/editor-preferences";
 import { WaveChecklistItem, type CheckShape } from "@/lib/wave-checklist";
 import {setAllChecklistItems,checklistCounts} from "@/lib/wave-checklist-batch";
 import {setSelectedChecklistShape,setSelectedTasksDone,continueSelectedListItem,insertEmptyListItems,insertUncheckedChecklistBefore,insertUncheckedChecklistAfter,insertUncheckedChecklistRowsAfter,insertUncheckedChecklistRowsBefore,continueSelectedChecklistRows,convertSelectedChecklistBlocks,convertSelectedListItemsToTasks,convertSelectedTasksToList,selectedSectionTaskCounts,setSelectedSectionTasksDone,currentPageTaskCounts,setCurrentPageTasksDone} from "@/lib/wave-checklist-actions";
@@ -196,11 +196,22 @@ function EditorPage() {
   const toolVisible=(tool:EditorTool)=>!prefs.hiddenToolbar.includes(tool);
   const [slashText,setSlashText]=useState<string|null>(null);
   const [slashActive,setSlashActive]=useState(0);
+  const slashListRef=useRef<HTMLDivElement|null>(null);
   const [quickTaskCount,setQuickTaskCount]=useState(3);
   const [targetPageNumber,setTargetPageNumber]=useState(2);
   const [targetBlockPageNumber,setTargetBlockPageNumber]=useState(1);
   const [pageRename,setPageRename]=useState<{pos:number;label:string;doc:PMNode}|null>(null);
   useEffect(()=>{setSlashActive(0);},[slashText]);
+  // Scroll only the palette, not the editor body or its caret.
+  useEffect(()=>{
+    const list=slashListRef.current;
+    if(!list||slashText===null)return;
+    const active=list.querySelector<HTMLElement>('[aria-selected="true"]');
+    if(!active)return;
+    const bounds=list.getBoundingClientRect(),row=active.getBoundingClientRect();
+    if(row.top<bounds.top)list.scrollTop+=row.top-bounds.top;
+    else if(row.bottom>bounds.bottom)list.scrollTop+=row.bottom-bounds.bottom;
+  },[slashActive,slashText]);
 
   const [currentFontFamily, setCurrentFontFamily] = useState(FONTS[0].value);
   const [currentFontSize, setCurrentFontSize] = useState<number>(18);
@@ -1460,7 +1471,7 @@ function EditorPage() {
             </div>
           )}
         </div>
-        {slashText!==null && <div className="mt-2 max-h-44 overflow-y-auto rounded-xl border border-border bg-card p-1 shadow-lg"
+        {slashText!==null && <div ref={slashListRef} className="mt-2 max-h-44 overflow-y-auto rounded-xl border border-border bg-card p-1 shadow-lg"
             role="listbox" aria-label="Быстрое меню вставки">
             {visibleSlashChoices.length?visibleSlashChoices.map((item,index)=><button type="button" key={item.id}
               role="option" aria-selected={slashActive===index}
@@ -1553,6 +1564,14 @@ function EditorPage() {
           <button type="button" aria-label="Объединить со следующей страницей" disabled={currentPage>=pagePositions.length}
             className="rounded-md border px-2 py-1 text-xs disabled:opacity-30"
             onClick={()=>{if(!mergeCurrentPageWithNext(editor))toast("Не удалось объединить страницы");}}>Со след. объединить</button>
+          {currentPage>=3&&<button type="button" aria-label="Объединить с двумя предыдущими страницами"
+            className="rounded-md border px-2 py-1 text-xs"
+            onMouseDown={event=>event.preventDefault()}
+            onClick={()=>{if(!mergePrecedingWavePages(editor,2))toast("Выберите текст одной страницы");}}>Объединить −2</button>}
+          {currentPage>=4&&<button type="button" aria-label="Объединить с тремя предыдущими страницами"
+            className="rounded-md border px-2 py-1 text-xs"
+            onMouseDown={event=>event.preventDefault()}
+            onClick={()=>{if(!mergePrecedingWavePages(editor,3))toast("Выберите текст одной страницы");}}>Объединить −3</button>}
           {pagePositions.length-currentPage>=2&&<button type="button" aria-label="Объединить с двумя следующими страницами"
             className="rounded-md border px-2 py-1 text-xs"
             onMouseDown={event=>event.preventDefault()}
@@ -1815,6 +1834,11 @@ function EditorPage() {
                className="max-w-40 rounded-md border border-border bg-background px-2 py-1 text-xs">
                {prefs.toolbarOrder.filter(id=>id!=="pageActions").map(id=><option key={id} value={id}>{TOOLBAR_TOOLS.find(t=>t.id===id)?.label}</option>)}
              </select>
+             <select aria-label="Номер позиции инструмента" value={prefs.toolbarOrder.indexOf(toolbarMoveTarget)+1}
+               className="rounded-md border border-border bg-background px-1 py-1 text-xs"
+               onChange={event=>{const position=Number(event.target.value);try{const latest=readEditorPreferences();saveEditorPreferences({toolbarOrder:moveToolbarToolToPosition(latest.toolbarOrder,toolbarMoveTarget,position)});}catch{toast.error("Не удалось сохранить порядок инструментов");}}}>
+               {prefs.toolbarOrder.filter(id=>id!=="pageActions").map((_,index)=><option key={index} value={index+1}>{index+1}</option>)}
+             </select>
              {(["first","up","down","last"] as const).map(direction=><button type="button" key={direction}
                aria-label={direction==="first"?"Инструмент в начало":direction==="up"?"Инструмент левее":direction==="down"?"Инструмент правее":"Инструмент в конец"}
                disabled={direction==="first"||direction==="up"?prefs.toolbarOrder.indexOf(toolbarMoveTarget)===0:prefs.toolbarOrder.indexOf(toolbarMoveTarget)===prefs.toolbarOrder.length-2}
@@ -2047,6 +2071,9 @@ function EditorPage() {
             if(event.key==="ArrowDown"||event.key==="ArrowUp"){
               event.preventDefault();event.stopPropagation();
               setSlashActive(current=>nextSlashIndex(visibleSlashChoices.length,current,event.key==="ArrowDown"?1:-1));
+            }else if(event.key==="PageUp"||event.key==="PageDown"){
+              event.preventDefault();event.stopPropagation();
+              setSlashActive(current=>jumpSlashIndex(visibleSlashChoices.length,current,event.key==="PageUp"?"previous":"next"));
             }else if(event.key==="Enter"){
               event.preventDefault();event.stopPropagation();
               chooseBlock(visibleSlashChoices[Math.min(slashActive,visibleSlashChoices.length-1)].id,true);

@@ -1095,6 +1095,26 @@ export function completeSelectedRemindersIfCurrent(
  return undoReminderScheduleChanges(reverseReminderScheduleChanges(entries));
 }
 
+/** Change recurrence without altering dates, content or reminders that
+ * have no active date. Reject stale selections before any durable write. */
+export function changeSelectedReminderRepeatIfCurrent(
+ expected:readonly {id:string;schedule:ReminderSchedule}[],repeat:ReminderRepeat|undefined
+):number{
+ ensureReadyForMutation();
+ if(repeat!==undefined&&validReminderRepeat(repeat)!==repeat)throw Error("Недопустимый повтор напоминания");
+ const current=new Map(state.notes.map(note=>[note.id,note]));
+ const ids=new Set<string>(),entries:ReminderScheduleChange[]=[];
+ for(const {id,schedule} of expected){
+  const live=current.get(id);
+  if(ids.has(id)||!live||!sameReminder(reminderSchedule(live),schedule))
+   throw Error("Напоминания уже изменились. Выберите заметки заново.");
+  ids.add(id);
+  if(schedule.at===undefined||validReminderTime(schedule.at)!==schedule.at||schedule.repeat===repeat)continue;
+  entries.push({id,before:schedule,after:{at:schedule.at,repeat}});
+ }
+ return undoReminderScheduleChanges(reverseReminderScheduleChanges(entries));
+}
+
 /** Explicit actions from a reminder card must not overwrite a newer schedule. */
 export function changeReminderIfCurrent(id:string,expected:ReminderSchedule,nextAt:number|undefined):boolean{
  ensureReadyForMutation();

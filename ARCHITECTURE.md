@@ -314,3 +314,9 @@ For the exact current stop point, prioritized open list, three-question transfer
 - completeSelectedRemindersIfCurrent проверяет все ID и снимки расписания; завершает только просроченные, повторяемые рассчитывает по исходной дате. Единый существующий ReminderScheduleChange transaction сохраняет историю.
 - reserveNoteCopyTitle использует Set имён по папкам, построенный из live notes непосредственно перед createNotesBatch; не обрезает длинные названия и не меняет идентичность копии.
 - selectedFolderPages вычисляет страницы выбранных ID из текущих отфильтрованных результатов, expandFolderBranch раскрывает только выбранную ветвь и её предков с защитой от циклов. Выбор, данные, PDF runs и native ads не меняются.
+
+### Массовый повтор напоминаний, редактор и совместимость поиска от 01.12.2026 (до подтверждения CI)
+
+- changeSelectedReminderRepeatIfCurrent проверяет весь набор исходных schedule, обновляет только repeat у активных напоминаний через существующие ReminderScheduleChange, не меняет at и содержимое. Пустой поиск сохраняет прежнюю развилку без native ad, остаточное выделение показывается отдельно.
+- moveToolbarToolToPosition использует нормализованный порядок, фиксированную pageActions и проверенные числовые позиции. Сохраняется в существующем EditorPreferences без изменения схемы.
+- jumpSlashIndex и ref списка прокручивают только активную команду палитры. mergePrecedingWavePages удаляет только точные верхнеуровневые divider между выбранными страницами одной транзакцией. Схемы данных, PDF runs, native ads не меняются.

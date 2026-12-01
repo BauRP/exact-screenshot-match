@@ -386,6 +386,26 @@ export function mergeFollowingWavePages(editor:Editor,count:2|3):boolean{
  return true;
 }
 
+/** Merge the current page into two or three preceding pages. Only their
+ * top-level boundaries are removed; earlier and later pages stay intact. */
+export function mergePrecedingWavePages(editor:Editor,count:2|3):boolean{
+ if(!editor.isEditable||editor.isDestroyed||(count!==2&&count!==3))return false;
+ const {state,view}=editor,{doc,selection}=state;
+ const pages=topLevelPageRanges(doc),index=singleSelectedPageIndex(pages,selection);
+ if(index===undefined||index<count)return false;
+ const markers=pages.slice(index-count+1,index+1).map(p=>({pos:p.start,node:doc.nodeAt(p.start)}));
+ if(markers.some(item=>item.node?.type.name!=="wavePageBreak"))return false;
+ const tr=state.tr;
+ for(let i=markers.length-1;i>=0;i--){
+  const {pos,node}=markers[i];
+  if(!node)return false;
+  tr.delete(pos,pos+node.nodeSize);
+ }
+ if(!tr.doc.type.validContent(tr.doc.content))return false;
+ view.dispatch(tr.scrollIntoView());
+ return true;
+}
+
 /** Merge current page with its NEXT page by removing only the top-level
  * divider. This never removes text/media and works for the initial page. */
 export function mergeCurrentPageWithNext(editor:Editor):boolean{

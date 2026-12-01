@@ -89,6 +89,7 @@ import {
   changeReminderIfCurrent,
   changeReminderBatchIfCurrent,
   completeSelectedRemindersIfCurrent,
+  changeSelectedReminderRepeatIfCurrent,
   setSelectedNotesPinned,
   noteCardUndoEntries,
   noteCardFieldValue,
@@ -126,7 +127,7 @@ import {NoteListHistory,noteHistoryShortcut,type NoteListAction} from "@/lib/not
 import {findReturnedOriginal,returnedNoteComparison,returnedNoteCandidates} from "@/lib/wave-note-conflicts";
 import {noteMatchesSearch,parseNoteQuery,type NoteSearchFilter} from "@/lib/note-search";
 import {shareNoteExport,shareNoteExportBundle,type NoteExportFormat} from "@/lib/note-export";
-import {snoozeReminderTime,reminderLabel,type ReminderSnooze} from "@/lib/note-reminders";
+import {snoozeReminderTime,reminderLabel,type ReminderSnooze,type ReminderRepeat} from "@/lib/note-reminders";
 import {reminderHomePreview} from "@/lib/reminder-dashboard";
 
 export const Route = createFileRoute("/")({
@@ -535,6 +536,12 @@ function Index() {
       operation==="clear"?undefined:snoozeReminderTime(operation)),
       operation==="clear"?"Снято напоминаний":"Перенесено напоминаний");
   };
+  const changeSelectedReminderRepeat=(repeat:ReminderRepeat|undefined)=>{
+    if(selectedNotes.length!==selected.size){toast.error("Выбранная заметка удалена. Выберите заметки заново.");return;}
+    reminderWithHistory(()=>changeSelectedReminderRepeatIfCurrent(selectedNotes.map(note=>({
+      id:note.id,schedule:{at:note.reminderAt,repeat:note.reminderRepeat}
+    })),repeat),"Изменён повтор напоминаний");
+  };
   const finishDueReminder=(note:Note)=>{
     reminderWithHistory(()=>{
       const live=getNote(note.id);
@@ -777,6 +784,12 @@ function Index() {
                         {selectedDueCount>0&&<DropdownMenuItem disabled={copyBusy||transferBusy} onClick={()=>changeSelectedReminders("complete")} className="min-h-10 gap-2">
                           Выполнить просроченные <span className="ml-auto text-xs text-muted-foreground">{selectedDueCount}</span>
                         </DropdownMenuItem>}
+                        <DropdownMenuItem disabled={copyBusy||transferBusy||!selectedNotes.some(n=>n.reminderAt!==undefined&&n.reminderRepeat!=="daily")}
+                          onClick={()=>changeSelectedReminderRepeat("daily")} className="min-h-10 gap-2">Повторять ежедневно</DropdownMenuItem>
+                        <DropdownMenuItem disabled={copyBusy||transferBusy||!selectedNotes.some(n=>n.reminderAt!==undefined&&n.reminderRepeat!=="weekly")}
+                          onClick={()=>changeSelectedReminderRepeat("weekly")} className="min-h-10 gap-2">Повторять еженедельно</DropdownMenuItem>
+                        <DropdownMenuItem disabled={copyBusy||transferBusy||!selectedNotes.some(n=>n.reminderAt!==undefined&&n.reminderRepeat!==undefined)}
+                          onClick={()=>changeSelectedReminderRepeat(undefined)} className="min-h-10 gap-2">Без повтора</DropdownMenuItem>
                         <DropdownMenuItem disabled={copyBusy||transferBusy} onClick={()=>changeSelectedReminders("clear")} className="min-h-10 gap-2">
                           Снять напоминания <span className="ml-auto text-xs text-muted-foreground">{selectedReminderCount}</span>
                         </DropdownMenuItem>
@@ -918,14 +931,12 @@ function Index() {
           className="mx-auto w-full min-h-0 max-w-xl flex-1 overflow-y-auto overscroll-contain px-4 pb-5 pt-4 [-webkit-overflow-scrolling:touch]"
           style={{ marginBottom: "var(--wave-bottom-nav-occlusion, 104px)" }}
         >
-          {searchOpen ? <>
-            <p className="py-8 text-center text-sm text-muted-foreground">Совпадений не найдено</p>
-            {selected.size>0&&<div className="flex flex-wrap items-center justify-center gap-2 text-xs">
-              <span aria-live="polite">Вне результатов выбрано: {selected.size}</span>
-              <button type="button" className="rounded-md border border-border px-3 py-2"
-                onClick={()=>setSelected(new Set())}>Снять всё ({selected.size})</button>
-            </div>}
-          </> : <NativeAdCard slotKey="home-first" />}
+          {searchOpen ? <p className="py-8 text-center text-sm text-muted-foreground">Совпадений не найдено</p> : <NativeAdCard slotKey="home-first" />}
+          {searchOpen&&selected.size>0&&<div className="flex flex-wrap items-center justify-center gap-2 text-xs">
+            <span aria-live="polite">Вне результатов выбрано: {selected.size}</span>
+            <button type="button" className="rounded-md border border-border px-3 py-2"
+              onClick={()=>setSelected(new Set())}>Снять всё ({selected.size})</button>
+          </div>}
         </main>
       ) : (
         <main ref={notesViewportRef} className="mx-auto w-full min-h-0 max-w-xl flex-1 overflow-y-auto overscroll-contain px-4 pb-5 pt-4 [-webkit-overflow-scrolling:touch]" style={{ marginBottom: "var(--wave-bottom-nav-occlusion, 104px)" }}>

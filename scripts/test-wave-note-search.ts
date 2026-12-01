@@ -22,3 +22,9 @@ assert.ok(noteSearchSnippet(folded,"найдено").includes("НАЙДЕНО"))
 const reverseWords={body:"<p>"+"q".repeat(160)+" ЯБЛОКО "+"z".repeat(200)+" БАНАН</p>"} as any;
 assert.ok(noteSearchSnippet(reverseWords,"банан яблоко").includes("ЯБЛОКО"),
  "Search snippets must locate real terms even when query words are reversed");
+
+// Empty search results never render an ad, but selection outside the filter
+// must remain explicit and can be cleared without modifying any note.
+assert.ok(home.includes('searchOpen&&selected.size>0&&'));
+assert.ok(home.includes("Вне результатов выбрано: {selected.size}"));
+assert.ok(home.includes('searchOpen ? <p className="py-8 text-center text-sm text-muted-foreground">Совпадений не найдено</p> : <NativeAdCard slotKey="home-first" />'));

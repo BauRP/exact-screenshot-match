@@ -44,3 +44,5 @@ assert.ok(source.includes('changeSelectedReminders("clear")'));
 assert.ok(source.includes('changeSelectedReminders("tomorrow")'));
 assert.ok(source.includes('changeSelectedReminders("week")'));
 assert.ok(source.includes('changeSelectedReminders("complete")'));
+
+for(const token of ['changeSelectedReminderRepeat("daily")','changeSelectedReminderRepeat("weekly")','changeSelectedReminderRepeat(undefined)'])assert.ok(source.includes(token),token);

@@ -48,6 +48,15 @@ export function nextSlashIndex(length:number,current:number,direction:-1|1):numb
  return ((current+direction)%length+length)%length;
 }
 
+/** Jump through long command lists without wrapping at the ends.
+ * Arrow navigation keeps the existing wraparound behaviour. */
+export function jumpSlashIndex(length:number,current:number,direction:"previous"|"next",step=5):number{
+ if(!Number.isSafeInteger(length)||length<=0)return 0;
+ const at=Number.isSafeInteger(current)?Math.max(0,Math.min(length-1,current)):0;
+ const jump=Number.isSafeInteger(step)&&step>0?step:5;
+ return Math.max(0,Math.min(length-1,at+(direction==="previous"?-jump:jump)));
+}
+
 /** Slash commands are literal inside code, links and concealed answers. */
 export function slashAtSelection(selection:Selection):{query:string;length:number}|null{
  if(!(selection instanceof TextSelection)||!selection.empty)return null;

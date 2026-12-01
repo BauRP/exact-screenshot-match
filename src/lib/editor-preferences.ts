@@ -64,6 +64,14 @@ export function moveToolbarTool(order:readonly EditorTool[],tool:EditorTool,dire
  next.splice(target,0,moved);
  return next;
 }
+/** Move directly to a numbered slot (one-based), excluding the fixed
+ * page-actions row. All hidden tools retain their relative order. */
+export function moveToolbarToolToPosition(order:readonly EditorTool[],tool:EditorTool,position:number):EditorTool[]{
+ const next=validToolbarOrder(order),index=next.indexOf(tool),target=position-1;
+ if(tool==="pageActions"||index<0||!Number.isSafeInteger(position)||target<0||target>=next.length-1||target===index)return next;
+ const [moved]=next.splice(index,1);next.splice(target,0,moved);
+ return next;
+}
 export function readEditorPreferences():EditorPreferences{
  if(typeof window==="undefined")return {...DEFAULT,hiddenToolbar:[],toolbarOrder:validToolbarOrder(null)};
  try{

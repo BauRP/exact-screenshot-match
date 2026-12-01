@@ -42,7 +42,7 @@ import {
   biometricAvailability,
 } from "@/lib/app-lock";
 import { pinIsValid } from "@/lib/pin-security";
-import { readEditorPreferences,saveEditorPreferences,TOOLBAR_TOOLS,moveToolbarTool,toolbarPreset,toolbarVisibilityPatch,matchesToolbarPreset,SPELLCHECK_LANGUAGES,validSpellcheckLanguage,EDITOR_PREFS_CHANGED } from "@/lib/editor-preferences";
+import { readEditorPreferences,saveEditorPreferences,TOOLBAR_TOOLS,moveToolbarTool,moveToolbarToolToPosition,toolbarPreset,toolbarVisibilityPatch,matchesToolbarPreset,SPELLCHECK_LANGUAGES,validSpellcheckLanguage,EDITOR_PREFS_CHANGED } from "@/lib/editor-preferences";
 
 export const Route = createFileRoute("/settings")({
   head: () => ({ meta: [
@@ -467,6 +467,11 @@ function SettingsPage() {
             <div className="mt-2 space-y-1">
               {editorPrefs.toolbarOrder.filter(id=>id!=="pageActions").map((id,index)=><div key={id} className="flex items-center gap-2 rounded-md border border-border px-2 py-1">
                 <span className="min-w-0 flex-1 text-xs">{TOOLBAR_TOOLS.find(tool=>tool.id===id)?.label||id}</span>
+                <select aria-label={"Позиция: "+(TOOLBAR_TOOLS.find(tool=>tool.id===id)?.label||id)}
+                  value={index+1} className="max-w-12 rounded border border-border bg-background px-1 py-1 text-xs"
+                  onChange={event=>{const position=Number(event.target.value);changePref(latest=>({toolbarOrder:moveToolbarToolToPosition(latest.toolbarOrder,id,position)}));}}>
+                  {editorPrefs.toolbarOrder.filter(tool=>tool!=="pageActions").map((_,i)=><option key={i} value={i+1}>{i+1}</option>)}
+                </select>
                 <button type="button" aria-label={"В начало: "+id} disabled={index===0}
                   className="rounded border border-border px-2 py-1 disabled:opacity-30"
                   onClick={()=>changePref(latest=>({toolbarOrder:moveToolbarTool(latest.toolbarOrder,id,"first")}))}>⇈</button>
