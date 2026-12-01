@@ -85,6 +85,8 @@ export function returnedMetadataDifferences(local:Note,incoming:{title:string;im
   if((a.paperMood??"solid")!==(b.paperMood??"solid"))result.push("Тема листа отличается");
   if((a.paperRule??"plain")!==(b.paperRule??"plain"))result.push("Разметка листа отличается");
   if((a.color??"#FFFFFF").toLowerCase()!==(b.color??"#FFFFFF").toLowerCase())result.push("Основной цвет текста отличается");
+  if((a.fontFamily??"")!==(b.fontFamily??""))result.push("Основной шрифт отличается");
+  if((a.fontSize??18)!==(b.fontSize??18))result.push("Основной размер текста отличается");
  }
  return result;
 }

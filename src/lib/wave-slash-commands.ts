@@ -10,6 +10,30 @@ export function slashCommandAtCaret(textBefore:string):{query:string;length:numb
  const match=/(?:^|\s)(\/([\p{L}\p{M}\p{N}\p{Zs}-]{0,40}))$/u.exec(textBefore);
  return match&&match.index+match[0].length===textBefore.length?{query:match[2],length:match[1].length}:null;
 }
+/** Search-only aliases for the already supported app languages. */
+const LOCAL_COMMAND_ALIASES:Readonly<Record<string,readonly string[]>>={
+ checklist:["тапсырма","тізім","task"],
+ bullets:["маркерлі тізім","bullet list"],
+ numbered:["нөмірленген тізім","numbered list"],
+ heading:["тақырып","heading"],
+ paragraph:["мәтін","абзац"],
+ quote:["дәйексөз","quote"],
+ callout:["маңызды","important"],
+ tip:["кеңес","tip"],
+ warning:["ескерту","warning"],
+ info:["ақпарат","information"],
+ fold:["бөлім","section"],
+ foldnested:["ішкі бөлім","nested section"],
+ gallery:["сурет","photo"],
+ camera:["фотосурет","camera"],
+ drawing:["сурет салу","drawing"],
+ tape:["жасырын жауап","hidden answer"],
+ date:["күн","date"],
+ separator:["бөлгіш","separator"],
+ page:["бет","парақ"],
+ page3:["үш бет"],
+ page5:["бес бет"],
+};
 const normalizeTerm=(value:string)=>value.normalize("NFKC").toLocaleLowerCase().replace(/ё/g,"е").replace(/\s+/g," ").trim();
 export function matchingSlashCommands<T extends SlashCommand>(
  commands:readonly T[], query:string
@@ -19,7 +43,7 @@ export function matchingSlashCommands<T extends SlashCommand>(
  if(!phrase)return [...commands];
  const words=phrase.split(/\s+/);
  return commands.map((item,index)=>{
-  const fields=[item.label,item.id,...(item.keywords??[])].map(value=>normalizeTerm(value));
+  const fields=[item.label,item.id,...(item.keywords??[]),...(LOCAL_COMMAND_ALIASES[item.id]??[])].map(value=>normalizeTerm(value));
   if(!words.every(word=>fields.some(field=>field.includes(word))))return null;
   const rank=fields.some(field=>field===phrase)?0:
    fields.some(field=>field.startsWith(phrase))?1:

@@ -33,22 +33,32 @@ export function transferAudioMime(bytes:Uint8Array,declared?:string):string{
 async function pack(files:Record<string,Uint8Array>):Promise<Uint8Array>{
  return new Promise((resolve,reject)=>zip(files,{level:0},(err,output)=>err?reject(err):resolve(output)));
 }
-async function unpack(blob:Blob,expandedLimit=LIMIT):Promise<Record<string,Uint8Array>>{
+async function unpack(blob:Blob,expandedLimit=LIMIT,checkpoint?:()=>void):Promise<Record<string,Uint8Array>>{
+ checkpoint?.();
+ if(!Number.isSafeInteger(expandedLimit)||expandedLimit<0||expandedLimit>LIMIT)throw Error("Некорректный предел архива");
  if(blob.size>LIMIT)throw Error("Файл заметки больше 80 МБ");
  let sum=0;let count=0;let blocked=false;
  const seen=new Set<string>();
 
  const bytes=new Uint8Array(await blob.arrayBuffer());
+ checkpoint?.();
  return new Promise((resolve,reject)=>{
   unzip(bytes,{filter(entry){
    count+=1;sum+=entry.originalSize;
-   if(seen.has(entry.name)||count>150||entry.originalSize>expandedLimit||sum>expandedLimit){blocked=true;return false;}
+   if(!Number.isSafeInteger(entry.originalSize)||entry.originalSize<0||seen.has(entry.name)||count>150||entry.originalSize>expandedLimit||sum>expandedLimit){blocked=true;return false;}
    seen.add(entry.name);
    return true;
   }},(err,files)=>{
    if(blocked)reject(Error("Содержимое архива превышает безопасный размер или содержит повторяющиеся файлы"));
    else if(err)reject(err);
-   else resolve(files);
+   else {
+    try{
+     checkpoint?.();
+     const actual=Object.values(files).reduce((total,entry)=>total+entry.byteLength,0);
+     if(actual>expandedLimit||Object.keys(files).length!==seen.size)throw Error("Распакованный архив не соответствует допустимому размеру или составу");
+     resolve(files);
+    }catch(error){reject(error);}
+   }
   });
  });
 }
@@ -118,7 +128,7 @@ function parseManifest(files:Record<string,Uint8Array>):Envelope{
  * Tape text is stripped before the user chooses a conflict resolution. */
 export async function inspectWaveFile(file:File,control?:WaveImportControl):Promise<{title:string;originId:string;kind:"note"|"pdf";containsPdf:boolean;audioCount:number;imageCount:number;preview:string;comparisonText:string;visibleLength:number;modifiedAt:number|null;paperStyle:NonNullable<Note["style"]>}>{
  control?.checkpoint();
- const envelope=parseManifest(await unpack(file));
+ const envelope=parseManifest(await unpack(file,LIMIT,control?.checkpoint));
  control?.checkpoint();
  control?.onProgress?.(1,1);
  control?.checkpoint();
@@ -255,7 +265,7 @@ async function shareWaveBlob(blob:Blob,name:string,title:string,control?:WaveSha
  * creating a single media file or changing the notes database. */
 async function unpackWaveNotesBundle(file:Blob,control?:WaveImportControl):Promise<Array<{files:Record<string,Uint8Array>;manifest:Envelope}>>{
  control?.checkpoint();
- const outer=await unpack(file);
+ const outer=await unpack(file,LIMIT,control?.checkpoint);
  control?.checkpoint();
  const names=Object.keys(outer).sort();
  if(names.length<2||names.length>10)throw Error("Архив должен содержать от 2 до 10 заметок");
@@ -267,7 +277,7 @@ async function unpackWaveNotesBundle(file:Blob,control?:WaveImportControl):Promi
   if(names[i]!==expected)throw Error("Неожиданное имя файла в архиве заметок");
   const bytes=outer[names[i]];
   if(!bytes?.byteLength)throw Error("Пустая заметка внутри архива");
-  const files=await unpack(new Blob([bytes.slice().buffer],{type:"application/octet-stream"}),remaining);
+  const files=await unpack(new Blob([bytes.slice().buffer],{type:"application/octet-stream"}),remaining,control?.checkpoint);
   remaining-=Object.values(files).reduce((sum,entry)=>sum+entry.byteLength,0);
   if(remaining<0)throw Error("Распакованные заметки превышают общий предел 80 МБ");
   prepared.push({files,manifest:parseManifest(files)});
@@ -373,7 +383,7 @@ export async function receiveWaveNotesBundle(file:File,folderId:string,indices?:
 }
 export async function receiveWaveNote(file:File,folderId:string,beforeCommit?:()=>void,control?:WaveImportControl):Promise<Note>{
  control?.checkpoint();
- const files=await unpack(file),p=parseManifest(files);
+ const files=await unpack(file,LIMIT,control?.checkpoint),p=parseManifest(files);
  control?.checkpoint();
  const created:StagedIds={audio:[],images:[],pdf:[]};
  try{

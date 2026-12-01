@@ -69,7 +69,8 @@ assert.equal(info.count,2);
 assert.deepEqual(info.entries.map(x=>x.title),["Заметка","Second"]);
 assert.ok(info.entries.every(x=>x.kind==="note"&&x.audioCount===0&&x.imageCount===0));
 assert.ok(info.entries.every(x=>!("body" in x)&&!("preview" in x)));
-assert.ok(importer.includes("),remaining);"));
+assert.ok(importer.includes("),remaining,control?.checkpoint);"));
+assert.ok(importer.includes("actual>expandedLimit||Object.keys(files).length!==seen.size"));
 assert.ok(importer.includes("selectedWaveBundleIndices(all.length,indices)"));
 
 import {copyTitleWithSuffix} from "../src/lib/note-copy";
@@ -140,3 +141,7 @@ await assert.rejects(inspectWaveFile(make({}),{checkpoint:()=>{throw Error("prev
 const fullPreviewCounts:number[]=[];
 await inspectWaveNotesBundle(bundle,{checkpoint:()=>{},onProgress:(done,total)=>{assert.equal(total,2);fullPreviewCounts.push(done);}});
 assert.deepEqual(fullPreviewCounts,[1,2]);
+
+let readCheckpoint=0;
+await assert.rejects(inspectWaveFile(make({}),{checkpoint:()=>{if(++readCheckpoint===3)throw Error("read-cancelled");}}),/read-cancelled/);
+assert.equal(readCheckpoint,3);

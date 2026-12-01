@@ -440,6 +440,10 @@ function SettingsPage() {
             </select>
           </Row>
           <div className="h-px bg-border"/>
+          <Row icon={<Search className="h-4 w-4"/>} title="Авторазбивка страниц" hint="При вводе текста. Ручные границы сохраняются.">
+            <Toggle checked={editorPrefs.livePageSplit} label="Авторазбивка страниц" onChange={v=>changePref({livePageSplit:v})}/>
+          </Row>
+          <div className="h-px bg-border"/>
           <Row icon={<Search className="h-4 w-4"/>} title="Учитывать регистр в поиске" hint="Поиск только внутри открытой заметки">
             <Toggle checked={editorPrefs.caseSensitive} label="Учитывать заглавные буквы" onChange={v=>changePref({caseSensitive:v})}/>
           </Row>

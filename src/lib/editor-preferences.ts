@@ -34,13 +34,14 @@ export type EditorPreferences={
  spellcheck:boolean;
  spellcheckLanguage:SpellcheckLanguage;
  caseSensitive:boolean;
+ livePageSplit:boolean;
  hiddenToolbar:EditorTool[];
  toolbarOrder:EditorTool[];
 };
 const KEY="wave.editor.preferences.v1";
 export const EDITOR_PREFS_CHANGED="wave-editor-preferences-changed";
 const ALL=new Set<string>(TOOLBAR_TOOLS.map(tool=>tool.id));
-const DEFAULT:EditorPreferences={spellcheck:true,spellcheckLanguage:"auto",caseSensitive:false,hiddenToolbar:[],toolbarOrder:TOOLBAR_TOOLS.map(tool=>tool.id)};
+const DEFAULT:EditorPreferences={spellcheck:true,spellcheckLanguage:"auto",caseSensitive:false,livePageSplit:false,hiddenToolbar:[],toolbarOrder:TOOLBAR_TOOLS.map(tool=>tool.id)};
 export function validHiddenToolbar(input:unknown):EditorTool[]{
  if(!Array.isArray(input))return [];
  return [...new Set(input.filter((id):id is EditorTool=>typeof id==="string"&&ALL.has(id)))];
@@ -80,6 +81,7 @@ export function readEditorPreferences():EditorPreferences{
    spellcheck:typeof raw?.spellcheck==="boolean"?raw.spellcheck:true,
    spellcheckLanguage:validSpellcheckLanguage(raw?.spellcheckLanguage),
    caseSensitive:typeof raw?.caseSensitive==="boolean"?raw.caseSensitive:false,
+   livePageSplit:raw?.livePageSplit===true,
    hiddenToolbar:validHiddenToolbar(raw?.hiddenToolbar),
    toolbarOrder:validToolbarOrder(raw?.toolbarOrder),
   };
@@ -91,6 +93,7 @@ export function saveEditorPreferences(patch:Partial<EditorPreferences>):EditorPr
   spellcheck:typeof patch.spellcheck==="boolean"?patch.spellcheck:base.spellcheck,
   spellcheckLanguage:patch.spellcheckLanguage===undefined?base.spellcheckLanguage:validSpellcheckLanguage(patch.spellcheckLanguage),
   caseSensitive:typeof patch.caseSensitive==="boolean"?patch.caseSensitive:base.caseSensitive,
+  livePageSplit:typeof patch.livePageSplit==="boolean"?patch.livePageSplit:base.livePageSplit,
   hiddenToolbar:patch.hiddenToolbar===undefined?base.hiddenToolbar:validHiddenToolbar(patch.hiddenToolbar),
   toolbarOrder:patch.toolbarOrder===undefined?base.toolbarOrder:validToolbarOrder(patch.toolbarOrder),
  };

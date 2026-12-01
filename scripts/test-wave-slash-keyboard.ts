@@ -120,3 +120,9 @@ assert.ok(editor.includes('event.key==="PageUp"||event.key==="PageDown"'));
 assert.ok(editor.includes('event.key==="Home"||event.key==="End"'));
 assert.ok(editor.includes('setSlashActive(event.key==="Home"?0:visibleSlashChoices.length-1)'));
 assert.ok(editor.includes("event.ctrlKey||event.metaKey||event.altKey||event.shiftKey"));
+
+const localizedCommands=[{id:"quote",label:"Цитата"},{id:"page",label:"Новая страница"},{id:"checklist",label:"Список дел"},{id:"drawing",label:"Рисунок"}];
+assert.deepEqual(matchingSlashCommands(localizedCommands,"дәйексөз").map(x=>x.id),["quote"]);
+assert.deepEqual(matchingSlashCommands(localizedCommands,"парақ").map(x=>x.id),["page"]);
+assert.deepEqual(matchingSlashCommands(localizedCommands,"сурет салу").map(x=>x.id),["drawing"]);
+assert.deepEqual(matchingSlashCommands(localizedCommands,"task").map(x=>x.id),["checklist"]);

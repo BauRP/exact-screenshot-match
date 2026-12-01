@@ -716,3 +716,12 @@ assert.equal(partialState.doc.textContent,partialDoc.textContent);
 assert.equal(partialState.doc.child(2).attrs.autoLayout,true);
 assert.equal(undo(partialState,tr=>{partialState=partialState.apply(tr);}),true);
 assert.ok(partialState.doc.eq(partialDoc));
+
+const manualCopyDoc=schema.nodes.doc.create(null,[p("intro"),schema.nodes.wavePageBreak.create({autoLayout:true}),p("auto body")]);
+let manualCopyState=EditorState.create({schema,doc:manualCopyDoc,selection:TextSelection.create(manualCopyDoc,topLevelPageRanges(manualCopyDoc)[1].bodyStart+1),plugins:[history()]});
+const manualCopyEditor={isEditable:true,isDestroyed:false,get state(){return manualCopyState;},view:{dispatch(tr:any){manualCopyState=manualCopyState.apply(tr);}}} as any;
+assert.equal(duplicateCurrentPage(manualCopyEditor),true);
+assert.equal(manualCopyState.doc.nodeAt(topLevelPageRanges(manualCopyState.doc)[1].start)?.attrs.autoLayout,true);
+assert.equal(manualCopyState.doc.nodeAt(topLevelPageRanges(manualCopyState.doc)[2].start)?.attrs.autoLayout,false);
+assert.equal(undo(manualCopyState,tr=>{manualCopyState=manualCopyState.apply(tr);}),true);
+assert.ok(manualCopyState.doc.eq(manualCopyDoc));

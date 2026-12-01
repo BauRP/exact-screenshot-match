@@ -81,7 +81,7 @@ export function duplicateCurrentPage(editor:Editor):boolean{
  const original=i>0?doc.nodeAt(page.start):undefined;
  const oldLabel=String(original?.attrs.label||"Страница "+(i+1));
  const label=pageCopyLabel(oldLabel," — копия");
- const marker=divider.create({...original?.attrs,label});
+ const marker=divider.create({...original?.attrs,label,autoLayout:false});
  const copied=Fragment.from(marker).append(body);
  const at=doc.resolve(page.end);
  if(at.parent!==doc||!doc.canReplace(at.index(),at.index(),copied))return false;
@@ -115,7 +115,7 @@ export function duplicateCurrentPageMultiple(editor:Editor,count:2|3):boolean{
  const originalLabel=String(original?.attrs.label||"Страница "+(index+1));
  let copies=Fragment.empty;
  for(let n=1;n<=count;n++){
-  const marker=divider.create({...original?.attrs,label:pageCopyLabel(originalLabel," — копия "+n)});
+  const marker=divider.create({...original?.attrs,label:pageCopyLabel(originalLabel," — копия "+n),autoLayout:false});
   copies=copies.append(Fragment.from(marker)).append(body);
  }
  const $target=doc.resolve(page.end);
@@ -562,7 +562,7 @@ export function duplicateWavePageRange(editor:Editor,first:number,last:number):b
   const page=pages[i],original=i===0?undefined:doc.nodeAt(page.start);
   if(i>0&&original?.type.name!=="wavePageBreak")return false;
   const label=pageCopyLabel(String(original?.attrs.label||"Страница "+(i+1))," — копия");
-  copies=copies.append(Fragment.from(divider.create({...original?.attrs,label})))
+  copies=copies.append(Fragment.from(divider.create({...original?.attrs,label,autoLayout:false})))
     .append(doc.content.cut(page.bodyStart,page.end));
  }
  const at=pages[last].end,$at=doc.resolve(at);

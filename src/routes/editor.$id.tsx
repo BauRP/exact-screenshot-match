@@ -215,7 +215,7 @@ function EditorPage() {
   const [pageRange,setPageRange]=useState<{doc:PMNode;first:number;last:number;target:number;action:WavePageRangeAction}|null>(null);
   const [pageQuery,setPageQuery]=useState("");
   const [pageFinderOpen,setPageFinderOpen]=useState(false);
-  const [livePageSplit,setLivePageSplit]=useState(false);
+  const livePageSplit=prefs.livePageSplit;
   const [linkTarget,setLinkTarget]=useState<NoteLinkSelection|null>(null);
   const [linkDraft,setLinkDraft]=useState("");
   const restoredPageRef=useRef<string|null>(null);
@@ -1680,7 +1680,7 @@ function EditorPage() {
             className="rounded-md border px-2 py-1 text-xs" onMouseDown={event=>event.preventDefault()}
             onClick={()=>{if(!splitOversizedWaveParagraph(editor))toast("Выберите длинный обычный абзац, который не помещается на листе");}}>Длинный абзац</button>
           <label className="flex items-center gap-1 rounded-md border px-2 py-1 text-xs" title="Добавляет границы при вводе, объединяет только автоматически созданные безымянные страницы после удаления текста.">
-            <input type="checkbox" checked={livePageSplit} onChange={event=>setLivePageSplit(event.target.checked)}/>
+            <input type="checkbox" checked={livePageSplit} onChange={event=>{try{saveEditorPreferences({livePageSplit:event.target.checked});}catch{toast.error("Не удалось сохранить настройку авторазбивки");}}}/>
             Авторазбивка при вводе
           </label>
           <button type="button" aria-label="Объединить со следующей страницей" disabled={currentPage>=pagePositions.length}

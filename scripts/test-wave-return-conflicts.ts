@@ -31,7 +31,7 @@ assert.deepEqual(returnedMetadataDifferences(version("origin",1),{title:"origin"
 assert.deepEqual(returnedMetadataDifferences(version("origin",1),{title:"Other",imageCount:2,audioCount:1}),["Название отличается","Фотографии: 0 → 2","Аудиозаписи: 0 → 1"]);
 assert.ok(home.includes("returnedMetadataDifferences(returnedOriginal,incomingWave)"));
 
-import {returnedVisibleDifference} from "../src/lib/wave-note-conflicts";
+import {returnedVisibleDifference,returnedNoteComparison} from "../src/lib/wave-note-conflicts";
 const diffSource={...version("origin",1),body:"<p>Привет мир</p><span data-wave-tape>SECRET</span>"};
 const difference=returnedVisibleDifference(diffSource,{comparisonText:"Привет друг [Скрытый ответ]",visibleLength:28})!;
 assert.ok(difference.local.includes("мир"));
@@ -47,3 +47,5 @@ assert.deepEqual(returnedMetadataDifferences(styledVersion,{title:"origin",image
 
 assert.equal(returnedNoteComparison({...version("origin",1),body:"<p>abc</p>"},{comparisonText:"abd",visibleLength:3}),"Видимый текст отличается. Проверьте обе версии перед заменой.");
 assert.ok(home.includes("paperStyle:info.paperStyle"));
+
+assert.deepEqual(returnedMetadataDifferences({...version("origin",1),style:{fontSize:18,fontFamily:"Roboto"}},{title:"origin",imageCount:0,audioCount:0,paperStyle:{fontSize:22,fontFamily:"Tinos"}}),["Основной шрифт отличается","Основной размер текста отличается"]);

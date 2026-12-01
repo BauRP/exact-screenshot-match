@@ -394,3 +394,7 @@ For the exact current stop point, prioritized open list, three-question transfer
 
 - inspectWaveFile/inspectWaveNotesBundle принимают optional WaveImportControl; checkpoints при unpackWaveNotesBundle до/после внешнего ZIP и каждого manifest, onProgress только для read-only preview, staging сохраняет собственный счётчик. Отмена не публикует UI результата и не пишет данные. Новый модальный preview блокирует существующий native overlay. paperStyle передаётся в incomingWave, сравнение полного текста равной длины уточнено.
 - splitOversizedWaveParagraph при automatic использует начало активного листа по DOM первого блока, а не высоту одного абзаца; сохранение caret/stored marks и ограничений неизменно. Fallback прежний block split. Не заявлять полную физическую пагинацию сложных блоков.
+
+### Сохранение авторазбивки и контроль обмена 02.12.2026 (до CI)
+
+- EditorPreferences.livePageSplit boolean opt-in default false, редактор и настройки используют общий persistent patch/event. Дублирование логической страницы создаёт manual marker (autoLayout:false) независимо от исходника. unpack принимает checkpoint, проверяет actual expanded bytes/count после unzip, сохраняет прежние manifest/limits/atomic staging. returnedMetadataDifferences сравнивает также базовые fontFamily/fontSize, не inline marks. LOCAL_COMMAND_ALIASES добавляет только локальные поисковые синонимы. Исправлен недостающий import теста, прежнее утверждение сохранено.

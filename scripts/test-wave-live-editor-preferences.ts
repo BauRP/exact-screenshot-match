@@ -32,3 +32,23 @@ assert.equal(editorSpellcheckLang("auto","en-gb"),"en-GB");
 assert.equal(editorSpellcheckLang("auto",""),"ru");
 assert.equal(editorSpellcheckLang("auto","bad_tag"),"ru");
 assert.equal(editorSpellcheckLang("ar","ru-RU"),"ar");
+
+import {readEditorPreferences,saveEditorPreferences,toolbarPreset} from "../src/lib/editor-preferences";
+const storedPrefs=new Map<string,string>();
+const previousWindow=Object.getOwnPropertyDescriptor(globalThis,"window");
+Object.defineProperty(globalThis,"window",{configurable:true,value:{localStorage:{getItem:(key:string)=>storedPrefs.get(key)??null,setItem:(key:string,value:string)=>storedPrefs.set(key,value)},dispatchEvent:()=>true}});
+try{
+ assert.equal(readEditorPreferences().livePageSplit,false);
+ saveEditorPreferences({livePageSplit:true});
+ assert.equal(readEditorPreferences().livePageSplit,true);
+ saveEditorPreferences(toolbarPreset("writing"));
+ assert.equal(readEditorPreferences().livePageSplit,true);
+ saveEditorPreferences({spellcheck:false});
+ assert.equal(readEditorPreferences().livePageSplit,true);
+ saveEditorPreferences({livePageSplit:false});
+ assert.equal(readEditorPreferences().livePageSplit,false);
+ storedPrefs.set("wave.editor.preferences.v1",JSON.stringify({livePageSplit:"true"}));
+ assert.equal(readEditorPreferences().livePageSplit,false);
+}finally{if(previousWindow)Object.defineProperty(globalThis,"window",previousWindow);else Reflect.deleteProperty(globalThis,"window");}
+assert.ok(editor.includes("const livePageSplit=prefs.livePageSplit"));
+assert.ok(settings.includes("changePref({livePageSplit:v})"));
