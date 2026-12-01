@@ -56,3 +56,12 @@ assert.equal(pageSelection.size,14);
 assert.deepEqual([...initialSelection],["n0","n29"]);
 assert.deepEqual([...selectFolderPage(pageSelection,second.items,false)],["n0","n29"]);
 assert.ok(ui.includes("Выбрать страницу"));
+
+import {folderSelectionSummary,retainFolderResultSelection} from "../src/lib/folder-note-pages";
+const mixedSelection=new Set(["n0","n1","n13","outside"]);
+assert.deepEqual(folderSelectionSummary(mixedSelection,notes,first.items),{onPage:2,otherPages:1,outsideResults:1});
+assert.deepEqual(folderSelectionSummary(mixedSelection,notes.slice(12),second.items),{onPage:1,otherPages:0,outsideResults:3});
+assert.deepEqual([...retainFolderResultSelection(mixedSelection,notes.slice(12))],["n13"]);
+assert.deepEqual([...mixedSelection],["n0","n1","n13","outside"]);
+assert.ok(ui.includes("Снять выбор вне результатов"));
+assert.ok(ui.includes("folderPageForAnchor(pagedNotes.from,size,pagedNotes.total)"));

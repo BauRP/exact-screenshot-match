@@ -108,6 +108,7 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
 
   useEffect(() => {
     const player=audioRef.current;
+    let pendingVisibilityFrame:number|null=null;
     const pauseHidden=()=>{
       if(player&&(document.hidden||player.closest('[data-collapsed="true"]'))){
         playAttempt.current++;
@@ -117,10 +118,16 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
     document.addEventListener("visibilitychange",pauseHidden);
     // Folding a section hides its content without necessarily unmounting
     // audio nodes. Stop hidden playback after the editor updates the DOM.
-    editor.on("transaction",pauseHidden);
+    const afterTransaction=()=>{
+      pauseHidden();
+      if(pendingVisibilityFrame!==null)cancelAnimationFrame(pendingVisibilityFrame);
+      pendingVisibilityFrame=requestAnimationFrame(()=>{pendingVisibilityFrame=null;pauseHidden();});
+    };
+    editor.on("transaction",afterTransaction);
     return () => {
       playAttempt.current++;
-      editor.off("transaction",pauseHidden);
+      editor.off("transaction",afterTransaction);
+      if(pendingVisibilityFrame!==null)cancelAnimationFrame(pendingVisibilityFrame);
       document.removeEventListener("visibilitychange",pauseHidden);
       if (rafRef.current!==null) cancelAnimationFrame(rafRef.current);
       rafRef.current=null;
@@ -229,7 +236,7 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
       try{
         await audio.play();
         if(playAttempt.current!==attempt)return;
-        if(!ownsAudioPlayback(audio)||audioRef.current!==audio){audio.pause();return;}
+        if(!ownsAudioPlayback(audio)||audioRef.current!==audio||document.hidden||audio.closest('[data-collapsed="true"]')){releaseAudioPlayback(audio);audio.pause();return;}
         setAudioError("");
         if(ctxRef.current?.state==="running")startVisualizer();
       }catch(error){
@@ -299,6 +306,8 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
               className="rounded-md border px-2 py-1 disabled:opacity-40" onClick={()=>skipBy(-10)}>−10 сек.</button>
             <button type="button" disabled={!playbackSrc||!Number.isFinite(duration)||duration<=0} aria-label="Вперёд на 10 секунд"
               className="rounded-md border px-2 py-1 disabled:opacity-40" onClick={()=>skipBy(10)}>+10 сек.</button>
+            <button type="button" disabled={!playbackSrc||!Number.isFinite(duration)||duration<=0} aria-label="К концу аудиозаписи"
+              className="rounded-md border px-2 py-1 disabled:opacity-40" onClick={()=>seekTo(duration)}>В конец</button>
           </div>
           {audioError&&<div role="alert" className="mt-1 flex items-center gap-2 text-xs text-amber-300">
             <span>{audioError}</span>
@@ -331,15 +340,15 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
           ref={audioRef}
           src={playbackSrc||undefined}
           preload="metadata"
-          onLoadedMetadata={(e) => {setDuration(e.currentTarget.duration);e.currentTarget.playbackRate=speed;setAudioError("");}}
-          onDurationChange={e=>{const next=e.currentTarget.duration;if(Number.isFinite(next)&&next>0)setDuration(next);}}
+          onLoadedMetadata={(e) => {const next=e.currentTarget.duration;setDuration(Number.isFinite(next)&&next>0?next:0);e.currentTarget.playbackRate=speed;setAudioError("");}}
+          onDurationChange={e=>{const next=e.currentTarget.duration;setDuration(Number.isFinite(next)&&next>0?next:0);}}
           onError={event=>{
             playAttempt.current++;releaseAudioPlayback(event.currentTarget);event.currentTarget.pause();
             setPlaying(false);stopVisualizer();setAudioError(playbackSrc?"Не удалось прочитать аудиофайл":"");
           }}
           onTimeUpdate={(e) => setProgress(e.currentTarget.currentTime)}
           onPlay={event => {
-            if(!ownsAudioPlayback(event.currentTarget)){event.currentTarget.pause();return;}
+            if(!ownsAudioPlayback(event.currentTarget)||document.hidden||event.currentTarget.closest('[data-collapsed="true"]')){releaseAudioPlayback(event.currentTarget);event.currentTarget.pause();return;}
             setPlaying(true);
             startVisualizer();
           }}

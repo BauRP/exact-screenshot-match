@@ -9,7 +9,7 @@ assert.equal(moved[2],"gallery");
 assert.equal(moved[3],"camera");
 assert.deepEqual(moveToolbarTool(original,"audio","up"),original);
 const settings=readFileSync("src/routes/settings.tsx","utf8"),editor=readFileSync("src/routes/editor.$id.tsx","utf8");
-assert.ok(settings.includes("moveToolbarTool(editorPrefs.toolbarOrder,id"));
+assert.ok(settings.includes("moveToolbarTool(latest.toolbarOrder,id"));
 for(const id of original.filter(id=>id!=="pageActions"))
  assert.ok(editor.includes('prefs.toolbarOrder.indexOf("'+id+'")'),id);
 assert.ok(editor.includes('toolVisible("pageActions")'));
@@ -35,3 +35,14 @@ assert.ok(editor.includes('aria-label="Инструмент для измене�
 assert.ok(editor.includes("moveToolbarTool(latest.toolbarOrder,toolbarMoveTarget,direction)"));
 assert.ok(settings.includes("window.addEventListener(EDITOR_PREFS_CHANGED,refresh)"));
 assert.ok(settings.includes("window.removeEventListener(EDITOR_PREFS_CHANGED,refresh)"));
+
+import {matchesToolbarPreset,toolbarPreset} from "../src/lib/editor-preferences";
+for(const mode of ["writing","media","tasks","pages","all"] as const){
+ const preset=toolbarPreset(mode);
+ assert.ok(matchesToolbarPreset(preset,mode));
+ assert.ok(matchesToolbarPreset({...preset,hiddenToolbar:[...preset.hiddenToolbar].reverse()},mode));
+ const changed=moveToolbarTool(preset.toolbarOrder,preset.toolbarOrder[0],"down");
+ assert.equal(matchesToolbarPreset({...preset,toolbarOrder:changed},mode),false);
+}
+assert.equal(matchesToolbarPreset(toolbarPreset("writing"),"all"),false);
+assert.ok(settings.includes("toolbarVisibilityPatch(latest.hiddenToolbar"));

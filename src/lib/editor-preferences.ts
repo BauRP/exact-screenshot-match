@@ -130,3 +130,11 @@ export function editorSpellcheckLang(preference:SpellcheckLanguage,documentLang:
  if(!lang||lang.length>80)return "ru";
  try{return Intl.getCanonicalLocales(lang)[0]??"ru";}catch{return "ru";}
 }
+
+/** Only an exact layout match is a selected preset; customised layouts
+ * must not be labelled as the last preset. Hidden-tool order is irrelevant. */
+export function matchesToolbarPreset(prefs:Pick<EditorPreferences,"hiddenToolbar"|"toolbarOrder">,mode:Parameters<typeof toolbarPreset>[0]):boolean{
+ const preset=toolbarPreset(mode),hidden=validHiddenToolbar(prefs.hiddenToolbar),order=validToolbarOrder(prefs.toolbarOrder);
+ return hidden.length===preset.hiddenToolbar.length&&preset.hiddenToolbar.every(id=>hidden.includes(id))&&
+  order.every((id,index)=>id===preset.toolbarOrder[index]);
+}

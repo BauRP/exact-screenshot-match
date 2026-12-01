@@ -42,7 +42,7 @@ import {
   biometricAvailability,
 } from "@/lib/app-lock";
 import { pinIsValid } from "@/lib/pin-security";
-import { readEditorPreferences,saveEditorPreferences,TOOLBAR_TOOLS,moveToolbarTool,toolbarPreset,SPELLCHECK_LANGUAGES,validSpellcheckLanguage,EDITOR_PREFS_CHANGED } from "@/lib/editor-preferences";
+import { readEditorPreferences,saveEditorPreferences,TOOLBAR_TOOLS,moveToolbarTool,toolbarPreset,toolbarVisibilityPatch,matchesToolbarPreset,SPELLCHECK_LANGUAGES,validSpellcheckLanguage,EDITOR_PREFS_CHANGED } from "@/lib/editor-preferences";
 
 export const Route = createFileRoute("/settings")({
   head: () => ({ meta: [
@@ -186,7 +186,10 @@ function SettingsPage() {
   const [backupBusy, setBackupBusy] = useState(false);
   const [automaticBackup, setAutomaticBackup] = useState(false);
   const [editorPrefs,setEditorPrefs]=useState(()=>readEditorPreferences());
-  const changePref=(patch:Partial<typeof editorPrefs>)=>{try{setEditorPrefs(saveEditorPreferences(patch));}catch(e){console.error(e);toast.error("Не удалось сохранить настройку");}};
+  const changePref=(patch:Partial<typeof editorPrefs>|((latest:typeof editorPrefs)=>Partial<typeof editorPrefs>))=>{
+    try{setEditorPrefs(saveEditorPreferences(typeof patch==="function"?patch(readEditorPreferences()):patch));}
+    catch(e){console.error(e);toast.error("Не удалось сохранить настройку");}
+  };
   useEffect(()=>{
     const refresh=()=>setEditorPrefs(readEditorPreferences());
     window.addEventListener(EDITOR_PREFS_CHANGED,refresh);window.addEventListener("storage",refresh);
@@ -442,8 +445,8 @@ function SettingsPage() {
             <div className="mt-2 flex flex-wrap gap-2" aria-label="Наборы панели инструментов">
               {(["writing","media","tasks","pages","all"] as const).map(mode=>
                 <button type="button" key={mode}
-                  onClick={()=>changePref(toolbarPreset(mode))}
-                  className="rounded-lg border border-border bg-secondary/50 px-3 py-2 text-xs">
+                  onClick={()=>changePref(toolbarPreset(mode))} aria-pressed={matchesToolbarPreset(editorPrefs,mode)}
+                  className={"rounded-lg border border-border px-3 py-2 text-xs "+(matchesToolbarPreset(editorPrefs,mode)?"border-primary bg-primary/10 text-primary":"bg-secondary/50")}>
                   {mode==="writing"?"Для текста":mode==="media"?"Фото и звук":mode==="tasks"?"Для задач":mode==="pages"?"Для страниц":"Все инструменты"}
                 </button>)}
             </div>
@@ -453,7 +456,7 @@ function SettingsPage() {
               {TOOLBAR_TOOLS.map(tool=><div key={tool.id} className="flex items-center justify-between gap-2 rounded-xl border border-border p-2">
                 <span className="text-xs">{tool.label}</span>
                 <Toggle label={tool.label} checked={!editorPrefs.hiddenToolbar.includes(tool.id)}
-                  onChange={shown=>changePref({hiddenToolbar:shown?editorPrefs.hiddenToolbar.filter(id=>id!==tool.id):[...editorPrefs.hiddenToolbar,tool.id]})}/>
+                  onChange={shown=>changePref(latest=>toolbarVisibilityPatch(latest.hiddenToolbar,tool.id,shown))}/>
               </div>)}
             </div>
             <p className="mt-3 text-xs font-semibold">Порядок инструментов</p>
@@ -463,16 +466,16 @@ function SettingsPage() {
                 <span className="min-w-0 flex-1 text-xs">{TOOLBAR_TOOLS.find(tool=>tool.id===id)?.label||id}</span>
                 <button type="button" aria-label={"В начало: "+id} disabled={index===0}
                   className="rounded border border-border px-2 py-1 disabled:opacity-30"
-                  onClick={()=>changePref({toolbarOrder:moveToolbarTool(editorPrefs.toolbarOrder,id,"first")})}>⇈</button>
+                  onClick={()=>changePref(latest=>({toolbarOrder:moveToolbarTool(latest.toolbarOrder,id,"first")}))}>⇈</button>
                 <button type="button" aria-label={"Выше: "+id} disabled={index===0}
                   className="rounded border border-border px-3 py-1 disabled:opacity-30"
-                  onClick={()=>changePref({toolbarOrder:moveToolbarTool(editorPrefs.toolbarOrder,id,"up")})}>↑</button>
+                  onClick={()=>changePref(latest=>({toolbarOrder:moveToolbarTool(latest.toolbarOrder,id,"up")}))}>↑</button>
                 <button type="button" aria-label={"Ниже: "+id} disabled={index===editorPrefs.toolbarOrder.length-2}
                   className="rounded border border-border px-3 py-1 disabled:opacity-30"
-                  onClick={()=>changePref({toolbarOrder:moveToolbarTool(editorPrefs.toolbarOrder,id,"down")})}>↓</button>
+                  onClick={()=>changePref(latest=>({toolbarOrder:moveToolbarTool(latest.toolbarOrder,id,"down")}))}>↓</button>
                 <button type="button" aria-label={"В конец: "+id} disabled={index===editorPrefs.toolbarOrder.length-2}
                   className="rounded border border-border px-2 py-1 disabled:opacity-30"
-                  onClick={()=>changePref({toolbarOrder:moveToolbarTool(editorPrefs.toolbarOrder,id,"last")})}>⇊</button>
+                  onClick={()=>changePref(latest=>({toolbarOrder:moveToolbarTool(latest.toolbarOrder,id,"last")}))}>⇊</button>
               </div>)}
             </div>
             <button type="button" onClick={()=>changePref({hiddenToolbar:[]})}

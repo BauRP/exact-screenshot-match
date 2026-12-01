@@ -45,3 +45,9 @@ assert.ok(audio.includes('editor.on("transaction",pauseHidden)'));
 assert.ok(audio.includes('player.closest(\'[data-collapsed="true"]\')'));
 assert.ok(audio.includes("playAttempt.current!==attempt"));
 assert.ok(audio.includes("releaseAudioPlayback(event.currentTarget);event.currentTarget.pause()"));
+
+assert.ok(audio.includes("aria-label=\"К концу аудиозаписи\""));
+assert.ok(audio.includes("onClick={()=>seekTo(duration)}"));
+assert.ok(audio.includes("pendingVisibilityFrame=requestAnimationFrame"));
+assert.ok(audio.includes("editor.off(\"transaction\",afterTransaction)"));
+assert.ok(audio.includes("setDuration(Number.isFinite(next)&&next>0?next:0)"));

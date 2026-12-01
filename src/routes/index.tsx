@@ -51,8 +51,8 @@ import {
 import { Input } from "@/components/ui/input";
 import {Sheet,SheetContent,SheetHeader,SheetTitle} from "@/components/ui/sheet";
 import {noteCountsByFolder} from "@/lib/folder-tree-counts";
-import {folderNavigationRows,folderDisplayPath} from "@/lib/folder-navigation";
-import {folderPageForAnchor,selectFolderPage,paginateFolderNotes,readFolderNotePageSize,saveFolderNotePageSize,readRememberedFolderPage,rememberFolderPage,FOLDER_NOTE_PAGE_SIZES,type FolderNotePageSize} from "@/lib/folder-note-pages";
+import {folderNavigationRows,folderDisplayPath,folderNavigationQuery} from "@/lib/folder-navigation";
+import {folderPageForAnchor,selectFolderPage,folderSelectionSummary,retainFolderResultSelection,paginateFolderNotes,readFolderNotePageSize,saveFolderNotePageSize,readRememberedFolderPage,rememberFolderPage,FOLDER_NOTE_PAGE_SIZES,type FolderNotePageSize} from "@/lib/folder-note-pages";
 import {
   addFolder,
   deleteFolder,
@@ -172,7 +172,13 @@ function Index() {
   const notesViewportRef=useRef<HTMLElement|null>(null);
   // Returning from the editor and switching folders restores only the page
   // number, never a stale slice or saved note data.
+  const pageScopeRef=useRef({activeFolder,sort,searchOpen});
   useEffect(()=>{
+    const old=pageScopeRef.current;
+    pageScopeRef.current={activeFolder,sort,searchOpen};
+    // Resizing a page is handled by the anchor-preserving size control.
+    // Only a different browsing/search scope should reset its position.
+    if(old.activeFolder===activeFolder&&old.sort===sort&&old.searchOpen===searchOpen)return;
     setFolderPage(searchOpen?1:readRememberedFolderPage(activeFolder,sort,folderPageSize));
   },[activeFolder,sort,folderPageSize,searchOpen]);
   useEffect(()=>{if(searchOpen)setFolderPage(1);},[searchTerm,searchFilter,searchAllFolders,searchOpen]);
@@ -365,6 +371,14 @@ function Index() {
   }),[activeFolder,notes,scopedFolderIds,searchOpen,searchAllFolders,searchTerm,searchFilter,reminderMinute]);
 
   const pagedNotes=useMemo(()=>paginateFolderNotes(filteredNotes,folderPage,folderPageSize),[filteredNotes,folderPage,folderPageSize]);
+  const selectionSummary=useMemo(()=>folderSelectionSummary(selected,filteredNotes,pagedNotes.items),[selected,filteredNotes,pagedNotes.items]);
+  const drawerSearching=Boolean(folderNavigationQuery(drawerQuery));
+  // When the final page disappears after moving/deleting notes, clamp the
+  // actual page state as well as its displayed slice. Do not clamp while
+  // the database is loading. A later insert must not revive an old page.
+  useEffect(()=>{
+    if(status==="ready")setFolderPage(current=>Math.max(1,Math.min(current,pagedNotes.pageCount)));
+  },[status,pagedNotes.pageCount,activeFolder,sort,searchOpen,folderPageSize]);
   const changeFolderPage=(next:number)=>{
     const page=Number.isSafeInteger(next)?Math.max(1,Math.min(next,pagedNotes.pageCount)):pagedNotes.page;
     setFolderPage(page);
@@ -373,7 +387,7 @@ function Index() {
   };
   const changeFolderPageSize=(value:FolderNotePageSize)=>{
     const size=saveFolderNotePageSize(value);
-    const page=searchOpen?1:folderPageForAnchor(pagedNotes.from,size,pagedNotes.total);
+    const page=folderPageForAnchor(pagedNotes.from,size,pagedNotes.total);
     setFolderPageSize(size);
     setFolderPage(page);
     if(!searchOpen)rememberFolderPage(activeFolder,sort,size,page);
@@ -810,7 +824,9 @@ function Index() {
                   onClick={()=>setSelected(current=>selectFolderPage(current,pagedNotes.items,false))}>Снять выбор страницы</button>}
                 {selected.size>0&&<button type="button" className="rounded-md border border-border px-2 py-1.5"
                   onClick={()=>setSelected(new Set())}>Снять всё ({selected.size})</button>}
-                {selected.size>0&&<span aria-live="polite" className="text-muted-foreground">Всего выбрано: {selected.size}</span>}
+                {selected.size>0&&<span aria-live="polite" className="text-muted-foreground">Всего выбрано: {selected.size} · на странице: {selectionSummary.onPage}{selectionSummary.otherPages>0?" · на других страницах: "+selectionSummary.otherPages:""}{selectionSummary.outsideResults>0?" · вне результатов: "+selectionSummary.outsideResults:""}</span>}
+                {selectionSummary.outsideResults>0&&<button type="button" className="rounded-md border border-border px-2 py-1.5"
+                  onClick={()=>setSelected(current=>retainFolderResultSelection(current,filteredNotes))}>Снять выбор вне результатов</button>}
               </div>}
               <NotesGrid view={view} notes={pagedNotes.items} selected={selected} searchQuery={searchOpen?searchTerm:""} onToggle={toggleSelected} onOpen={openNote}
               onMove={(id,target)=>{try{reorderWithHistory(()=>moveNoteBefore(id,target),"Порядок заметок сохранён");}catch(error){toast.error(error instanceof Error?error.message:"Не удалось переместить");}}} />
@@ -828,8 +844,12 @@ function Index() {
           className="flex max-w-[min(22rem,90vw)] flex-col overflow-hidden pt-[max(3rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
           <SheetHeader><SheetTitle>Папки Wave Notes</SheetTitle></SheetHeader>
           <div className="mt-3 shrink-0 space-y-2">
-            <Input aria-label="Поиск папки" placeholder="Найти папку…" value={drawerQuery}
-              maxLength={80} onChange={event=>setDrawerQuery(event.target.value)}/>
+            <div className="flex items-center gap-2">
+              <Input aria-label="Поиск папки" placeholder="Найти папку…" value={drawerQuery}
+                maxLength={80} onChange={event=>setDrawerQuery(event.target.value)}/>
+              {drawerQuery&&<button type="button" aria-label="Очистить поиск папки" className="shrink-0 rounded-lg border px-3 py-2 text-xs" onClick={()=>setDrawerQuery("")}>×</button>}
+            </div>
+            {activeFolder!=="all"&&<p className="break-words text-xs text-muted-foreground" aria-label="Путь текущей папки">{folderDisplayPath(folders,activeFolder)}</p>}
             {activeFolder!=="all"&&<button type="button" aria-label="Перейти в родительскую папку"
               className="w-full rounded-lg border px-3 py-2 text-left text-xs"
               onClick={()=>{const current=folders.find(folder=>folder.id===activeFolder);
@@ -838,32 +858,33 @@ function Index() {
                 setDrawerOpen(false);setDrawerQuery("");
               }}>↑ Родительская папка</button>}
             <div className="flex gap-2 text-xs">
-              <button type="button" className="rounded-lg border px-3 py-2" onClick={()=>setDrawerCollapsed(new Set(folders.filter(f=>f.id!=="all").map(f=>f.id)))}>Свернуть все</button>
-              <button type="button" className="rounded-lg border px-3 py-2" onClick={()=>setDrawerCollapsed(new Set())}>Развернуть все</button>
+              <button type="button" className="rounded-lg border px-3 py-2 disabled:opacity-40" disabled={drawerSearching} onClick={()=>setDrawerCollapsed(new Set(folders.filter(f=>f.id!=="all").map(f=>f.id)))}>Свернуть все</button>
+              <button type="button" className="rounded-lg border px-3 py-2 disabled:opacity-40" disabled={drawerSearching} onClick={()=>setDrawerCollapsed(new Set())}>Развернуть все</button>
             </div>
           </div>
           <nav aria-label="Дерево папок" className="mt-3 min-h-0 flex-1 space-y-1 overflow-y-auto">
-            {drawerRows.map(({folder,depth,hasChildren})=>{
+            {drawerRows.map(({folder,depth,hasChildren,path})=>{
               const count=countsByFolder.get(folder.id)??0;
-              const expanded=drawerQuery.trim()?true:!drawerCollapsed.has(folder.id);
+              const expanded=drawerSearching||!drawerCollapsed.has(folder.id);
               return <div key={folder.id} className="flex min-h-11 w-full items-center gap-1 rounded-xl"
                 style={{paddingLeft:(depth*14)+"px"}}>
                 {hasChildren&&folder.id!=="all"
                   ? <button type="button" aria-label={(expanded?"Свернуть":"Развернуть")+" подпапки: "+localizedFolderName(folder)}
-                      aria-expanded={expanded}
+                      aria-expanded={expanded} disabled={drawerSearching}
                       onClick={()=>setDrawerCollapsed(current=>{const next=new Set(current);if(next.has(folder.id))next.delete(folder.id);else next.add(folder.id);return next;})}
-                      className="grid h-10 w-8 shrink-0 place-items-center rounded-lg border border-border">{expanded?"▾":"▸"}</button>
+                      className="grid h-10 w-8 shrink-0 place-items-center rounded-lg border border-border disabled:opacity-40">{expanded?"▾":"▸"}</button>
                   : <span className="w-8 shrink-0" aria-hidden="true"/>}
                 <button type="button" aria-current={activeFolder===folder.id?"page":undefined}
+                  title={path}
                   onClick={()=>{setActiveFolder(folder.id);setDrawerOpen(false);setDrawerQuery("");}}
                   className={"flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl px-2 py-2 text-left text-sm "+
                     (activeFolder===folder.id?"bg-primary text-primary-foreground":"hover:bg-secondary")}>
-                  <span className="min-w-0 truncate">{localizedFolderName(folder)}</span>
+                  <span className="min-w-0 break-words">{localizedFolderName(folder)}{drawerSearching&&folder.id!=="all"&&<span className="block text-[10px] opacity-75">{path}</span>}</span>
                   <span className="shrink-0 rounded-md border border-current/20 px-1.5 text-xs">{count}</span>
                 </button>
               </div>;
             })}
-            {drawerRows.length===1&&drawerQuery.trim()&&<p className="p-3 text-xs text-muted-foreground">Папки не найдены</p>}
+            {!drawerRows.some(row=>row.folder.id!=="all")&&drawerSearching&&<p className="p-3 text-xs text-muted-foreground">Папки не найдены</p>}
           </nav>
         </SheetContent>
       </Sheet>

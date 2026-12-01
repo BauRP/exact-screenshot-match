@@ -71,3 +71,20 @@ export function selectFolderPage<T extends {id:string}>(selected:ReadonlySet<str
  for(const item of items){if(include)next.add(item.id);else next.delete(item.id);}
  return next;
 }
+
+/** Describe bulk selections without losing selections from other pages.
+ * A filter is a view, not permission to silently discard selected notes. */
+export function folderSelectionSummary<T extends {id:string}>(selected:ReadonlySet<string>,results:readonly T[],visible:readonly T[]):{onPage:number;otherPages:number;outsideResults:number}{
+ const resultIds=new Set(results.map(note=>note.id)),visibleIds=new Set(visible.map(note=>note.id));
+ let onPage=0,otherPages=0,outsideResults=0;
+ for(const id of selected){
+  if(!resultIds.has(id))outsideResults++;
+  else if(visibleIds.has(id))onPage++;
+  else otherPages++;
+ }
+ return {onPage,otherPages,outsideResults};
+}
+export function retainFolderResultSelection<T extends {id:string}>(selected:ReadonlySet<string>,results:readonly T[]):Set<string>{
+ const allowed=new Set(results.map(note=>note.id));
+ return new Set([...selected].filter(id=>allowed.has(id)));
+}

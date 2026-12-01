@@ -15,6 +15,12 @@ export function folderDisplayPath(folders:readonly Folder[],id:string):string{
  if(path.length)return path.join(" / ");
  return folders.find(f=>f.id===id)?.name??id;
 }
+function normalizeFolderTerm(s:string):string{
+ return s.normalize("NFKC").toLocaleLowerCase().replace(/ё/g,"е").replace(/\s+/g," ").trim();
+}
+export function folderNavigationQuery(search:string):string{
+ return normalizeFolderTerm(search.replace(/[\\/]+/g," ")).slice(0,120).trim();
+}
 export function folderNavigationRows(
  folders:readonly Folder[],
  collapsed:ReadonlySet<string>=new Set<string>(),
@@ -23,9 +29,7 @@ export function folderNavigationRows(
  const ordered=orderedFolderTree(folders);
  const byId=new Map(folders.map(folder=>[folder.id,folder]));
  const parents=new Set(folders.filter(f=>f.id!==folderParent(f)).map(f=>folderParent(f)));
- const normalize=(s:string)=>s.normalize("NFKC").toLocaleLowerCase().replace(/ё/g,"е")
-  .replace(/\s+/g," ").trim();
- const query=normalize(search.replace(/[\\/]+/g," ")).slice(0,120).trim();
+ const query=folderNavigationQuery(search);
  const terms=query?query.split(" "):[];
  // Build each breadcrumb once using constant-time folder lookups. Repeated
  // linear ancestor searches were expensive in folders with many levels.
@@ -60,7 +64,7 @@ export function folderNavigationRows(
  const show=new Set<string>();
  if(query){
   for(const {folder,ancestors,path} of entries){
-   const searchablePath=normalize(path);
+   const searchablePath=normalizeFolderTerm(path);
    if(!terms.every(term=>searchablePath.includes(term)))continue;
    show.add(folder.id);
    for(const ancestor of ancestors)show.add(ancestor.id);

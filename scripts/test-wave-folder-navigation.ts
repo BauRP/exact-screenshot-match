@@ -77,3 +77,10 @@ assert.equal(cyclicPath[1].path,"A / B");
 
 assert.deepEqual(folderNavigationRows(folders,new Set(["work"]),"Работа/Проекты/Android").map(r=>r.folder.id),["all","work","a","b"]);
 assert.deepEqual(folderNavigationRows(folders,new Set(), "Работа \\ Проекты \\ Android").map(r=>r.folder.id),["all","work","a","b"]);
+
+import {folderNavigationQuery} from "../src/lib/folder-navigation";
+assert.equal(folderNavigationQuery("  Работа / Проекты "), "работа проекты");
+assert.equal(folderNavigationQuery(" / \\ "), "");
+assert.ok(home.includes('aria-label="Очистить поиск папки"'));
+assert.ok(home.includes('aria-label="Путь текущей папки"'));
+assert.ok(home.includes("disabled={drawerSearching}"));
