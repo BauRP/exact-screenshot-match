@@ -119,7 +119,7 @@ import { pickPdfFile, savePdfFile } from "@/lib/pdf-files";
 import { toast } from "sonner";
 import {inspectWaveFile,receiveWaveNote,shareWaveNote,shareWaveNotes,inspectWaveNotesBundle,receiveWaveNotesBundle,type WaveBundleEntry} from "@/lib/note-transfer";
 import {rewriteNoteAttachmentIds} from "@/lib/note-attachment-refs";
-import {copyPdfMetadata,copyTitleWithSuffix,noteCopySourceMatches} from "@/lib/note-copy";
+import {copyPdfMetadata,copyTitleWithSuffix,noteCopySourceMatches,independentCopyFields} from "@/lib/note-copy";
 import {NoteListHistory,noteHistoryShortcut,type NoteListAction} from "@/lib/note-list-history";
 import {findReturnedOriginal,returnedNoteComparison,returnedNoteCandidates} from "@/lib/wave-note-conflicts";
 import {noteMatchesSearch,parseNoteQuery,type NoteSearchFilter} from "@/lib/note-search";
@@ -325,6 +325,16 @@ function Index() {
     }
     return count;
   };
+  const pinCardWithHistory=(note:Note)=>{
+    if(copyLock.current||transferLock.current||status!=="ready"||selected.size)return;
+    try{
+      const expected=Boolean(note.pinned);
+      assertNoteCardSelection("pinned",[{id:note.id,value:expected}]);
+      const entries=noteCardUndoEntries([note],"pinned",!expected);
+      if(setSelectedNotesPinned([note.id],!expected))
+        showCardHistory(expected?"Заметка откреплена":"Заметка закреплена","pinned",entries);
+    }catch(error){toast.error(error instanceof Error?error.message:"Не удалось изменить закрепление");}
+  };
   const changeSortWithHistory=(next:SortMode)=>{
     if(copyLock.current||transferLock.current||status!=="ready")return;
     try{
@@ -360,7 +370,8 @@ function Index() {
     }catch(error){toast.error(error instanceof Error?error.message:"Не удалось перенести заметки");}
   };
   const duplicateSelectedNote = async () => {
-    if(copyLock.current||transferLock.current||!selectedNotes.length)return;
+    if(copyLock.current||transferLock.current||!selectedNotes.length||status!=="ready")return;
+    if(selectedNotes.length!==selected.size){toast.error("Выбранная заметка удалена. Выберите заметки заново.");return;}
     if(selectedNotes.length>20){toast.error("За один раз можно создать до 20 копий");return;}
     copyLock.current=true;setCopyBusy(true);
     const addedAudioIds:string[]=[],addedImageIds:string[]=[],addedPdfIds:string[]=[];
@@ -398,7 +409,7 @@ function Index() {
         copies.push({...original,id:copyId,title:copyTitleWithSuffix(original.title," — копия"),
           body:rewriteNoteAttachmentIds(original.body,audioMap,imageMap),
           pdf:copyPdfMetadata(original.pdf),
-          manualOrder:undefined,createdAt:Date.now(),updatedAt:Date.now()});
+          ...independentCopyFields(original),createdAt:Date.now(),updatedAt:Date.now()});
       }
       // A folder may be deleted or a source edited while media is copied.
       // Never publish a stale snapshot as if it were the selected current note.
@@ -466,7 +477,7 @@ function Index() {
   const dueNotes=reminderPreview.overdue;
   const upcomingNotes=reminderPreview.upcoming;
   const reminderWithHistory=(change:()=>boolean|number,message:string)=>{
-    if(copyLock.current||transferLock.current)return;
+    if(copyLock.current||transferLock.current||status!=="ready")return;
     try{
       const before=getAllSavedNotes();
       const count=change();
@@ -478,7 +489,7 @@ function Index() {
     }catch(error){toast.error(error instanceof Error?error.message:"Не удалось изменить напоминание");}
   };
   const changeDueReminder=(id:string,operation:ReminderSnooze|"clear")=>{
-    const note=dueNotes.find(item=>item.id===id);
+    const note=[...dueNotes,...upcomingNotes].find(item=>item.id===id);
     if(!note)return;
     reminderWithHistory(()=>changeReminderIfCurrent(id,{at:note.reminderAt,repeat:note.reminderRepeat},
       operation==="clear"?undefined:snoozeReminderTime(operation)),
@@ -855,7 +866,7 @@ function Index() {
               {!searchOpen&&dueNotes.length>0&&<section aria-label="Просроченные напоминания"
                 className="mb-3 rounded-xl border border-amber-400/30 bg-secondary/50 p-3">
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <h2 className="text-sm font-semibold">Напоминания к выполнению</h2>
+                  <h2 className="text-sm font-semibold">Напоминания к выполнению ({reminderPreview.overdueTotal})</h2>
                   <button type="button" className="rounded-lg px-2 py-1 text-xs text-primary"
                     onClick={()=>{setSearchOpen(true);setSearchFilter("overdue");setSearchTerm("");}}>
                     Показать все
@@ -905,18 +916,36 @@ function Index() {
               {!searchOpen&&upcomingNotes.length>0&&<section aria-label="Ближайшие напоминания"
                 className="mb-3 rounded-xl border border-border bg-secondary/40 p-3">
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <h2 className="text-sm font-semibold">Скоро напомнить</h2>
+                  <h2 className="text-sm font-semibold">Скоро напомнить ({reminderPreview.upcomingTotal})</h2>
                   <button type="button" className="rounded-lg px-2 py-1 text-xs text-primary"
                     onClick={()=>{setSearchOpen(true);setSearchFilter("upcoming");setSearchTerm("");}}>
                     Показать все
                   </button>
                 </div>
                 <div className="space-y-1">
-                  {upcomingNotes.map(note=><button key={note.id} type="button" onClick={()=>openNote(note)}
-                    className="flex min-h-11 w-full flex-wrap items-center justify-between gap-2 rounded-lg bg-background/70 px-3 py-2 text-left text-xs">
-                    <span className="min-w-0 flex-1 truncate font-medium">{note.title}</span>
-                    <span className="text-muted-foreground">{reminderLabel(note.reminderAt)}</span>
-                  </button>)}
+                  {upcomingNotes.map(note=><div key={note.id}
+                    className="flex min-h-11 flex-wrap items-center gap-2 rounded-lg bg-background/70 px-3 py-2 text-xs">
+                    <button type="button" onClick={()=>openNote(note)} className="min-w-0 flex-1 text-left">
+                      <span className="block truncate font-medium">{note.title}</span>
+                      <span className="text-muted-foreground">{reminderLabel(note.reminderAt)}</span>
+                    </button>
+                    <select aria-label={"Перенести ближайшее напоминание: "+note.title}
+                      disabled={copyBusy||transferBusy}
+                      className="max-w-32 rounded-md border border-border bg-background px-1 py-2 text-xs"
+                      defaultValue="" onChange={event=>{
+                        const value=event.target.value as ReminderSnooze;
+                        if(value)changeDueReminder(note.id,value);
+                        event.target.value="";
+                      }}>
+                      <option value="" disabled>Перенести</option>
+                      <option value="hour">Через 1 час</option>
+                      <option value="tomorrow">Завтра 09:00</option>
+                      <option value="week">Через неделю</option>
+                    </select>
+                    <button type="button" disabled={copyBusy||transferBusy} onClick={()=>changeDueReminder(note.id,"clear")}
+                      aria-label={"Снять ближайшее напоминание: "+note.title}
+                      className="rounded-md border border-border px-2 py-2">Снять</button>
+                  </div>)}
                 </div>
               </section>}
               {pagedNotes.items.length>0&&<div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
@@ -938,6 +967,7 @@ function Index() {
                   onClick={()=>setSelected(current=>retainFolderResultSelection(current,filteredNotes))}>Снять выбор вне результатов</button>}
               </div>}
               <NotesGrid view={view} notes={pagedNotes.items} selected={selected} searchQuery={searchOpen?searchTerm:""} onToggle={toggleSelected} onOpen={openNote}
+              onPin={pinCardWithHistory} pinDisabled={copyBusy||transferBusy||status!=="ready"}
               onMove={(id,target)=>{try{reorderWithHistory(()=>moveNoteBefore(id,target),"Порядок заметок сохранён");}catch(error){toast.error(error instanceof Error?error.message:"Не удалось переместить");}}} />
               {pagedNotes.pageCount>1&&<FolderPageControls page={pagedNotes.page} pageCount={pagedNotes.pageCount}
                 from={pagedNotes.from} to={pagedNotes.to} total={pagedNotes.total} size={folderPageSize}
@@ -1600,6 +1630,8 @@ function NotesGrid({
   onToggle,
   onOpen,
   onMove,
+  onPin,
+  pinDisabled,
 }: {
   view: ViewMode;
   notes: Note[];
@@ -1608,6 +1640,8 @@ function NotesGrid({
   onToggle: (id: string) => void;
   onOpen: (note: Note) => void;
   onMove: (sourceId:string,targetId:string) => void;
+  onPin:(note:Note)=>void;
+  pinDisabled:boolean;
 }) {
   return (
     <div className={view === "grid"
@@ -1627,6 +1661,7 @@ function NotesGrid({
             selectionMode={selected.size > 0}
             onToggle={() => onToggle(note.id)}
             onOpen={() => onOpen(note)}
+            onPin={()=>onPin(note)} pinDisabled={pinDisabled}
             onMove={targetId=>onMove(note.id,targetId)}
             canMoveUp={!!neighbours.previous}
             canMoveDown={!!neighbours.next}

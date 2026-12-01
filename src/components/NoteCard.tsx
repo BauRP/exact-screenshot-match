@@ -41,6 +41,8 @@ export function NoteCard({
   onMove,
   onMoveUp,
   onMoveDown,
+  onPin,
+  pinDisabled=false,
   canMoveUp = false,
   canMoveDown = false,
   searchQuery,
@@ -54,6 +56,8 @@ export function NoteCard({
   onMove: (targetId:string)=>void;
   onMoveUp?:()=>void;
   onMoveDown?:()=>void;
+  onPin?:()=>void;
+  pinDisabled?:boolean;
   canMoveUp?:boolean;
   canMoveDown?:boolean;
   searchQuery?:string;
@@ -113,6 +117,20 @@ export function NoteCard({
   const light = cardBg ? (parseInt(cardBg.slice(1,3),16)*.2126+parseInt(cardBg.slice(3,5),16)*.7152+parseInt(cardBg.slice(5,7),16)*.0722)>145 : false;
   const ink = cardBg?(light?"#18181B":"#FFFFFF"):undefined;
   const muted = cardBg?(light?"#3F3F46":"#E5E7EB"):undefined;
+  const pinControl=onPin&&!selectionMode?(
+    <span className="inline-flex shrink-0 items-center gap-1">
+      {isPdf&&note.pdf?.favorite&&<Star aria-label="PDF в избранном" className="h-3 w-3 shrink-0 fill-amber-400 text-amber-400"/>}
+      <button type="button" aria-label={(note.pinned?"Открепить заметку: ":"Закрепить заметку: ")+note.title}
+        aria-pressed={Boolean(note.pinned)} disabled={pinDisabled}
+        title={note.pinned?"Открепить заметку":"Закрепить заметку"}
+        className="grid h-8 w-8 shrink-0 place-items-center rounded-lg hover:bg-secondary/70 focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40"
+        onPointerDown={e=>{e.stopPropagation();clearPress();}}
+        onPointerUp={e=>{e.stopPropagation();clearPress();}}
+        onClick={e=>{e.stopPropagation();clearPress();onPin();}}>
+        <Star aria-hidden="true" className={note.pinned?"h-4 w-4 fill-amber-400 text-amber-400":"h-4 w-4"} />
+      </button>
+    </span>
+  ):isFavorite?<Star aria-label={note.pinned?"Закреплено":"В избранном"} className="h-4 w-4 shrink-0 fill-amber-400 text-amber-400"/>:null;
   return (
     <div
       data-wave-note-id={note.id}
@@ -194,7 +212,7 @@ export function NoteCard({
             <span style={{color:muted}} className="shrink-0 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
               {formatDate(note.updatedAt)}
             </span>
-            {isFavorite&&<Star aria-label={note.pinned?"Закреплено":"В избранном"} className="h-4 w-4 shrink-0 fill-amber-400 text-amber-400"/>}
+            {pinControl}
           </>
         ) : (
           <>
@@ -223,12 +241,7 @@ export function NoteCard({
               <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
                 <span style={{color:muted}}>{formatDate(note.updatedAt)}</span>
               </span>
-              {isFavorite ? (
-                <Star
-                  aria-label={note.pinned?"Закреплено":"В избранном"}
-                  className="h-4 w-4 shrink-0 fill-amber-400 text-amber-400"
-                />
-              ) : null}
+              {pinControl}
             </div>
           </>
         )}

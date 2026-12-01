@@ -36,3 +36,17 @@ assert.equal(noteCopySourceMatches(first,{...first,pinned:true}),false);
 assert.equal(noteCopySourceMatches(first,undefined),false);
 assert.ok(ui.includes('!folderExists(original.folderId??"all")'));
 assert.ok(ui.includes("copyLock.current=false;setCopyBusy(false)"));
+
+import {independentCopyFields} from "../src/lib/note-copy";
+const received:Note={...first,originId:"remote",manualOrder:15,style:{background:"#112233",paperRule:"grid"}};
+const independent:Note={...received,...independentCopyFields(received),id:"local-copy"};
+assert.equal(independent.originId,undefined);
+assert.equal(independent.manualOrder,undefined);
+assert.notEqual(independent.style,received.style);
+assert.deepEqual(independent.style,received.style);
+assert.equal(received.originId,"remote");
+const copiedArchive=await makeWaveNotesBundle([independent,second]);
+const copiedManifest=JSON.parse(strFromU8(unzipSync(unzipSync(new Uint8Array(await copiedArchive.arrayBuffer()))["WaveNotes-01.wnote"])["manifest.json"]));
+assert.equal(copiedManifest.originId,"local-copy");
+assert.ok(ui.includes("...independentCopyFields(original)"));
+assert.ok(ui.includes("selectedNotes.length!==selected.size"));

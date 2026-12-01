@@ -23,3 +23,10 @@ export function copyTitleWithSuffix(title:string,suffix:string):string{
 export function noteCopySourceMatches(original:Note,live:Note|undefined):boolean{
  return !!live&&JSON.stringify(original)===JSON.stringify(live);
 }
+
+/** A locally duplicated note is independent, not a returned version of
+ * another user's note. Do not copy its old exchange lineage or manual rank.
+ * Copy editable style by value; all other metadata remains as before. */
+export function independentCopyFields(original:Note):Pick<Note,"originId"|"manualOrder"|"style">{
+ return {originId:undefined,manualOrder:undefined,style:original.style?{...original.style}:undefined};
+}

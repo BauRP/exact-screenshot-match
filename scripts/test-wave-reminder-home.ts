@@ -25,3 +25,13 @@ for(const mark of ['reminderHomePreview(notes,activeFolder==="all"?"all":scopedF
  'setSearchFilter("upcoming")'])assert.ok(source.includes(mark),mark);
 assert.ok(!source.includes("descendantFolderIds(folders,activeFolder).has(note.folderId"));
 console.log("Home reminders: real due/upcoming panels, scoped dates and no duplicate traversal");
+
+const truncated=reminderHomePreview(sample,"all",now,1);
+assert.equal(truncated.upcoming.length,1);
+assert.equal(truncated.upcomingTotal,3);
+assert.equal(truncated.overdueTotal,1);
+assert.equal(reminderHomePreview(sample,"all",now,0).upcomingTotal,3);
+assert.ok(source.includes("[...dueNotes,...upcomingNotes].find"));
+assert.ok(source.includes("reminderPreview.overdueTotal"));
+assert.ok(source.includes("reminderPreview.upcomingTotal"));
+assert.ok(source.includes("Снять ближайшее напоминание: "));
