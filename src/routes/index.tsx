@@ -87,6 +87,7 @@ import {
   reverseReminderScheduleChanges,
   undoReminderScheduleChanges,
   changeReminderIfCurrent,
+  changeReminderBatchIfCurrent,
   setSelectedNotesPinned,
   noteCardUndoEntries,
   noteCardFieldValue,
@@ -119,7 +120,7 @@ import { pickPdfFile, savePdfFile } from "@/lib/pdf-files";
 import { toast } from "sonner";
 import {inspectWaveFile,receiveWaveNote,shareWaveNote,shareWaveNotes,inspectWaveNotesBundle,receiveWaveNotesBundle,type WaveBundleEntry} from "@/lib/note-transfer";
 import {rewriteNoteAttachmentIds} from "@/lib/note-attachment-refs";
-import {copyPdfMetadata,copyTitleWithSuffix,noteCopySourceMatches,independentCopyFields} from "@/lib/note-copy";
+import {copyPdfMetadata,copyTitleWithSuffix,noteCopySourceMatches,independentCopyFields,validNoteCopyBatch} from "@/lib/note-copy";
 import {NoteListHistory,noteHistoryShortcut,type NoteListAction} from "@/lib/note-list-history";
 import {findReturnedOriginal,returnedNoteComparison,returnedNoteCandidates} from "@/lib/wave-note-conflicts";
 import {noteMatchesSearch,parseNoteQuery,type NoteSearchFilter} from "@/lib/note-search";
@@ -369,10 +370,10 @@ function Index() {
       }
     }catch(error){toast.error(error instanceof Error?error.message:"Не удалось перенести заметки");}
   };
-  const duplicateSelectedNote = async () => {
+  const duplicateSelectedNote = async (count:1|2|3=1) => {
     if(copyLock.current||transferLock.current||!selectedNotes.length||status!=="ready")return;
     if(selectedNotes.length!==selected.size){toast.error("Выбранная заметка удалена. Выберите заметки заново.");return;}
-    if(selectedNotes.length>20){toast.error("За один раз можно создать до 20 копий");return;}
+    if(!validNoteCopyBatch(selectedNotes.length,count)){toast.error("За один раз можно создать до 20 копий; несколько копий одной заметки доступны при одиночном выборе");return;}
     copyLock.current=true;setCopyBusy(true);
     const addedAudioIds:string[]=[],addedImageIds:string[]=[],addedPdfIds:string[]=[];
     try{
@@ -381,6 +382,7 @@ function Index() {
       ]);
       const copies:Note[]=[];
       for(const original of selectedNotes){
+       for(let copyIndex=0;copyIndex<count;copyIndex++){
         const audioMap=new Map<string,string>(),imageMap=new Map<string,string>();
         for(const id of audio.audioIdsInHtml(original.body)){
           const file=await audio.loadAudioFile(id);
@@ -406,10 +408,13 @@ function Index() {
           addedPdfIds.push(copyId);
           await pdf.saveNewPdfFile(copyId,bytes);
         }
-        copies.push({...original,id:copyId,title:copyTitleWithSuffix(original.title," — копия"),
+        const title=count===1?copyTitleWithSuffix(original.title," — копия"):
+          copyTitleWithSuffix(original.title," — копия "+(copyIndex+1));
+        copies.push({...original,id:copyId,title,
           body:rewriteNoteAttachmentIds(original.body,audioMap,imageMap),
           pdf:copyPdfMetadata(original.pdf),
           ...independentCopyFields(original),createdAt:Date.now(),updatedAt:Date.now()});
+       }
       }
       // A folder may be deleted or a source edited while media is copied.
       // Never publish a stale snapshot as if it were the selected current note.
@@ -494,6 +499,14 @@ function Index() {
     reminderWithHistory(()=>changeReminderIfCurrent(id,{at:note.reminderAt,repeat:note.reminderRepeat},
       operation==="clear"?undefined:snoozeReminderTime(operation)),
       operation==="clear"?"Напоминание снято":"Напоминание перенесено");
+  };
+  const selectedReminderCount=selectedNotes.filter(note=>note.reminderAt!==undefined).length;
+  const changeSelectedReminders=(operation:"hour"|"clear")=>{
+    if(selectedNotes.length!==selected.size){toast.error("Выбранная заметка удалена. Выберите заметки заново.");return;}
+    reminderWithHistory(()=>changeReminderBatchIfCurrent(selectedNotes.map(note=>({
+      id:note.id,schedule:{at:note.reminderAt,repeat:note.reminderRepeat}
+    })),operation==="clear"?undefined:snoozeReminderTime(operation)),
+    operation==="clear"?"Снято напоминаний":"Напоминания перенесены на 1 час");
   };
   const finishDueReminder=(note:Note)=>{
     reminderWithHistory(()=>{
@@ -716,6 +729,22 @@ function Index() {
                       {selected.size>0 && <DropdownMenuItem disabled={copyBusy||transferBusy} onClick={()=>void duplicateSelectedNote()} className="min-h-10 gap-2">
                         <Copy className="h-4 w-4"/>{selected.size===1?"Создать копию":"Создать копии выбранных"}
                       </DropdownMenuItem>}
+                      {selected.size===1&&<>
+                        <DropdownMenuItem disabled={copyBusy||transferBusy} onClick={()=>void duplicateSelectedNote(2)} className="min-h-10 gap-2">
+                          <Copy className="h-4 w-4"/>Создать 2 копии
+                        </DropdownMenuItem>
+                        <DropdownMenuItem disabled={copyBusy||transferBusy} onClick={()=>void duplicateSelectedNote(3)} className="min-h-10 gap-2">
+                          <Copy className="h-4 w-4"/>Создать 3 копии
+                        </DropdownMenuItem>
+                      </>}
+                      {selectedReminderCount>0&&<>
+                        <DropdownMenuItem disabled={copyBusy||transferBusy} onClick={()=>changeSelectedReminders("hour")} className="min-h-10 gap-2">
+                          Отложить напоминания на час <span className="ml-auto text-xs text-muted-foreground">{selectedReminderCount}</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem disabled={copyBusy||transferBusy} onClick={()=>changeSelectedReminders("clear")} className="min-h-10 gap-2">
+                          Снять напоминания <span className="ml-auto text-xs text-muted-foreground">{selectedReminderCount}</span>
+                        </DropdownMenuItem>
+                      </>}
                       {selected.size>0 && <DropdownMenuItem aria-label="Поделиться редактируемой заметкой" disabled={transferBusy||copyBusy||selectedNotes.length>10}
                         onClick={()=>void doShareSelected()} className="min-h-10 gap-2">
                         <Share2 className="h-4 w-4"/>{selected.size===1?"Поделиться заметкой":"Поделиться выбранными (.zip)"}
@@ -868,16 +897,16 @@ function Index() {
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold">Напоминания к выполнению ({reminderPreview.overdueTotal})</h2>
                   <button type="button" className="rounded-lg px-2 py-1 text-xs text-primary"
-                    onClick={()=>{setSearchOpen(true);setSearchFilter("overdue");setSearchTerm("");}}>
+                    onClick={()=>{setSearchAllFolders(false);setSearchOpen(true);setSearchFilter("overdue");setSearchTerm("");}}>
                     Показать все
                   </button>
                 </div>
                 <button type="button" className="mb-2 mr-2 rounded-lg border border-border px-3 py-2 text-xs"
-                  onClick={()=>reminderWithHistory(()=>completeOverdueReminders(activeFolder==="all"?"all":[...scopedFolderIds]),"Завершено напоминаний")}>
+                  disabled={copyBusy||transferBusy} onClick={()=>reminderWithHistory(()=>completeOverdueReminders(activeFolder==="all"?"all":[...scopedFolderIds]),"Завершено напоминаний")}>
                   Выполнить все просроченные
                 </button>
                 <button type="button" className="mb-2 rounded-lg border border-border px-3 py-2 text-xs"
-                  onClick={()=>reminderWithHistory(()=>snoozeOverdueReminders(activeFolder==="all"?"all":[...scopedFolderIds],snoozeReminderTime("hour")),"Напоминания перенесены на 1 час")}>
+                  disabled={copyBusy||transferBusy} onClick={()=>reminderWithHistory(()=>snoozeOverdueReminders(activeFolder==="all"?"all":[...scopedFolderIds],snoozeReminderTime("hour")),"Напоминания перенесены на 1 час")}>
                   Отложить все просроченные на 1 час
                 </button>
                 <div className="space-y-2">
@@ -887,7 +916,7 @@ function Index() {
                       <span className="block truncate font-semibold">{note.title}</span>
                       <span className="text-muted-foreground">{reminderLabel(note.reminderAt)}</span>
                     </button>
-                    <select aria-label={"Отложить напоминание: "+note.title}
+                    <select disabled={copyBusy||transferBusy} aria-label={"Отложить напоминание: "+note.title}
                       className="max-w-32 rounded-md border border-border bg-background px-1 py-2 text-xs"
                       defaultValue="" onChange={event=>{
                         const value=event.target.value as ReminderSnooze;
@@ -902,9 +931,9 @@ function Index() {
                       <option value="threeDays">Через 3 дня</option>
                       <option value="week">Через неделю</option>
                     </select>
-                    <button type="button" onClick={()=>finishDueReminder(note)}
+                    <button type="button" disabled={copyBusy||transferBusy} onClick={()=>finishDueReminder(note)}
                       className="rounded-md border border-border px-2 py-2 text-xs">Готово</button>
-                    <button type="button" onClick={()=>changeDueReminder(note.id,"clear")}
+                    <button type="button" disabled={copyBusy||transferBusy} onClick={()=>changeDueReminder(note.id,"clear")}
                       className="rounded-md border border-border px-2 py-2 text-xs">Снять</button>
                   </div>)}
                 </div>
@@ -918,7 +947,7 @@ function Index() {
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold">Скоро напомнить ({reminderPreview.upcomingTotal})</h2>
                   <button type="button" className="rounded-lg px-2 py-1 text-xs text-primary"
-                    onClick={()=>{setSearchOpen(true);setSearchFilter("upcoming");setSearchTerm("");}}>
+                    onClick={()=>{setSearchAllFolders(false);setSearchOpen(true);setSearchFilter("upcoming");setSearchTerm("");}}>
                     Показать все
                   </button>
                 </div>

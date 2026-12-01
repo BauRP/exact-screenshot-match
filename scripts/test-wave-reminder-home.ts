@@ -35,3 +35,8 @@ assert.ok(source.includes("[...dueNotes,...upcomingNotes].find"));
 assert.ok(source.includes("reminderPreview.overdueTotal"));
 assert.ok(source.includes("reminderPreview.upcomingTotal"));
 assert.ok(source.includes("Снять ближайшее напоминание: "));
+
+assert.ok(source.includes('setSearchAllFolders(false);setSearchOpen(true);setSearchFilter("overdue")'));
+assert.ok(source.includes('setSearchAllFolders(false);setSearchOpen(true);setSearchFilter("upcoming")'));
+assert.ok(source.includes('changeSelectedReminders("hour")'));
+assert.ok(source.includes('changeSelectedReminders("clear")'));

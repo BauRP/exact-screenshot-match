@@ -328,6 +328,11 @@ export function splitPageAtCaret(editor:Editor):boolean{
  if(offset<=0||offset>=paragraph.content.size)return false;
  const divider=schema.nodes.wavePageBreak;
  if(!divider)return false;
+ // ProseMirror positions count UTF-16 units. A programmatic selection
+ // inside an emoji must not create two invalid strings on separate pages.
+ const before=paragraph.textBetween(offset-1,offset,"","\uFFFC");
+ const after=paragraph.textBetween(offset,offset+1,"","\uFFFC");
+ if(/[\uD800-\uDBFF]$/.test(before)&&/^[\uDC00-\uDFFF]/.test(after))return false;
  const left=paragraph.copy(paragraph.content.cut(0,offset));
  const right=paragraph.copy(paragraph.content.cut(offset));
  if(!left.type.validContent(left.content)||!right.type.validContent(right.content))return false;
@@ -357,6 +362,27 @@ export function mergeCurrentPageWithPrevious(editor:Editor):boolean{
  const tr=editor.state.tr.delete(pos,pos+divider.nodeSize);
  if(!tr.doc.type.validContent(tr.doc.content))return false;
  editor.view.dispatch(tr.scrollIntoView());
+ return true;
+}
+
+/** Merge a precise number of following pages into the current one. Delete
+ * only top-level markers, backwards in a single undoable transaction.
+ * Never touch nested markers, text, media or the next unselected page. */
+export function mergeFollowingWavePages(editor:Editor,count:2|3):boolean{
+ if(!editor.isEditable||editor.isDestroyed||(count!==2&&count!==3))return false;
+ const {state,view}=editor,{doc,selection}=state;
+ const pages=topLevelPageRanges(doc),index=singleSelectedPageIndex(pages,selection);
+ if(index===undefined||index+count>=pages.length)return false;
+ const markers=pages.slice(index+1,index+count+1).map(p=>({pos:p.start,node:doc.nodeAt(p.start)}));
+ if(markers.some(item=>item.node?.type.name!=="wavePageBreak"))return false;
+ const tr=state.tr;
+ for(let i=markers.length-1;i>=0;i--){
+  const {pos,node}=markers[i];
+  if(!node)return false;
+  tr.delete(pos,pos+node.nodeSize);
+ }
+ if(!tr.doc.type.validContent(tr.doc.content))return false;
+ view.dispatch(tr.scrollIntoView());
  return true;
 }
 

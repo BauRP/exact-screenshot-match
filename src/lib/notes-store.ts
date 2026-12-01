@@ -1052,6 +1052,28 @@ export function undoReminderScheduleChanges(entries:readonly ReminderScheduleCha
  commit({notes:next,hydrated:true,status:"ready",error:null});
  return matched;
 }
+/** Apply a bulk reminder action to precisely the schedules visible when
+ * the user selected them. Reuse the existing atomic history transaction,
+ * including conflict and missing-ID checks. Never restore note content. */
+export function changeReminderBatchIfCurrent(
+ expected:readonly {id:string;schedule:ReminderSchedule}[],nextAt:number|undefined
+):number{
+ ensureReadyForMutation();
+ if(nextAt!==undefined&&validReminderTime(nextAt)!==nextAt)throw Error("Недопустимая дата напоминания");
+ const current=new Map(state.notes.map(note=>[note.id,note]));
+ const ids=new Set<string>();
+ const entries:ReminderScheduleChange[]=[];
+ for(const {id,schedule} of expected){
+  const live=current.get(id);
+  if(ids.has(id)||!live||!sameReminder(reminderSchedule(live),schedule))
+   throw Error("Напоминания уже изменились. Выберите заметки заново.");
+  ids.add(id);
+  if(schedule.at===undefined||schedule.at===nextAt)continue;
+  entries.push({id,before:schedule,after:{at:nextAt,repeat:schedule.repeat}});
+ }
+ return undoReminderScheduleChanges(reverseReminderScheduleChanges(entries));
+}
+
 /** Explicit actions from a reminder card must not overwrite a newer schedule. */
 export function changeReminderIfCurrent(id:string,expected:ReminderSchedule,nextAt:number|undefined):boolean{
  ensureReadyForMutation();

@@ -50,8 +50,29 @@ const undoTwo=db.reminderScheduleChanges(beforeTwo,db.getAllSavedNotes());
 assert.equal(db.undoReminderScheduleChanges(undoTwo),1);
 assert.equal(db.completeNoteReminder(other.id,NaN),false);
 
+// Multi-selection edits the exact reminder snapshots once, with atomic
+// conflict protection even when an unreminded note is part of the selection.
+const selected=[repeat.id,future.id,once.id].map(id=>{
+ const note=db.getNote(id)!;
+ return {id,schedule:{at:note.reminderAt,repeat:note.reminderRepeat}};
+});
+const beforeSelected=db.getAllSavedNotes(),beforeSelectedWrites=writes;
+assert.equal(db.changeReminderBatchIfCurrent(selected,nextTime),2);
+assert.equal(writes,beforeSelectedWrites+1);
+assert.equal(db.getNote(once.id)?.reminderAt,undefined);
+assert.equal(db.getNote(repeat.id)?.reminderRepeat,"daily");
+assert.equal(db.getNote(repeat.id)?.body,"still here");
+assert.throws(()=>db.changeReminderBatchIfCurrent(selected,undefined),/уже изменились/);
+assert.equal(writes,beforeSelectedWrites+1);
+const selectedHistory=db.reminderScheduleChanges(beforeSelected,db.getAllSavedNotes());
+assert.equal(db.undoReminderScheduleChanges(selectedHistory),2);
+assert.equal(db.getNote(future.id)?.reminderAt,now+20000);
+assert.throws(()=>db.changeReminderBatchIfCurrent([...selected,selected[0]],nextTime),/уже изменились/);
+assert.throws(()=>db.changeReminderBatchIfCurrent([{id:"missing",schedule:{at:due,repeat:undefined}}],nextTime),/уже изменились/);
 const prev=raw.get("sn.notes.v1");
 fail=true;
-assert.throws(()=>db.completeOverdueReminders("other",now),/Unable to save notes/);
+assert.throws(()=>db.changeReminderBatchIfCurrent(selected,nextTime),/Unable to save notes/);
+assert.equal(raw.get("sn.notes.v1"),prev);
+assert.throws(()=>db.completeOverdueReminders("other",now),/Unable to save notes|Writes are blocked/);
 assert.equal(raw.get("sn.notes.v1"),prev);
 console.log("Bulk reminder completion respects folders, recurrence, and atomic storage failures");

@@ -30,3 +30,10 @@ export function noteCopySourceMatches(original:Note,live:Note|undefined):boolean
 export function independentCopyFields(original:Note):Pick<Note,"originId"|"manualOrder"|"style">{
  return {originId:undefined,manualOrder:undefined,style:original.style?{...original.style}:undefined};
 }
+
+/** Multiple copies of one note share the same atomic publication limit as
+ * bulk duplication, with no partial success or silently truncated selection. */
+export function validNoteCopyBatch(sourceCount:number,count:number):boolean{
+ return Number.isSafeInteger(sourceCount)&&sourceCount>0&&
+  (count===1||((count===2||count===3)&&sourceCount===1))&&sourceCount*count<=20;
+}

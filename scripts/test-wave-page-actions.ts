@@ -4,7 +4,7 @@ import {Schema} from "@tiptap/pm/model";
 import {EditorState,TextSelection,NodeSelection} from "@tiptap/pm/state";
 import {history,undo,redo} from "@tiptap/pm/history";
 import {noteCurrentPage} from "../src/lib/note-outline";
-import {duplicateCurrentPage,moveCurrentPage,moveCurrentPageToIndex,topLevelPageRanges,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithNext,removeAllEmptyPages,removeEmptyCurrentPage,isEmptyPageBody,splitPageAtCaret,splitPageBeforeBlock,pageCopyLabel} from "../src/lib/wave-page-actions";
+import {duplicateCurrentPage,moveCurrentPage,moveCurrentPageToIndex,topLevelPageRanges,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithNext,mergeFollowingWavePages,removeAllEmptyPages,removeEmptyCurrentPage,isEmptyPageBody,splitPageAtCaret,splitPageBeforeBlock,pageCopyLabel} from "../src/lib/wave-page-actions";
 const schema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},wavePageBreak:{group:"block",atom:true,attrs:{label:{default:""}}},waveFold:{group:"block",content:"block+"},text:{group:"inline"}},marks:{}});
 const p=(s:string)=>schema.nodes.paragraph.create(null,schema.text(s));
 const page=(s:string)=>schema.nodes.wavePageBreak.create({label:s});
@@ -425,3 +425,29 @@ grouped=grouped.apply(grouped.tr.setSelection(TextSelection.create(grouped.doc,g
 const unchangedGroup=grouped.doc;
 assert.equal(splitPageBeforeBlock(groupedEditor),false);
 assert.ok(grouped.doc.eq(unchangedGroup));
+
+// Multiple page merges remove only the chosen top-level dividers and can
+// be undone in one operation. Nested dividers and later pages stay intact.
+const multiDoc=schema.nodes.doc.create(null,[p("A"),page("B"),p("B"),page("C"),
+ schema.nodes.waveFold.create(null,[page("nested"),p("C")]),page("D"),p("D"),page("E"),p("E")]);
+let multiState=EditorState.create({schema,doc:multiDoc,plugins:[history()]});
+let multiWrites=0;
+const multiEditor={isEditable:true,isDestroyed:false,get state(){return multiState;},view:{dispatch(tr:any){multiWrites++;multiState=multiState.apply(tr);}}} as any;
+assert.equal(mergeFollowingWavePages(multiEditor,2),true);
+assert.equal(multiWrites,1);
+assert.equal(topLevelPageRanges(multiState.doc).length,3);
+assert.equal(multiState.doc.textContent,"ABCDE");
+assert.equal(multiState.doc.child(2).firstChild?.attrs.label,"nested");
+assert.equal(undo(multiState,tr=>{multiState=multiState.apply(tr);}),true);
+assert.ok(multiState.doc.eq(multiDoc));
+assert.equal(redo(multiState,tr=>{multiState=multiState.apply(tr);}),true);
+assert.equal(mergeFollowingWavePages(multiEditor,3),false);
+assert.equal(multiWrites,1);
+let emojiState=EditorState.create({schema,doc:schema.nodes.doc.create(null,[p("A😀B")])});
+const emojiEditor={isEditable:true,isDestroyed:false,get state(){return emojiState;},view:{dispatch(tr:any){emojiState=emojiState.apply(tr);}}} as any;
+emojiState=emojiState.apply(emojiState.tr.setSelection(TextSelection.create(emojiState.doc,3)));
+assert.equal(splitPageAtCaret(emojiEditor),false);
+assert.equal(emojiState.doc.textContent,"A😀B");
+emojiState=emojiState.apply(emojiState.tr.setSelection(TextSelection.create(emojiState.doc,4)));
+assert.equal(splitPageAtCaret(emojiEditor),true);
+assert.equal(emojiState.doc.textContent,"A😀B");

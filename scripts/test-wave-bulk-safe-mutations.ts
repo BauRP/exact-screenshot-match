@@ -55,7 +55,7 @@ assert.ok(home.includes('undoNoteCardChanges(field,entries)'));
 
 // Multi-step history survives toast expiry. Field-only undo preserves edits.
 import {NoteListHistory,noteHistoryShortcut} from "../src/lib/note-list-history";
-import {noteCopySourceMatches} from "../src/lib/note-copy";
+import {noteCopySourceMatches,validNoteCopyBatch} from "../src/lib/note-copy";
 fail=false;
 const h=new NoteListHistory();
 const c=db.createNote({title:"Original",body:"<p>keep</p>",folderId:"all"});
@@ -192,3 +192,9 @@ assert.equal(failedHistory.undoLabel,"color");
 assert.throws(()=>db.createNote({title:"blocked"}),/Writes are blocked/);
 assert.equal(storage.get("sn.notes.v1"),saved);
 assert.notEqual(saved,beforeFailed);
+
+assert.equal(validNoteCopyBatch(1,2),true);
+assert.equal(validNoteCopyBatch(1,3),true);
+assert.equal(validNoteCopyBatch(20,1),true);
+for(const [sources,count] of [[0,1],[21,1],[2,2],[1,0],[1,4],[1,1.5]])
+ assert.equal(validNoteCopyBatch(sources,count),false);

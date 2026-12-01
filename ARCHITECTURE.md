@@ -3,9 +3,9 @@
 **Актуально на:** 2026-12-01 (подтверждённая база; новые пакеты см. PROGRESS.md)  
 **Репозиторий:** BauRP/exact-screenshot-match  
 **Рабочая ветка:** chatgpt/super-notes-stability-20261025  
-**Последний подтверждённый код:** ad6fec4e61fd474d377b677ba35a7215498fc4a4  
-**Последняя подтверждённая APK-сборка:** [№1163 — completed/success, 163/163 шагов](https://github.com/BauRP/exact-screenshot-match/actions/runs/46645167941)  
-**Подтверждённая оценка 36 направлений:** **86,93%**. Это оценка готовности программного кода, не телефонная приёмка. Полная таблица: [docs/wave-notes-feature-progress.md](docs/wave-notes-feature-progress.md).
+**Последний подтверждённый код:** bff595989b081156b5aaedbeed7b2145b3841e81  
+**Последняя подтверждённая APK-сборка:** [№1164 — completed/success, 163/163 шагов](https://github.com/BauRP/exact-screenshot-match/actions/runs/46648834737)  
+**Подтверждённая оценка 36 направлений:** **87,10%**. Это оценка готовности программного кода, не телефонная приёмка. Полная таблица: [docs/wave-notes-feature-progress.md](docs/wave-notes-feature-progress.md).
 
 > Этот документ описывает фактическую архитектуру исходников, а не только первоначальный план. Актуальные открытые задачи, историю изменений, риски и точку передачи см. в начале корневого PROGRESS.md. Постоянные правила разработки — AGENTS2.md. Корневой AGENTS.md принадлежит Lovable и не должен переписываться.
 
@@ -302,3 +302,9 @@ For the exact current stop point, prioritized open list, three-question transfer
 - NoteCard получает onPin через NotesGrid, только вне массового выделения; Index проверяет исходный pin и использует атомарное закрепление с NoteCardChange. PDF favorite не меняется, общая геометрия карточек/слотов сохранена.
 - reminderHomePreview возвращает полные счётчики и ограниченный список; перенос/снятие ближайших напоминаний используют тот же guarded schedule mutation и историю.
 - independentCopyFields сбрасывает originId/manualOrder только новой локальной копии и копирует стиль, PDF metadata и новые media ID по прежним правилам. Схема хранения не меняется.
+
+### Групповые напоминания, копии и страницы от 01.12.2026 (новый пакет до подтверждения CI)
+
+- changeReminderBatchIfCurrent сверяет все исходные расписания и ID, затем применяет обратные ReminderScheduleChange через одну durable запись, включая Undo/Redo. Переход из reminder preview в поиск сохраняет scope.
+- validNoteCopyBatch ограничивает отдельный пакет 20 записями; 2/3 копии допустимы для одного источника. Для каждой копии создаются новые ID и бинарники, публикация общей пачки после сверки исходников.
+- mergeFollowingWavePages удаляет только 2/3 непосредственно следующие верхнеуровневые divider в одной транзакции; splitPageAtCaret отклоняет разрез суррогатной пары. Схема хранения и native ads не меняются.
