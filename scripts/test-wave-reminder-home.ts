@@ -40,3 +40,7 @@ assert.ok(source.includes('setSearchAllFolders(false);setSearchOpen(true);setSea
 assert.ok(source.includes('setSearchAllFolders(false);setSearchOpen(true);setSearchFilter("upcoming")'));
 assert.ok(source.includes('changeSelectedReminders("hour")'));
 assert.ok(source.includes('changeSelectedReminders("clear")'));
+
+assert.ok(source.includes('changeSelectedReminders("tomorrow")'));
+assert.ok(source.includes('changeSelectedReminders("week")'));
+assert.ok(source.includes('changeSelectedReminders("complete")'));

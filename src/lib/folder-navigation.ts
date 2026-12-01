@@ -112,3 +112,25 @@ export function parentFolderMoves(folders:readonly Folder[],notes:readonly {id:s
  }
  return moves;
 }
+
+/** Expand a single folder branch, keeping other collapsed branches untouched.
+ * Iterative traversal also terminates on corrupted cyclic parent links. */
+export function expandFolderBranch(folders:readonly Folder[],collapsed:ReadonlySet<string>,root:string):Set<string>{
+ const next=new Set(collapsed);
+ if(!folders.some(folder=>folder.id===root))return next;
+ const children=new Map<string,string[]>();
+ for(const folder of folders){
+  if(folder.id==="all"||folder.id===folderParent(folder))continue;
+  const parent=folderParent(folder),list=children.get(parent)??[];
+  list.push(folder.id);children.set(parent,list);
+ }
+ const pending=[root],visited=new Set<string>();
+ while(pending.length){
+  const id=pending.pop()!;
+  if(visited.has(id))continue;
+  visited.add(id);next.delete(id);
+  for(const child of children.get(id)??[])pending.push(child);
+ }
+ for(const ancestor of folderAncestors(folders,root))next.delete(ancestor.id);
+ return next;
+}

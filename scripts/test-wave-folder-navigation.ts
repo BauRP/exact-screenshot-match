@@ -1,6 +1,6 @@
 import {strict as assert} from "node:assert";
 import {readFileSync} from "node:fs";
-import {folderDisplayPath,folderNavigationRows} from "../src/lib/folder-navigation";
+import {folderDisplayPath,folderNavigationRows,expandFolderBranch} from "../src/lib/folder-navigation";
 import type {Folder} from "../src/lib/folders-store";
 const folders:Folder[]=[
  {id:"all",name:"Все",system:true},
@@ -109,3 +109,10 @@ assert.ok(editor.includes("resolveEditorPlacement(initial,getNote(id),placement)
 assert.ok(editor.includes("folderExists(placement.folderId)"));
 assert.ok(editor.includes("aria-pressed={pinned}"));
 assert.ok(home.includes('+" к переносу"'));
+
+const collapsed=new Set(["work","a","b","c","d"]);
+assert.deepEqual([...expandFolderBranch(folders,collapsed,"a")],["c","d"]);
+assert.deepEqual([...collapsed],["work","a","b","c","d"]);
+assert.deepEqual([...expandFolderBranch(folders,collapsed,"missing")],[...collapsed]);
+assert.deepEqual([...expandFolderBranch(cyclic,new Set(["x","y","other"]),"x")],["other"]);
+assert.ok(home.includes("expandFolderBranch(folders,current,activeFolder)"));

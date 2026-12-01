@@ -55,7 +55,7 @@ assert.ok(home.includes('undoNoteCardChanges(field,entries)'));
 
 // Multi-step history survives toast expiry. Field-only undo preserves edits.
 import {NoteListHistory,noteHistoryShortcut} from "../src/lib/note-list-history";
-import {noteCopySourceMatches,validNoteCopyBatch} from "../src/lib/note-copy";
+import {noteCopySourceMatches,validNoteCopyBatch,reserveNoteCopyTitle} from "../src/lib/note-copy";
 fail=false;
 const h=new NoteListHistory();
 const c=db.createNote({title:"Original",body:"<p>keep</p>",folderId:"all"});
@@ -198,3 +198,11 @@ assert.equal(validNoteCopyBatch(1,3),true);
 assert.equal(validNoteCopyBatch(20,1),true);
 for(const [sources,count] of [[0,1],[21,1],[2,2],[1,0],[1,4],[1,1.5]])
  assert.equal(validNoteCopyBatch(sources,count),false);
+
+const titles=new Set(["План","План — копия","План — копия 2"]);
+assert.equal(reserveNoteCopyTitle("План","План — копия",titles),"План — копия 3");
+assert.equal(reserveNoteCopyTitle("План","План — копия",titles),"План — копия 4");
+assert.equal(reserveNoteCopyTitle("План","План — копия 1",titles),"План — копия 1");
+const longTitle="Я".repeat(250);
+assert.equal(reserveNoteCopyTitle(longTitle,longTitle,new Set([longTitle])),longTitle);
+assert.ok(home.includes("reserveNoteCopyTitle(selectedNotes[Math.floor(index/count)].title,copy.title,titles)"));

@@ -88,3 +88,11 @@ export function retainFolderResultSelection<T extends {id:string}>(selected:Read
  const allowed=new Set(results.map(note=>note.id));
  return new Set([...selected].filter(id=>allowed.has(id)));
 }
+
+/** Find the pages containing selected notes in the current results.
+ * IDs outside the active folder/filter are deliberately ignored. */
+export function selectedFolderPages<T extends {id:string}>(selected:ReadonlySet<string>,results:readonly T[],size:FolderNotePageSize):number[]{
+ const valid=validFolderNotePageSize(size),found=new Set<number>();
+ results.forEach((note,index)=>{if(selected.has(note.id))found.add(Math.floor(index/valid)+1);});
+ return [...found];
+}

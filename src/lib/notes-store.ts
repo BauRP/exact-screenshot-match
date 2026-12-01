@@ -1074,6 +1074,27 @@ export function changeReminderBatchIfCurrent(
  return undoReminderScheduleChanges(reverseReminderScheduleChanges(entries));
 }
 
+/** Complete only selected due reminders. Future reminders remain unchanged;
+ * recurring ones advance from their own original local appointment. */
+export function completeSelectedRemindersIfCurrent(
+ expected:readonly {id:string;schedule:ReminderSchedule}[],now=Date.now()
+):number{
+ ensureReadyForMutation();
+ if(!Number.isFinite(now))return 0;
+ const current=new Map(state.notes.map(note=>[note.id,note]));
+ const ids=new Set<string>(),entries:ReminderScheduleChange[]=[];
+ for(const {id,schedule} of expected){
+  const live=current.get(id);
+  if(ids.has(id)||!live||!sameReminder(reminderSchedule(live),schedule))
+   throw Error("Напоминания уже изменились. Выберите заметки заново.");
+  ids.add(id);
+  if(schedule.at===undefined||validReminderTime(schedule.at)!==schedule.at||schedule.at>now)continue;
+  const at=schedule.repeat?nextRecurringReminder(schedule.at,schedule.repeat,now):undefined;
+  entries.push({id,before:schedule,after:{at,repeat:schedule.repeat}});
+ }
+ return undoReminderScheduleChanges(reverseReminderScheduleChanges(entries));
+}
+
 /** Explicit actions from a reminder card must not overwrite a newer schedule. */
 export function changeReminderIfCurrent(id:string,expected:ReminderSchedule,nextAt:number|undefined):boolean{
  ensureReadyForMutation();

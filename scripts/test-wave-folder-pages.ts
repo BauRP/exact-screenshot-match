@@ -1,6 +1,6 @@
 import {strict as assert} from "node:assert";
 import {readFileSync} from "node:fs";
-import {folderPageForAnchor,selectFolderPage,paginateFolderNotes,validFolderNotePageSize,readFolderNotePageSize,saveFolderNotePageSize,readRememberedFolderPage,rememberFolderPage} from "../src/lib/folder-note-pages";
+import {folderPageForAnchor,selectFolderPage,selectedFolderPages,paginateFolderNotes,validFolderNotePageSize,readFolderNotePageSize,saveFolderNotePageSize,readRememberedFolderPage,rememberFolderPage} from "../src/lib/folder-note-pages";
 const notes=Array.from({length:30},(_,i)=>({id:"n"+i,body:"private-"+i}));
 const first=paginateFolderNotes(notes,1);
 assert.deepEqual(first.items.map(n=>n.id),notes.slice(0,12).map(n=>n.id));
@@ -71,3 +71,11 @@ assert.equal(allResults.size,31);
 assert.deepEqual([...selectFolderPage(allResults,notes,false)],["outside"]);
 assert.ok(ui.includes("Выбрать все результаты"));
 assert.ok(ui.includes("Снять выбор результатов"));
+
+assert.deepEqual(selectedFolderPages(new Set(["n0","n13","n29","missing"]),notes,12),[1,2,3]);
+assert.deepEqual(selectedFolderPages(new Set(["n0","n13","n29"]),notes.slice(12),12),[1,2]);
+assert.deepEqual(selectedFolderPages(new Set(["n0","n13","n29"]),notes,24),[1,2]);
+assert.deepEqual(selectedFolderPages(new Set(["missing"]),notes,12),[]);
+assert.ok(ui.includes('aria-label="Следующая страница с выбранными заметками"'));
+assert.ok(ui.includes('aria-label="Предыдущая страница с выбранными заметками"'));
+assert.ok(ui.includes("Вне результатов выбрано"));

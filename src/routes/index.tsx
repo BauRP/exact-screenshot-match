@@ -51,8 +51,8 @@ import {
 import { Input } from "@/components/ui/input";
 import {Sheet,SheetContent,SheetHeader,SheetTitle} from "@/components/ui/sheet";
 import {noteCountsByFolder} from "@/lib/folder-tree-counts";
-import {folderNavigationRows,folderDisplayPath,folderNavigationQuery,parentFolderMoves} from "@/lib/folder-navigation";
-import {folderPageForAnchor,selectFolderPage,folderSelectionSummary,retainFolderResultSelection,paginateFolderNotes,readFolderNotePageSize,saveFolderNotePageSize,readRememberedFolderPage,rememberFolderPage,FOLDER_NOTE_PAGE_SIZES,type FolderNotePageSize} from "@/lib/folder-note-pages";
+import {folderNavigationRows,folderDisplayPath,folderNavigationQuery,parentFolderMoves,expandFolderBranch} from "@/lib/folder-navigation";
+import {folderPageForAnchor,selectFolderPage,folderSelectionSummary,retainFolderResultSelection,selectedFolderPages,paginateFolderNotes,readFolderNotePageSize,saveFolderNotePageSize,readRememberedFolderPage,rememberFolderPage,FOLDER_NOTE_PAGE_SIZES,type FolderNotePageSize} from "@/lib/folder-note-pages";
 import {
   addFolder,
   deleteFolder,
@@ -88,6 +88,7 @@ import {
   undoReminderScheduleChanges,
   changeReminderIfCurrent,
   changeReminderBatchIfCurrent,
+  completeSelectedRemindersIfCurrent,
   setSelectedNotesPinned,
   noteCardUndoEntries,
   noteCardFieldValue,
@@ -120,7 +121,7 @@ import { pickPdfFile, savePdfFile } from "@/lib/pdf-files";
 import { toast } from "sonner";
 import {inspectWaveFile,receiveWaveNote,shareWaveNote,shareWaveNotes,inspectWaveNotesBundle,receiveWaveNotesBundle,type WaveBundleEntry} from "@/lib/note-transfer";
 import {rewriteNoteAttachmentIds} from "@/lib/note-attachment-refs";
-import {copyPdfMetadata,copyTitleWithSuffix,noteCopySourceMatches,independentCopyFields,validNoteCopyBatch} from "@/lib/note-copy";
+import {copyPdfMetadata,copyTitleWithSuffix,noteCopySourceMatches,independentCopyFields,validNoteCopyBatch,reserveNoteCopyTitle} from "@/lib/note-copy";
 import {NoteListHistory,noteHistoryShortcut,type NoteListAction} from "@/lib/note-list-history";
 import {findReturnedOriginal,returnedNoteComparison,returnedNoteCandidates} from "@/lib/wave-note-conflicts";
 import {noteMatchesSearch,parseNoteQuery,type NoteSearchFilter} from "@/lib/note-search";
@@ -423,6 +424,21 @@ function Index() {
         if(!noteCopySourceMatches(original,live)||!folderExists(original.folderId??"all"))
           throw Error("Исходная заметка или папка изменилась. Повторите копирование.");
       }
+      // Resolve copy labels against the live destination folder immediately
+      // before publication. Keep long source titles intact.
+      const occupied=new Map<string,Set<string>>();
+      for(const saved of getAllSavedNotes()){
+        const folder=saved.folderId??"all";
+        let titles=occupied.get(folder);
+        if(!titles){titles=new Set();occupied.set(folder,titles);}
+        titles.add(saved.title);
+      }
+      copies.forEach((copy,index)=>{
+        const folder=copy.folderId??"all";
+        let titles=occupied.get(folder);
+        if(!titles){titles=new Set();occupied.set(folder,titles);}
+        copy.title=reserveNoteCopyTitle(selectedNotes[Math.floor(index/count)].title,copy.title,titles);
+      });
       createNotesBatch(copies);
       setSelected(new Set());
       toast.success(copies.length===1?"Независимая копия создана":"Создано копий: "+copies.length);
@@ -454,6 +470,10 @@ function Index() {
 
   const pagedNotes=useMemo(()=>paginateFolderNotes(filteredNotes,folderPage,folderPageSize),[filteredNotes,folderPage,folderPageSize]);
   const selectionSummary=useMemo(()=>folderSelectionSummary(selected,filteredNotes,pagedNotes.items),[selected,filteredNotes,pagedNotes.items]);
+  const selectedPages=useMemo(()=>selectedFolderPages(selected,filteredNotes,folderPageSize),[selected,filteredNotes,folderPageSize]);
+  const earlierSelectedPages=selectedPages.filter(page=>page<pagedNotes.page);
+  const previousSelectedPage=earlierSelectedPages[earlierSelectedPages.length-1];
+  const nextSelectedPage=selectedPages.find(page=>page>pagedNotes.page);
   const drawerSearching=Boolean(folderNavigationQuery(drawerQuery));
   // When the final page disappears after moving/deleting notes, clamp the
   // actual page state as well as its displayed slice. Do not clamp while
@@ -501,12 +521,19 @@ function Index() {
       operation==="clear"?"Напоминание снято":"Напоминание перенесено");
   };
   const selectedReminderCount=selectedNotes.filter(note=>note.reminderAt!==undefined).length;
-  const changeSelectedReminders=(operation:"hour"|"clear")=>{
+  const selectedDueCount=selectedNotes.filter(note=>note.reminderAt!==undefined&&note.reminderAt<=reminderMinute*60000).length;
+  const changeSelectedReminders=(operation:"hour"|"tomorrow"|"week"|"complete"|"clear")=>{
     if(selectedNotes.length!==selected.size){toast.error("Выбранная заметка удалена. Выберите заметки заново.");return;}
-    reminderWithHistory(()=>changeReminderBatchIfCurrent(selectedNotes.map(note=>({
+    const expected=selectedNotes.map(note=>({
       id:note.id,schedule:{at:note.reminderAt,repeat:note.reminderRepeat}
-    })),operation==="clear"?undefined:snoozeReminderTime(operation)),
-    operation==="clear"?"Снято напоминаний":"Напоминания перенесены на 1 час");
+    }));
+    if(operation==="complete"){
+      reminderWithHistory(()=>completeSelectedRemindersIfCurrent(expected),"Выполнено напоминаний");
+      return;
+    }
+    reminderWithHistory(()=>changeReminderBatchIfCurrent(expected,
+      operation==="clear"?undefined:snoozeReminderTime(operation)),
+      operation==="clear"?"Снято напоминаний":"Перенесено напоминаний");
   };
   const finishDueReminder=(note:Note)=>{
     reminderWithHistory(()=>{
@@ -741,6 +768,15 @@ function Index() {
                         <DropdownMenuItem disabled={copyBusy||transferBusy} onClick={()=>changeSelectedReminders("hour")} className="min-h-10 gap-2">
                           Отложить напоминания на час <span className="ml-auto text-xs text-muted-foreground">{selectedReminderCount}</span>
                         </DropdownMenuItem>
+                        <DropdownMenuItem disabled={copyBusy||transferBusy} onClick={()=>changeSelectedReminders("tomorrow")} className="min-h-10 gap-2">
+                          Перенести на завтра 09:00
+                        </DropdownMenuItem>
+                        <DropdownMenuItem disabled={copyBusy||transferBusy} onClick={()=>changeSelectedReminders("week")} className="min-h-10 gap-2">
+                          Перенести на следующую неделю
+                        </DropdownMenuItem>
+                        {selectedDueCount>0&&<DropdownMenuItem disabled={copyBusy||transferBusy} onClick={()=>changeSelectedReminders("complete")} className="min-h-10 gap-2">
+                          Выполнить просроченные <span className="ml-auto text-xs text-muted-foreground">{selectedDueCount}</span>
+                        </DropdownMenuItem>}
                         <DropdownMenuItem disabled={copyBusy||transferBusy} onClick={()=>changeSelectedReminders("clear")} className="min-h-10 gap-2">
                           Снять напоминания <span className="ml-auto text-xs text-muted-foreground">{selectedReminderCount}</span>
                         </DropdownMenuItem>
@@ -882,7 +918,14 @@ function Index() {
           className="mx-auto w-full min-h-0 max-w-xl flex-1 overflow-y-auto overscroll-contain px-4 pb-5 pt-4 [-webkit-overflow-scrolling:touch]"
           style={{ marginBottom: "var(--wave-bottom-nav-occlusion, 104px)" }}
         >
-          {searchOpen ? <p className="py-8 text-center text-sm text-muted-foreground">Совпадений не найдено</p> : <NativeAdCard slotKey="home-first" />}
+          {searchOpen ? <>
+            <p className="py-8 text-center text-sm text-muted-foreground">Совпадений не найдено</p>
+            {selected.size>0&&<div className="flex flex-wrap items-center justify-center gap-2 text-xs">
+              <span aria-live="polite">Вне результатов выбрано: {selected.size}</span>
+              <button type="button" className="rounded-md border border-border px-3 py-2"
+                onClick={()=>setSelected(new Set())}>Снять всё ({selected.size})</button>
+            </div>}
+          </> : <NativeAdCard slotKey="home-first" />}
         </main>
       ) : (
         <main ref={notesViewportRef} className="mx-auto w-full min-h-0 max-w-xl flex-1 overflow-y-auto overscroll-contain px-4 pb-5 pt-4 [-webkit-overflow-scrolling:touch]" style={{ marginBottom: "var(--wave-bottom-nav-occlusion, 104px)" }}>
@@ -992,6 +1035,12 @@ function Index() {
                 {selected.size>0&&<button type="button" className="rounded-md border border-border px-2 py-1.5"
                   onClick={()=>setSelected(new Set())}>Снять всё ({selected.size})</button>}
                 {selected.size>0&&<span aria-live="polite" className="text-muted-foreground">Всего выбрано: {selected.size} · на странице: {selectionSummary.onPage}{selectionSummary.otherPages>0?" · на других страницах: "+selectionSummary.otherPages:""}{selectionSummary.outsideResults>0?" · вне результатов: "+selectionSummary.outsideResults:""}</span>}
+                {previousSelectedPage!==undefined&&<button type="button" aria-label="Предыдущая страница с выбранными заметками"
+                  className="rounded-md border border-border px-2 py-1.5"
+                  onClick={()=>changeFolderPage(previousSelectedPage)}>← Выбранные: {previousSelectedPage}</button>}
+                {nextSelectedPage!==undefined&&<button type="button" aria-label="Следующая страница с выбранными заметками"
+                  className="rounded-md border border-border px-2 py-1.5"
+                  onClick={()=>changeFolderPage(nextSelectedPage)}>Выбранные: {nextSelectedPage} →</button>}
                 {selectionSummary.outsideResults>0&&<button type="button" className="rounded-md border border-border px-2 py-1.5"
                   onClick={()=>setSelected(current=>retainFolderResultSelection(current,filteredNotes))}>Снять выбор вне результатов</button>}
               </div>}
@@ -1025,9 +1074,11 @@ function Index() {
                 setActiveFolder(folders.some(folder=>folder.id===parent)?parent:"all");
                 setDrawerOpen(false);setDrawerQuery("");
               }}>↑ Родительская папка</button>}
-            <div className="flex gap-2 text-xs">
+            <div className="flex flex-wrap gap-2 text-xs">
               <button type="button" className="rounded-lg border px-3 py-2 disabled:opacity-40" disabled={drawerSearching} onClick={()=>setDrawerCollapsed(new Set(folders.filter(f=>f.id!=="all").map(f=>f.id)))}>Свернуть все</button>
               <button type="button" className="rounded-lg border px-3 py-2 disabled:opacity-40" disabled={drawerSearching} onClick={()=>setDrawerCollapsed(new Set())}>Развернуть все</button>
+              {activeFolder!=="all"&&<button type="button" className="rounded-lg border px-3 py-2 disabled:opacity-40" disabled={drawerSearching}
+                onClick={()=>setDrawerCollapsed(current=>expandFolderBranch(folders,current,activeFolder))}>Развернуть ветку</button>}
             </div>
           </div>
           <nav aria-label="Дерево папок" className="mt-3 min-h-0 flex-1 space-y-1 overflow-y-auto">

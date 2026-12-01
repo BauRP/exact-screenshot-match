@@ -69,6 +69,26 @@ assert.equal(db.undoReminderScheduleChanges(selectedHistory),2);
 assert.equal(db.getNote(future.id)?.reminderAt,now+20000);
 assert.throws(()=>db.changeReminderBatchIfCurrent([...selected,selected[0]],nextTime),/уже изменились/);
 assert.throws(()=>db.changeReminderBatchIfCurrent([{id:"missing",schedule:{at:due,repeat:undefined}}],nextTime),/уже изменились/);
+// Complete only the selected due schedules, not other overdue notes or future reminders.
+const dueOne=db.createNote({title:"Due one",body:"keep",folderId:"work",reminderAt:due});
+const dueRepeat=db.createNote({title:"Due repeat",body:"keep repeat",folderId:"work",reminderAt:due,reminderRepeat:"daily"});
+const untouched=db.createNote({title:"Untouched",body:"keep other",folderId:"work",reminderAt:due});
+const completion=[dueOne.id,dueRepeat.id,future.id].map(id=>{
+ const n=db.getNote(id)!;return {id,schedule:{at:n.reminderAt,repeat:n.reminderRepeat}};
+});
+const beforeCompletion=db.getAllSavedNotes(),completionWrites=writes;
+assert.equal(db.completeSelectedRemindersIfCurrent(completion,now),2);
+assert.equal(writes,completionWrites+1);
+assert.equal(db.getNote(dueOne.id)?.reminderAt,undefined);
+assert.ok((db.getNote(dueRepeat.id)?.reminderAt??0)>now);
+assert.equal(db.getNote(dueRepeat.id)?.reminderRepeat,"daily");
+assert.equal(db.getNote(future.id)?.reminderAt,now+20000);
+assert.equal(db.getNote(untouched.id)?.reminderAt,due);
+assert.throws(()=>db.completeSelectedRemindersIfCurrent(completion,now),/уже изменились/);
+assert.equal(writes,completionWrites+1);
+assert.equal(db.undoReminderScheduleChanges(db.reminderScheduleChanges(beforeCompletion,db.getAllSavedNotes())),2);
+assert.equal(db.getNote(dueRepeat.id)?.reminderAt,due);
+assert.equal(db.getNote(dueOne.id)?.body,"keep");
 const prev=raw.get("sn.notes.v1");
 fail=true;
 assert.throws(()=>db.changeReminderBatchIfCurrent(selected,nextTime),/Unable to save notes/);

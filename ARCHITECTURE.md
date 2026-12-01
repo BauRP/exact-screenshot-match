@@ -3,9 +3,9 @@
 **Актуально на:** 2026-12-01 (подтверждённая база; новые пакеты см. PROGRESS.md)  
 **Репозиторий:** BauRP/exact-screenshot-match  
 **Рабочая ветка:** chatgpt/super-notes-stability-20261025  
-**Последний подтверждённый код:** bff595989b081156b5aaedbeed7b2145b3841e81  
-**Последняя подтверждённая APK-сборка:** [№1164 — completed/success, 163/163 шагов](https://github.com/BauRP/exact-screenshot-match/actions/runs/46648834737)  
-**Подтверждённая оценка 36 направлений:** **87,10%**. Это оценка готовности программного кода, не телефонная приёмка. Полная таблица: [docs/wave-notes-feature-progress.md](docs/wave-notes-feature-progress.md).
+**Последний подтверждённый код:** 1446601b49bbf39a2fe8488c1bb7cd6e0bf7b4ff  
+**Последняя подтверждённая APK-сборка:** [№1165 — completed/success, 163/163 шагов](https://github.com/BauRP/exact-screenshot-match/actions/runs/46654103880)  
+**Подтверждённая оценка 36 направлений:** **87,26%**. Это оценка готовности программного кода, не телефонная приёмка. Полная таблица: [docs/wave-notes-feature-progress.md](docs/wave-notes-feature-progress.md).
 
 > Этот документ описывает фактическую архитектуру исходников, а не только первоначальный план. Актуальные открытые задачи, историю изменений, риски и точку передачи см. в начале корневого PROGRESS.md. Постоянные правила разработки — AGENTS2.md. Корневой AGENTS.md принадлежит Lovable и не должен переписываться.
 
@@ -308,3 +308,9 @@ For the exact current stop point, prioritized open list, three-question transfer
 - changeReminderBatchIfCurrent сверяет все исходные расписания и ID, затем применяет обратные ReminderScheduleChange через одну durable запись, включая Undo/Redo. Переход из reminder preview в поиск сохраняет scope.
 - validNoteCopyBatch ограничивает отдельный пакет 20 записями; 2/3 копии допустимы для одного источника. Для каждой копии создаются новые ID и бинарники, публикация общей пачки после сверки исходников.
 - mergeFollowingWavePages удаляет только 2/3 непосредственно следующие верхнеуровневые divider в одной транзакции; splitPageAtCaret отклоняет разрез суррогатной пары. Схема хранения и native ads не меняются.
+
+### Выбранные напоминания, имена копий и навигация от 01.12.2026 (до подтверждения CI нового пакета)
+
+- completeSelectedRemindersIfCurrent проверяет все ID и снимки расписания; завершает только просроченные, повторяемые рассчитывает по исходной дате. Единый существующий ReminderScheduleChange transaction сохраняет историю.
+- reserveNoteCopyTitle использует Set имён по папкам, построенный из live notes непосредственно перед createNotesBatch; не обрезает длинные названия и не меняет идентичность копии.
+- selectedFolderPages вычисляет страницы выбранных ID из текущих отфильтрованных результатов, expandFolderBranch раскрывает только выбранную ветвь и её предков с защитой от циклов. Выбор, данные, PDF runs и native ads не меняются.

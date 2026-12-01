@@ -37,3 +37,18 @@ export function validNoteCopyBatch(sourceCount:number,count:number):boolean{
  return Number.isSafeInteger(sourceCount)&&sourceCount>0&&
   (count===1||((count===2||count===3)&&sourceCount===1))&&sourceCount*count<=20;
 }
+
+/** Choose a distinguishable copy label within its destination folder, without
+ * cutting the original title. Reserve against the same set for a whole batch.
+ * Legacy long titles can remain identical; note and media IDs are independent. */
+export function reserveNoteCopyTitle(original:string,preferred:string,occupied:Set<string>):string{
+ if(!occupied.has(preferred)){occupied.add(preferred);return preferred;}
+ for(let index=2;index<=occupied.size+2;index++){
+  const suffix=" — копия "+index;
+  if(original.length+suffix.length>250)break;
+  const candidate=copyTitleWithSuffix(original,suffix);
+  if(!occupied.has(candidate)){occupied.add(candidate);return candidate;}
+ }
+ occupied.add(preferred);
+ return preferred;
+}
