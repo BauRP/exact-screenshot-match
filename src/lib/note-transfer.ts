@@ -287,25 +287,32 @@ async function unpackWaveNotesBundle(file:Blob,control?:WaveImportControl):Promi
  return prepared;
 }
 /** Preview metadata only; concealed Tape bodies are not disclosed. */
-export type WaveBundleEntry={title:string;originId:string;kind:"note"|"pdf";audioCount:number;imageCount:number};
+export type WaveBundleEntry={title:string;originId:string;kind:"note"|"pdf";audioCount:number;imageCount:number;modifiedAt?:number|null};
 export async function inspectWaveNotesBundle(file:File,control?:WaveImportControl):Promise<{titles:string[];originIds:string[];count:number;entries:WaveBundleEntry[]}>{
  const all=await unpackWaveNotesBundle(file,control);
- const entries=all.map(({manifest:p}):WaveBundleEntry=>({title:p.note.title,originId:p.originId,kind:p.hasPdf?"pdf":"note",audioCount:p.audioIds.length,imageCount:p.imageIds?.length??0}));
+ const entries=all.map(({manifest:p}):WaveBundleEntry=>({title:p.note.title,originId:p.originId,kind:p.hasPdf?"pdf":"note",audioCount:p.audioIds.length,imageCount:p.imageIds?.length??0,modifiedAt:Number.isFinite(p.note.updatedAt)&&p.note.updatedAt>0&&p.note.updatedAt<=8640000000000000?p.note.updatedAt:null}));
  return {titles:entries.map(entry=>entry.title),originIds:entries.map(entry=>entry.originId),count:entries.length,entries};
 }
-export type WaveBundleFilter="all"|"new"|"existing"|"pdf"|"note"|"media"|"plain";
+export type WaveBundleFilter="all"|"new"|"existing"|"pdf"|"note"|"media"|"plain"|"photos"|"audio"|"multiple";
 /** Filters affect only the visible manifest rows; original archive indices
  * are retained for atomic import. Match lineage and kind, never titles. */
-export function filterWaveBundleEntries(entries:readonly WaveBundleEntry[],notes:readonly Note[],query:string,filter:WaveBundleFilter):{index:number;entry:WaveBundleEntry;existing:boolean}[]{
+export function filterWaveBundleEntries(entries:readonly WaveBundleEntry[],notes:readonly Note[],query:string,filter:WaveBundleFilter):{index:number;entry:WaveBundleEntry;existing:boolean;localVersions:number;archiveVersions:number}[]{
  const words=normalizeSearchText(query).slice(0,100).split(/\s+/).filter(Boolean);
+ const lineageCounts=new Map<string,number>();
+ const lineageKey=(entry:WaveBundleEntry)=>entry.kind+":"+entry.originId;
+ for(const entry of entries){const key=lineageKey(entry);lineageCounts.set(key,(lineageCounts.get(key)??0)+1);}
  return entries.flatMap((entry,index)=>{
-  const existing=returnedNoteCandidates(notes,entry.originId,entry.kind).length>0;
+  const localVersions=returnedNoteCandidates(notes,entry.originId,entry.kind).length;
+  const archiveVersions=lineageCounts.get(lineageKey(entry))??1;
+  const existing=localVersions>0;
   if(filter==="new"&&existing||filter==="existing"&&!existing||
     filter==="pdf"&&entry.kind!=="pdf"||filter==="note"&&entry.kind!=="note"||
     filter==="media"&&entry.audioCount+entry.imageCount===0||
+    filter==="photos"&&entry.imageCount===0||filter==="audio"&&entry.audioCount===0||
+    filter==="multiple"&&localVersions<=1&&archiveVersions<=1||
     filter==="plain"&&(entry.kind!=="note"||entry.audioCount+entry.imageCount>0))return [];
   const title=normalizeSearchText(entry.title);
-  return words.every(word=>title.includes(word))?[{index,entry,existing}]:[];
+  return words.every(word=>title.includes(word))?[{index,entry,existing,localVersions,archiveVersions}]:[];
  });
 }
 /** Count selected manifest entries only. No access to actual attachment bytes. */

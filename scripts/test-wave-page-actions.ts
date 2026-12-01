@@ -737,3 +737,8 @@ assert.equal(refillState.doc.textContent,refillDoc.textContent);
 assert.equal(refillState.selection.from,1);
 assert.equal(undo(refillState,tr=>{refillState=refillState.apply(tr);}),true);
 assert.ok(refillState.doc.eq(refillDoc));
+
+assert.equal(measuredParagraphOffset("    one",100,n=>n),null);
+assert.equal(measuredParagraphOffset("one    ",100,n=>n),null);
+assert.equal(measuredParagraphOffset("    one two   ",100,n=>n),8);
+assert.equal(measuredParagraphOffset("      ",100,n=>n),null);

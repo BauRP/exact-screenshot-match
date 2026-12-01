@@ -734,6 +734,8 @@ export function splitWavePageByMeasuredHeight(editor:Editor,scope:"page"|"docume
   tr.insert(pos,divider.create(automatic?{autoLayout:true}:undefined));
  }
  if(!tr.doc.type.validContent(tr.doc.content))return null;
+ // In live mode inserting a boundary must not reset the next typed style.
+ if(automatic&&state.storedMarks&&tr.selection.empty)tr.setStoredMarks(state.storedMarks);
  view.dispatch(tr.scrollIntoView());
  return {added:plan.positions.length,oversized:plan.oversized};
 }
@@ -749,10 +751,13 @@ export function isLivePageInput(inputType:string,isComposing:boolean):boolean{
  * ordinary text; never split inside a word, atom, concealed answer or code. */
 export function measuredParagraphOffset(text:string,limitY:number,topAt:(offset:number)=>number):number|null{
  if(!text||text.length>100000||!Number.isFinite(limitY))return null;
+ const firstText=text.search(/\S/u),lastText=text.trimEnd().length;
+ if(firstText<0)return null;
  const offsets:number[]=[];
  for(const match of text.matchAll(/\s+/gu)){
   const offset=(match.index??0)+match[0].length;
-  if(offset>0&&offset<text.length)offsets.push(offset);
+  // Leading/trailing whitespace alone must not become a new page.
+  if(offset>firstText&&offset<lastText)offsets.push(offset);
  }
  let low=0,high=offsets.length-1,best:number|null=null;
  while(low<=high){

@@ -1296,10 +1296,11 @@ function Index() {
             value={bundleQuery} disabled={transferBusy} onChange={event=>setBundleQuery(event.target.value)}/>
           <select aria-label="Фильтр полученного архива" value={bundleFilter} disabled={transferBusy}
             className="w-full rounded-lg border border-border bg-background px-2 py-2 text-xs"
-            onChange={event=>{const value=event.target.value;setBundleFilter(value==="new"||value==="existing"||value==="note"||value==="pdf"||value==="media"||value==="plain"?value:"all");}}>
+            onChange={event=>{const value=event.target.value;setBundleFilter(value==="new"||value==="existing"||value==="note"||value==="pdf"||value==="media"||value==="plain"||value==="photos"||value==="audio"||value==="multiple"?value:"all");}}>
             <option value="all">Все заметки</option><option value="new">Только новые</option>
             <option value="existing">Есть сохранённая версия</option><option value="note">Текстовые заметки</option><option value="pdf">PDF</option>
-            <option value="media">С фото или аудио</option><option value="plain">Текстовые без фото и аудио</option>
+            <option value="media">С фото или аудио</option><option value="photos">С фотографиями</option><option value="audio">С аудиозаписями</option><option value="plain">Текстовые без фото и аудио</option>
+            <option value="multiple">Несколько версий одной заметки</option>
           </select>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span aria-live="polite">Выбрано: {bundleSelection.size} из {incomingBundle?.entries.length??0}</span>
@@ -1318,13 +1319,15 @@ function Index() {
           <p className="text-xs text-muted-foreground" aria-live="polite">В выбранных: заметки {bundleSummary.notes}, PDF {bundleSummary.pdf}, фото {bundleSummary.photos}, аудио {bundleSummary.audio}</p>
           <div className="max-h-48 overflow-y-auto rounded-xl border border-border p-3 text-sm">
             {!visibleBundleRows.length&&<p className="text-xs text-muted-foreground">Нет заметок по этому фильтру</p>}
-            {visibleBundleRows.map(({entry,index,existing})=>
+            {visibleBundleRows.map(({entry,index,existing,localVersions,archiveVersions})=>
               <label key={index} className="flex items-start gap-2 break-words py-2">
                 <input type="checkbox" disabled={transferBusy} checked={bundleSelection.has(index)}
                   onChange={event=>{const checked=event.target.checked;setBundleSelection(current=>{const next=new Set(current);if(checked)next.add(index);else next.delete(index);return next;});}}/>
                 <span className="min-w-0">{index+1}. {entry.title}
                   <span className="block text-xs text-muted-foreground">{entry.kind==="pdf"?"PDF":"Заметка"} · фото {entry.imageCount} · аудио {entry.audioCount}</span>
-                  {existing&&<span className="block text-xs text-muted-foreground">Уже есть версия, оригинал сохранится</span>}
+                  {entry.modifiedAt!=null&&<span className="block text-xs text-muted-foreground">Изменено: {new Date(entry.modifiedAt).toLocaleString()}</span>}
+                  {existing&&<span className="block text-xs text-muted-foreground">Версий на устройстве: {localVersions}; оригиналы сохранятся</span>}
+                  {archiveVersions>1&&<span className="block text-xs text-muted-foreground">Версий этой заметки в архиве: {archiveVersions}</span>}
                 </span>
               </label>)}
           </div>

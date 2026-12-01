@@ -103,6 +103,6 @@ export function returnedVisibleDifference(local:Note,incoming:{comparisonText:st
  // prove that the rest of the source differs.
  if(at===b.length&&incoming.visibleLength>incoming.comparisonText.length)return null;
  if(at===a.length&&localText.length>12000)return null;
- const clip=(chars:string[])=>{const start=Math.max(0,at-32),end=Math.min(chars.length,at+64);return (start?"…":"")+chars.slice(start,end).join("")+(end<chars.length?"…":"");};
- return {local:clip(a),received:clip(b)};
+ const clip=(chars:string[],truncated:boolean)=>{const start=Math.max(0,at-32),end=Math.min(chars.length,at+64);return (start?"…":"")+chars.slice(start,end).join("")+(end<chars.length||truncated?"…":"");};
+ return {local:clip(a,localText.length>12000),received:clip(b,incoming.visibleLength>incoming.comparisonText.length)};
 }

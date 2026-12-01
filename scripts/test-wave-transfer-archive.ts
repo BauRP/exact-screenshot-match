@@ -152,3 +152,14 @@ assert.deepEqual(filterWaveBundleEntries(mediaRows,[],"","media").map(row=>row.i
 assert.deepEqual(filterWaveBundleEntries(mediaRows,[],"","plain").map(row=>row.index),[0,1]);
 assert.deepEqual(waveBundleSelectionSummary(mediaRows,new Set([0,2,3,99])),{notes:2,pdf:1,photos:2,audio:2});
 assert.deepEqual(waveBundleSelectionSummary(mediaRows,new Set()),{notes:0,pdf:0,photos:0,audio:0});
+
+assert.deepEqual(info.entries.map(entry=>entry.modifiedAt),[1,1]);
+assert.deepEqual(filterWaveBundleEntries(mediaRows,[],"","photos").map(row=>row.index),[2,3]);
+assert.deepEqual(filterWaveBundleEntries(mediaRows,[],"","audio").map(row=>row.index),[3]);
+assert.deepEqual(filterWaveBundleEntries(mediaRows,[],"","multiple").map(row=>row.index),[0,1]);
+const twoLocal=[existingNote,{...existingNote,id:"another-local"}];
+const lineageRows=filterWaveBundleEntries(mediaRows,twoLocal,"second","multiple");
+assert.deepEqual(lineageRows.map(row=>[row.index,row.localVersions,row.archiveVersions]),[[1,2,2]]);
+const otherKind={...mediaRows[0],kind:"pdf" as const};
+assert.deepEqual(filterWaveBundleEntries([mediaRows[0],otherKind],[],"","multiple"),[]);
+assert.deepEqual(filterWaveBundleEntries([mediaRows[0]],twoLocal,"","multiple").map(row=>row.index),[0]);

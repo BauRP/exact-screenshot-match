@@ -1,11 +1,11 @@
 # ARCHITECTURE.md — Wave Notes
 
-**Актуально на:** 2026-12-01 (подтверждённая база; новые пакеты см. PROGRESS.md)  
+**Актуально на:** 2026-12-02 (подтверждённая база; новые пакеты см. PROGRESS.md)  
 **Репозиторий:** BauRP/exact-screenshot-match  
 **Рабочая ветка:** chatgpt/super-notes-stability-20261025  
-**Последний подтверждённый код:** 7b028bae678d1fb3988f294fce1da706d4662c0a  
-**Последняя подтверждённая APK-сборка:** [№1172 — completed/success, 163/163 шагов](https://github.com/BauRP/exact-screenshot-match/actions/runs/46684149300)  
-**Подтверждённая оценка 36 направлений:** **88,19%**. Это оценка готовности программного кода, не телефонная приёмка. Полная таблица: [docs/wave-notes-feature-progress.md](docs/wave-notes-feature-progress.md).
+**Последний подтверждённый код:** 4308fb40afdfd9f5dd0206dd7616b1554facc1e2  
+**Последняя подтверждённая APK-сборка:** [№1184 — completed/success, 163/163 шагов](https://github.com/BauRP/exact-screenshot-match/actions/runs/46772796466)  
+**Подтверждённая оценка 36 направлений:** **89,76%**. Это оценка готовности программного кода, не телефонная приёмка. Полная таблица: [docs/wave-notes-feature-progress.md](docs/wave-notes-feature-progress.md).
 
 > Этот документ описывает фактическую архитектуру исходников, а не только первоначальный план. Актуальные открытые задачи, историю изменений, риски и точку передачи см. в начале корневого PROGRESS.md. Постоянные правила разработки — AGENTS2.md. Корневой AGENTS.md принадлежит Lovable и не должен переписываться.
 
@@ -402,3 +402,7 @@ For the exact current stop point, prioritized open list, three-question transfer
 ### Частичное обратное заполнение и фильтры архива 02.12.2026 (до CI)
 
 - mergeFittingAutoPage при неполном fit переносит только unnamed autoLayout boundary через подходящий measured prefix; блоки не пересоздаются, manual/named boundaries не трогаются, storedMarks и Undo сохраняются. waveBundleSelectionSummary считает только выбранные manifest rows независимо от фильтра, новые media/plain фильтры не изменяют archive indices. returnedNoteComparison отличает доказанное различие префикса от неполной проверки. Тест native overlay учитывает previewProgress, runtime/geometry без изменений.
+
+### Метаданные версий архива и сохранение стиля ввода 02.12.2026 (до CI)
+
+- WaveBundleEntry включает optional modifiedAt; filterWaveBundleEntries возвращает localVersions/archiveVersions по kind и originId, не по названию. Новые фильтры photos/audio/multiple сохраняют исходные индексы; UI показывает даты и количества. Только метаданные, без тела, Tape и байтов вложений. Архивный формат не меняется. splitWavePageByMeasuredHeight в live mode сохраняет storedMarks, measuredParagraphOffset исключает крайние пробелы. returnedVisibleDifference помечает обрезанные контексты, не заявляет полное равенство. Автопагинация сложных блоков не закрыта.

@@ -52,3 +52,10 @@ assert.deepEqual(returnedMetadataDifferences({...version("origin",1),style:{font
 
 assert.equal(returnedNoteComparison({...version("origin",1),body:"<p>abcdef</p>"},{comparisonText:"abd",visibleLength:6}),"Видимый текст отличается. Проверьте обе версии перед заменой.");
 assert.equal(returnedNoteComparison({...version("origin",1),body:"<p>abcdef</p>"},{comparisonText:"abc",visibleLength:6}),"Видимый текст может отличаться. Проверьте обе версии перед заменой.");
+
+const nearEnd="a".repeat(11998);
+const truncatedDiff=returnedVisibleDifference({...version("origin",1),body:"<p>"+nearEnd+"Xmore</p>"},{comparisonText:nearEnd+"Yz",visibleLength:12003});
+assert.ok(truncatedDiff?.local.endsWith("…"));
+assert.ok(truncatedDiff?.received.endsWith("…"));
+assert.ok(truncatedDiff?.local.includes("X"));
+assert.ok(truncatedDiff?.received.includes("Y"));
