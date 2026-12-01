@@ -2,6 +2,7 @@ import {Fragment,type Node as PMNode} from "@tiptap/pm/model";
 import type {Editor} from "@tiptap/react";
 import {NodeSelection,TextSelection,Selection} from "@tiptap/pm/state";
 import {closeHistory} from "@tiptap/pm/history";
+import {notePageMemory} from "./note-page-memory";
 
 /** A page consists of its divider and all following top-level blocks up to
  * the next divider. Nested dividers are intentionally not rearranged:
@@ -609,28 +610,18 @@ export function removeEmptyWavePageRange(editor:Editor,first:number,last:number)
  return removals.length;
 }
 
-/** Session-only page memory, matching the saved version and its actual
- * document structure. No note content or cursor data is written to disk.
- * Bounded to avoid retaining a growing set of note IDs. */
-type RememberedNotePage={updatedAt:number;page:number;pageCount:number;caret?:number};
-const recentNotePages=new Map<string,RememberedNotePage>();
-const NOTE_PAGE_MEMORY_MAX=100;
+/** Remember navigation only after the note has been durably saved. */
 export function rememberNotePage(id:string,updatedAt:number,page:number,pageCount:number,caret?:number):void{
- if(!/^[\w-]{1,128}$/.test(id)||!Number.isFinite(updatedAt)||
-  !Number.isSafeInteger(pageCount)||pageCount<1||!Number.isSafeInteger(page)||page<0||page>=pageCount)return;
- recentNotePages.delete(id);
- if(recentNotePages.size>=NOTE_PAGE_MEMORY_MAX)recentNotePages.delete(recentNotePages.keys().next().value!);
- recentNotePages.set(id,{updatedAt,page,pageCount,caret:typeof caret==="number"&&Number.isSafeInteger(caret)&&caret>=0?caret:undefined});
+ notePageMemory.remember(id,updatedAt,page,pageCount,caret);
 }
 export function recalledNotePage(id:string,updatedAt:number,pageCount:number):number{
- const remembered=recentNotePages.get(id);
- return remembered&&remembered.updatedAt===updatedAt&&remembered.pageCount===pageCount?remembered.page:0;
+ return notePageMemory.recall(id,updatedAt,pageCount)?.page??0;
 }
 /** Restoring a page is navigation, not editing or a keyboard request. */
 export function restoreRememberedNotePage(editor:Editor,id:string,updatedAt:number):boolean{
  if(editor.isDestroyed)return false;
  const {state,view}=editor,{doc}=state,pages=topLevelPageRanges(doc);
- const index=recalledNotePage(id,updatedAt,pages.length),remembered=recentNotePages.get(id);
+ const remembered=notePageMemory.recall(id,updatedAt,pages.length),index=remembered?.page??0;
  if(remembered&&remembered.updatedAt===updatedAt&&remembered.pageCount===pages.length&&remembered.caret!==undefined){
   const pos=remembered.caret,page=pages[index];
   if(page&&pos>=page.bodyStart&&pos<page.end&&pos<=doc.content.size){
@@ -647,5 +638,5 @@ export function restoreRememberedNotePage(editor:Editor,id:string,updatedAt:numb
    }
   }
  }
- return index>0&&navigateWavePage(editor,index,"start",false);
+ return !!remembered&&navigateWavePage(editor,index,"start",false);
 }

@@ -6,6 +6,7 @@ import { markBackupDirty } from "./backup-signals";
 import { NEW_NOTE_YELLOW,NEW_NOTE_INK } from "./note-appearance";
 import { validPaperMood,validPaperRule } from "./note-paper";
 import { validNotePaperColor } from "./note-caret-color";
+import {notePageMemory} from "./note-page-memory";
 import {validReminderRepeat,nextRecurringReminder,type ReminderRepeat} from "./note-reminders";
 
 export type NoteKind = "note" | "pdf";
@@ -1200,6 +1201,7 @@ export function deleteNote(id: string) {
   if (nextNotes.length === state.notes.length) return;
   persistNotes(nextNotes);
   commit({ notes: nextNotes, hydrated: true, status: "ready", error: null });
+  notePageMemory.forget([id]);
   // Binary cleanup never affects still-referenced files in another note.
   if (target?.kind === "pdf") {
     void import("./pdf-files").then(module=>module.deletePdfFile(id))
@@ -1220,6 +1222,7 @@ export function deleteSelectedNotes(noteIds:readonly string[]):number{
  const next=state.notes.filter(note=>!ids.has(note.id));
  persistNotes(next);
  commit({notes:next,hydrated:true,status:"ready",error:null});
+ notePageMemory.forget(removed.map(note=>note.id));
  for(const note of removed){
   if(note.kind==="pdf"){
    void import("./pdf-files").then(module=>module.deletePdfFile(note.id))
@@ -1353,6 +1356,7 @@ export async function clearAll(): Promise<void> {
   // existing notes and their files intact. Await cleanup before reporting success.
   persistNotes([]);
   commit({ notes: [], hydrated: true, status: "ready", error: null });
+  notePageMemory.forget();
   const audioIds = [...new Set(before.flatMap((note) => audioIdsInHtml(note.body)))];
   const imageIds = [...new Set(before.flatMap(note=>imageIdsInHtml(note.body)))];
   const results = await Promise.allSettled([

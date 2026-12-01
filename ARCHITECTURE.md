@@ -353,3 +353,7 @@ For the exact current stop point, prioritized open list, three-question transfer
 
 - rememberNotePage хранит опциональную caret position в ограниченной session map. restoreRememberedNotePage проверяет версию, границы страницы, textblock и отсутствие скрытого/свёрнутого контента; dispatch без history/focus, иначе начало страницы. Нет записи метаданных на диск.
 - WaveImportControl передаёт checkpoint/onProgress через unpack/stageReceivedNote в оба receive API. При отмене до durable publication существующий cleanupStagedNotes удаляет только новые вложения. Оригинал не изменяется. Диалоги импорта отображают прогресс, блокируют повторный старт, позволяют отмену. Схема архива и заметок сохранена.
+
+### Локальная память навигации после перезапуска 01.12.2026 (до CI)
+
+- NotePageMemory ограничивает отдельный localStorage ключ 100 записьми ID/updatedAt/page/pageCount/caret, валидирует входные значения, не хранит текст, медиа или выделение. При чтении проверяет текущую версию; удаление заметок и clearAll удаляют записи после durable commit. Ошибки настроек изолированы от сохранения заметок. Restore проверяет границы и видимость, при невозможности точного возврата переходит к началу сохранённой страницы включая первую, без фокуса/Undo. Экспорт/backup, формат заметок, native ads и PDF runs не меняются. Нет автоматической пагинации.
