@@ -42,7 +42,7 @@ import {
   biometricAvailability,
 } from "@/lib/app-lock";
 import { pinIsValid } from "@/lib/pin-security";
-import { readEditorPreferences,saveEditorPreferences,TOOLBAR_TOOLS,moveToolbarTool,moveToolbarToolToPosition,toolbarPreset,toolbarVisibilityPatch,matchesToolbarPreset,SPELLCHECK_LANGUAGES,validSpellcheckLanguage,EDITOR_PREFS_CHANGED } from "@/lib/editor-preferences";
+import { readEditorPreferences,saveEditorPreferences,TOOLBAR_TOOLS,moveToolbarTool,moveToolbarToolToPosition,toolbarPreset,toolbarVisibilityPatch,matchesToolbarPreset,toolbarToolMatches,SPELLCHECK_LANGUAGES,validSpellcheckLanguage,EDITOR_PREFS_CHANGED } from "@/lib/editor-preferences";
 
 export const Route = createFileRoute("/settings")({
   head: () => ({ meta: [
@@ -186,6 +186,7 @@ function SettingsPage() {
   const [backupBusy, setBackupBusy] = useState(false);
   const [automaticBackup, setAutomaticBackup] = useState(false);
   const [editorPrefs,setEditorPrefs]=useState(()=>readEditorPreferences());
+  const [toolbarQuery,setToolbarQuery]=useState("");
   const changePref=(update:Partial<typeof editorPrefs>|((latest:typeof editorPrefs)=>Partial<typeof editorPrefs>))=>{
     try{
       const patch=typeof update==="function"?update(readEditorPreferences()):update;
@@ -455,8 +456,12 @@ function SettingsPage() {
             </div>
             <p className="mt-4 text-sm font-semibold">Кнопки панели редактора</p>
             <p className="mt-1 text-xs text-muted-foreground">Выберите инструменты, которые хотите видеть. Сохранение и отмена остаются доступными.</p>
+            <input type="search" aria-label="Найти инструмент панели" value={toolbarQuery}
+              onChange={event=>setToolbarQuery(event.target.value)} maxLength={80}
+              placeholder="Поиск инструмента" className="mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 text-xs"/>
+            {toolbarQuery&&!TOOLBAR_TOOLS.some(tool=>toolbarToolMatches(tool,toolbarQuery))&&<p className="mt-2 text-xs text-muted-foreground">Инструмент не найден</p>}
             <div className="mt-3 grid grid-cols-2 gap-2">
-              {TOOLBAR_TOOLS.map(tool=><div key={tool.id} className="flex items-center justify-between gap-2 rounded-xl border border-border p-2">
+              {TOOLBAR_TOOLS.map(tool=>toolbarToolMatches(tool,toolbarQuery)&&<div key={tool.id} className="flex items-center justify-between gap-2 rounded-xl border border-border p-2">
                 <span className="text-xs">{tool.label}</span>
                 <Toggle label={tool.label} checked={!editorPrefs.hiddenToolbar.includes(tool.id)}
                   onChange={shown=>changePref(latest=>toolbarVisibilityPatch(latest.hiddenToolbar,tool.id,shown))}/>

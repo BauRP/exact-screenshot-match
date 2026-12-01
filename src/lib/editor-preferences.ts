@@ -146,3 +146,10 @@ export function matchesToolbarPreset(prefs:Pick<EditorPreferences,"hiddenToolbar
  return hidden.length===preset.hiddenToolbar.length&&preset.hiddenToolbar.every(id=>hidden.includes(id))&&
   order.every((id,index)=>id===preset.toolbarOrder[index]);
 }
+
+export function toolbarToolMatches(tool:typeof TOOLBAR_TOOLS[number],query:string):boolean{
+ const norm=(value:string)=>value.normalize("NFKC").toLocaleLowerCase().replace(/ё/g,"е").trim();
+ const words=norm(query).slice(0,80).split(/\s+/).filter(Boolean);
+ const field=norm(tool.label+" "+tool.id);
+ return words.every(word=>field.includes(word));
+}

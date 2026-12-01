@@ -126,7 +126,7 @@ import {inspectWaveFile,receiveWaveNote,shareWaveNote,shareWaveNotes,inspectWave
 import {rewriteNoteAttachmentIds} from "@/lib/note-attachment-refs";
 import {copyPdfMetadata,copyTitleWithSuffix,noteCopySourceMatches,independentCopyFields,validNoteCopyBatch,reserveNoteCopyTitle,noteCopySelectionMatches,NoteCopyOperation} from "@/lib/note-copy";
 import {NoteListHistory,noteHistoryShortcut,type NoteListAction} from "@/lib/note-list-history";
-import {findReturnedOriginal,returnedNoteComparison,returnedNoteCandidates,returnedLocalPreview} from "@/lib/wave-note-conflicts";
+import {findReturnedOriginal,returnedNoteComparison,returnedNoteCandidates,returnedLocalPreview,returnedMetadataDifferences} from "@/lib/wave-note-conflicts";
 import {noteMatchesSearch,parseNoteQuery,type NoteSearchFilter} from "@/lib/note-search";
 import {shareNoteExport,shareNoteExportBundle,type NoteExportFormat} from "@/lib/note-export";
 import {snoozeReminderTime,reminderLabel,parseReminderInput,toReminderInput,type ReminderSnooze,type ReminderRepeat} from "@/lib/note-reminders";
@@ -1314,6 +1314,7 @@ function Index() {
             {incomingWave.modifiedAt&&<p className="mt-1 text-muted-foreground">В файле изменено: {new Date(incomingWave.modifiedAt).toLocaleString()}</p>}
             {returnedOriginal&&incomingWave&&incomingWave.kind==="note"&&<>
               <p className="mt-1 font-medium">{returnedNoteComparison(returnedOriginal,incomingWave)}</p>
+              {returnedMetadataDifferences(returnedOriginal,incomingWave).map(change=><p key={change} className="mt-1 text-muted-foreground">{change}</p>)}
               <div className="mt-2 rounded-lg border border-border p-2">
                 <p className="font-medium">Моя сохранённая версия</p>
                 <p className="break-words">{returnedOriginal.title}</p>

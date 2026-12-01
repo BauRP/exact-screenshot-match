@@ -371,3 +371,8 @@ For the exact current stop point, prioritized open list, three-question transfer
 ### Согласованный бюджет обмена, точный размер фото и таймер записи 01.12.2026 (до CI)
 
 - buildWaveNote получает остаток разрешённых распакованных байтов, возвращает Blob и expandedBytes; makeWaveNotesBundle вычитает actual manifest/media bytes через remainingWaveBundleBytes. Лимит получателя сохранён, архив не изменён. exactPhotoWidth валидирует поле 120–720; одна запись атрибута на подтверждение, не меняет binary или ink. elapsedRecordingSeconds использует monotonic performance.now, UI timer/stop доступен при любой конфигурации toolbar; не участвует в записи или сохранении. linedFine/dotsFine добавлены в общий PaperRule, без изменения формата заметки и экспорта.
+
+### Авторазбивка и сравнение версий 02.12.2026 (до CI)
+
+- splitWavePageByMeasuredHeight(scope) группирует реальные bounds по существующим страницам, планирует все разрезы до единственного transaction, лимит 100/10000. Opt-in livePageSplit только в открытом редакторе, beforeinput/input + 350ms timer, отмена при новом взаимодействии/blur/unmount; guard draft save/discard, composition, focus, slash. Не изменяет заметку при загрузке/resize, не объединяет границы, oversized blocks остаются целыми. Автофункция требует подтверждения на CI; не заявлять полноту физической пагинации.
+- returnedMetadataDifferences сравнивает название и число уникальных attachment IDs, не их содержимое; Tape preview не меняется. toolbarToolMatches фильтрует UI настроек, порядок/visibility сохраняются прежним способом. Форматы заметок, экспорт, реклама и Telegram без изменений.

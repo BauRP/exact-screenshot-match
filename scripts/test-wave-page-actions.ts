@@ -639,3 +639,20 @@ assert.equal(pageDisplayNames(autoState.doc).at(-1),"Keep");
 assert.equal(undo(autoState,tr=>{autoState=autoState.apply(tr);}),true);
 assert.ok(autoState.doc.eq(autoDoc));
 assert.ok(editorUi.includes("splitWavePageByMeasuredHeight(editor)"));
+
+import {isLivePageInput} from "../src/lib/wave-page-actions";
+assert.ok(isLivePageInput("insertText",false));
+assert.ok(isLivePageInput("insertParagraph",false));
+for(const kind of ["historyUndo","historyRedo","deleteContentBackward","insertFromPaste","formatBold",""])assert.equal(isLivePageInput(kind,false),false);
+assert.equal(isLivePageInput("insertText",true),false);
+const allPositions=new Map<number,number>();
+autoDoc.forEach((node,pos,index)=>allPositions.set(pos,index));
+const wholeEditor={...measuredEditor,get state(){return autoState;},view:{...measuredEditor.view,get state(){return autoState;},nodeDOM(pos:number){
+ const i=allPositions.get(pos);return i===undefined?null:{nodeType:1,getBoundingClientRect:()=>({width:210,height:130,top:i*140,bottom:i*140+130})};
+}}} as any;
+assert.deepEqual(splitWavePageByMeasuredHeight(wholeEditor,"document"),{added:2,oversized:0});
+assert.equal(autoState.doc.textContent,"ABCDEFG");
+assert.equal(undo(autoState,tr=>{autoState=autoState.apply(tr);}),true);
+assert.ok(autoState.doc.eq(autoDoc));
+assert.ok(editorUi.includes('splitWavePageByMeasuredHeight(editor,"document")'));
+assert.ok(editorUi.includes('dom.removeEventListener("beforeinput",beforeInput,true)'));

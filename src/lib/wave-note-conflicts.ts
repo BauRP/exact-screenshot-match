@@ -1,6 +1,8 @@
 import type { Note } from "./notes-store";
 import {readableText} from "./note-search";
 import {copyTitleWithSuffix} from "./note-copy";
+import {audioIdsInHtml} from "./audio-files";
+import {imageIdsInHtml} from "./image-files";
 
 /**
  * A returned .wnote has the same originId as the sender's original.
@@ -65,4 +67,15 @@ export function returnedLocalPreview(note:Note):string{
  const text=readableText(note.body||"").trim();
  const clip=text.slice(0,180).replace(/[\uD800-\uDBFF]$/u,"");
  return clip.length<text.length?clip+"…":clip;
+}
+
+/** Metadata comparison is intentionally not content equality. Counts refer
+ * to unique stored attachments; the actual image/audio bytes are not read. */
+export function returnedMetadataDifferences(local:Note,incoming:{title:string;imageCount:number;audioCount:number}):string[]{
+ const result:string[]=[];
+ if(local.title!==incoming.title)result.push("Название отличается");
+ const photos=imageIdsInHtml(local.body||"").length,audio=audioIdsInHtml(local.body||"").length;
+ if(photos!==incoming.imageCount)result.push("Фотографии: "+photos+" → "+incoming.imageCount);
+ if(audio!==incoming.audioCount)result.push("Аудиозаписи: "+audio+" → "+incoming.audioCount);
+ return result;
 }

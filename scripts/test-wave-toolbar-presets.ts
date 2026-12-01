@@ -35,3 +35,10 @@ assert.equal(new Set(pagesPreset.toolbarOrder).size,TOOLBAR_TOOLS.length);
 assert.ok(settings.includes('"pages"'));
 assert.ok(editor.includes('mode==="pages"'));
 assert.ok(editor.includes('<option value="pages">Для страниц</option>'));
+
+import {toolbarToolMatches} from "../src/lib/editor-preferences";
+assert.deepEqual(TOOLBAR_TOOLS.filter(tool=>toolbarToolMatches(tool,"  МИКРОФОН  ")).map(tool=>tool.id),["audio"]);
+assert.deepEqual(TOOLBAR_TOOLS.filter(tool=>toolbarToolMatches(tool,"лист оформ")).map(tool=>tool.id),["paperMood"]);
+assert.equal(TOOLBAR_TOOLS.filter(tool=>toolbarToolMatches(tool,"")).length,TOOLBAR_TOOLS.length);
+assert.equal(TOOLBAR_TOOLS.filter(tool=>toolbarToolMatches(tool,"unknown")).length,0);
+assert.ok(settings.includes("toolbarToolMatches(tool,toolbarQuery)"));

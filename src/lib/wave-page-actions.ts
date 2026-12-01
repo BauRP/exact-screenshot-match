@@ -691,26 +691,34 @@ export function planMeasuredWavePages(blocks:readonly MeasuredWaveBlock[],height
 /** Explicit A4-proportion reflow of the active page using actual rendered
  * block bounds at the current editor width. Larger blocks remain intact.
  * Never auto-rewrite a note when typing, rotating or loading attachments. */
-export function splitWavePageByMeasuredHeight(editor:Editor):{added:number;oversized:number}|null{
+export function splitWavePageByMeasuredHeight(editor:Editor,scope:"page"|"document"="page"):{added:number;oversized:number}|null{
  if(!editor.isEditable||editor.isDestroyed)return null;
  const {state,view}=editor,{doc,selection,schema}=state;
  const pages=topLevelPageRanges(doc),index=singleSelectedPageIndex(pages,selection),divider=schema.nodes.wavePageBreak;
- if(index===undefined||!divider||view.composing)return null;
+ if((scope==="page"&&index===undefined)||!divider||view.composing||(scope!=="page"&&scope!=="document"))return null;
  const width=view.dom.clientWidth;
  if(!Number.isFinite(width)||width<100||width>10000)return null;
- const page=pages[index],blocks:MeasuredWaveBlock[]=[];
- let invalid=false;
+ const chosen=scope==="document"?pages:[pages[index!]];
+ const blocksByPage=chosen.map(()=>[] as MeasuredWaveBlock[]);
+ let invalid=false,cursor=0,count=0;
  doc.forEach((node,pos)=>{
-  if(pos<page.bodyStart||pos>=page.end||node.type.name==="wavePageBreak")return;
+  while(cursor+1<chosen.length&&pos>=chosen[cursor].end)cursor++;
+  const range=chosen[cursor];
+  if(!range||pos<range.bodyStart||pos>=range.end||node.type.name==="wavePageBreak")return;
+  if(++count>10000){invalid=true;return;}
   const element=view.nodeDOM(pos);
-  if(!element||element.nodeType!==1||blocks.length>=10000){invalid=true;return;}
+  if(!element||element.nodeType!==1){invalid=true;return;}
   const rect=(element as Element).getBoundingClientRect();
   if(rect.width<=0||rect.height<=0){invalid=true;return;}
-  blocks.push({pos,top:rect.top,bottom:rect.bottom});
+  blocksByPage[cursor].push({pos,top:rect.top,bottom:rect.bottom});
  });
  if(invalid||view.state.doc!==doc)return null;
- const plan=planMeasuredWavePages(blocks,width*297/210);
- if(!plan)return null;
+ const plan={positions:[] as number[],oversized:0};
+ for(const blocks of blocksByPage){
+  const next=planMeasuredWavePages(blocks,width*297/210);
+  if(!next||plan.positions.length+next.positions.length>100)return null;
+  plan.positions.push(...next.positions);plan.oversized+=next.oversized;
+ }
  if(!plan.positions.length)return {added:0,oversized:plan.oversized};
  const tr=closeHistory(state.tr);
  for(let i=plan.positions.length-1;i>=0;i--){
@@ -721,4 +729,11 @@ export function splitWavePageByMeasuredHeight(editor:Editor):{added:number;overs
  if(!tr.doc.type.validContent(tr.doc.content))return null;
  view.dispatch(tr.scrollIntoView());
  return {added:plan.positions.length,oversized:plan.oversized};
+}
+
+/** Only actual text insertions trigger optional live page splitting.
+ * Never trigger on historyUndo, deletion, paste, format commands or IME
+ * intermediate composition. Manual reflow remains available. */
+export function isLivePageInput(inputType:string,isComposing:boolean):boolean{
+ return !isComposing&&["insertText","insertParagraph","insertLineBreak","insertFromComposition"].includes(inputType);
 }

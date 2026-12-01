@@ -25,3 +25,8 @@ assert.equal(findReturnedOriginal([copies[0]],"origin","note")?.id,"older");
 assert.equal(findReturnedOriginal([...copies,version("origin",1)],"origin","note")?.id,"origin");
 assert.ok(home.includes('aria-label="Выбрать исходную версию"'));
 assert.ok(home.includes("if(copySaved){setIncomingWave(null)"));
+
+import {returnedMetadataDifferences} from "../src/lib/wave-note-conflicts";
+assert.deepEqual(returnedMetadataDifferences(version("origin",1),{title:"origin",imageCount:0,audioCount:0}),[]);
+assert.deepEqual(returnedMetadataDifferences(version("origin",1),{title:"Other",imageCount:2,audioCount:1}),["Название отличается","Фотографии: 0 → 2","Аудиозаписи: 0 → 1"]);
+assert.ok(home.includes("returnedMetadataDifferences(returnedOriginal,incomingWave)"));

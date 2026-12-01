@@ -75,7 +75,7 @@ import {WavePageBreak} from "@/lib/wave-page-break";
 import {WaveTextDirection,setWaveTextDirection} from "@/lib/wave-text-direction";
 import {collectNoteOutline,filterNoteOutline,outlineOnPage,currentOutlinePosition,type OutlineFilter,notePagePositions,noteCurrentPage,renameCurrentPage,normalizePageLabel,pageDisplayNames,findNamedPages} from "@/lib/note-outline";
 import {moveSelectedWaveBlock,moveWaveBlocksToAdjacentPage,moveWaveBlocksToPage,copyWaveBlocksToPage,moveWaveBlocksToPageEdge,liftSelectedWaveBlocks,wrapSelectedWaveBlocks,nestSelectedWaveBlock,duplicateSelectedWaveBlock,setSelectedCalloutKind,unwrapSelectedCallout,transferWaveBlocksToNewPage,moveContainingWaveSection,duplicateContainingWaveSection,moveWaveBlocksToSectionEdge} from "@/lib/wave-block-motion";
-import {navigateWavePage,duplicateCurrentPage,duplicateCurrentPageMultiple,moveCurrentPage,moveCurrentPageToEdge,moveCurrentPageToIndex,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithPrevious,mergeCurrentPageWithNext,mergeFollowingWavePages,mergePrecedingWavePages,removeAllEmptyPages,removeEmptyCurrentPage,splitPageAtCaret,splitPageBeforeBlock,validWavePageRange,mergeWavePageRange,duplicateWavePageRange,moveWavePageRange,removeEmptyWavePageRange,splitWavePageByBlocks,splitWavePageByMeasuredHeight,rememberNotePage,restoreRememberedNotePage,type WavePageRangeAction} from "@/lib/wave-page-actions";
+import {navigateWavePage,duplicateCurrentPage,duplicateCurrentPageMultiple,moveCurrentPage,moveCurrentPageToEdge,moveCurrentPageToIndex,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithPrevious,mergeCurrentPageWithNext,mergeFollowingWavePages,mergePrecedingWavePages,removeAllEmptyPages,removeEmptyCurrentPage,splitPageAtCaret,splitPageBeforeBlock,validWavePageRange,mergeWavePageRange,duplicateWavePageRange,moveWavePageRange,removeEmptyWavePageRange,splitWavePageByBlocks,splitWavePageByMeasuredHeight,isLivePageInput,rememberNotePage,restoreRememberedNotePage,type WavePageRangeAction} from "@/lib/wave-page-actions";
 import {revealOutlinePosition} from "@/lib/wave-outline-navigation";
 import { saveImageFile,deleteImageFile,imageIdsInHtml } from "@/lib/image-files";
 import {verifiedNoteImage,takeNotePhoto,clipboardImage,droppedImage} from "@/lib/note-image-import";
@@ -214,6 +214,7 @@ function EditorPage() {
   const [pageRange,setPageRange]=useState<{doc:PMNode;first:number;last:number;target:number;action:WavePageRangeAction}|null>(null);
   const [pageQuery,setPageQuery]=useState("");
   const [pageFinderOpen,setPageFinderOpen]=useState(false);
+  const [livePageSplit,setLivePageSplit]=useState(false);
   const restoredPageRef=useRef<string|null>(null);
   useEffect(()=>{setSlashActive(0);},[slashText]);
   // Scroll only the palette, not the editor body or its caret.
@@ -455,6 +456,49 @@ function EditorPage() {
       restoreRememberedNotePage(editor,note.id,note.updatedAt);
     }
   }, [editor, note]);
+
+  // Opt-in, draft-only live splitting. A user edit is the only trigger;
+  // closing, navigation, undo, IME, loading and programmatic edits never
+  // enqueue a new split. Cancel the pending task on any new interaction.
+  useEffect(()=>{
+    if(!editor||editor.isDestroyed||!livePageSplit)return;
+    const dom=editor.view.dom;
+    let timer:number|undefined,before:PMNode|undefined;
+    const cancel=()=>{if(timer!==undefined)window.clearTimeout(timer);timer=undefined;before=undefined;};
+    const beforeInput=(event:Event)=>{
+      cancel();
+      const input=event as InputEvent;
+      if(isLivePageInput(input.inputType,input.isComposing)&&!editor.view.composing)before=editor.state.doc;
+    };
+    const afterInput=(event:Event)=>{
+      const input=event as InputEvent;
+      if(!before||!isLivePageInput(input.inputType,input.isComposing)){cancel();return;}
+      const original=before;
+      timer=window.setTimeout(()=>{
+        timer=undefined;before=undefined;
+        if(editor.isDestroyed||!editor.isEditable||!editor.isFocused||editor.view.composing||
+           savingRef.current||discardingRef.current||!imageSessionRef.current||
+           editor.state.doc===original||!editor.state.selection.empty||
+           slashAtSelection(editor.state.selection))return;
+        splitWavePageByMeasuredHeight(editor);
+      },350);
+    };
+    dom.addEventListener("beforeinput",beforeInput,true);
+    dom.addEventListener("input",afterInput,true);
+    dom.addEventListener("keydown",cancel,true);
+    dom.addEventListener("pointerdown",cancel,true);
+    dom.addEventListener("compositionstart",cancel,true);
+    dom.addEventListener("blur",cancel,true);
+    return ()=>{
+      cancel();
+      dom.removeEventListener("beforeinput",beforeInput,true);
+      dom.removeEventListener("input",afterInput,true);
+      dom.removeEventListener("keydown",cancel,true);
+      dom.removeEventListener("pointerdown",cancel,true);
+      dom.removeEventListener("compositionstart",cancel,true);
+      dom.removeEventListener("blur",cancel,true);
+    };
+  },[editor,livePageSplit]);
 
   // Update DOM spellchecking without recreating the rich text editor.
   useEffect(()=>{
@@ -1619,6 +1663,14 @@ function EditorPage() {
             onClick={()=>{const result=splitWavePageByMeasuredHeight(editor);
               if(!result){toast("Не удалось измерить страницу. Дождитесь загрузки содержимого.");return;}
               toast((result.added?"Добавлено страниц: "+result.added:"Разделение не требуется")+(result.oversized?". Крупных блоков оставлено целиком: "+result.oversized:""));}}>По высоте листа</button>
+          <button type="button" aria-label="Разделить всю заметку по высоте листа"
+            className="rounded-md border px-2 py-1 text-xs" onMouseDown={event=>event.preventDefault()}
+            onClick={()=>{const result=splitWavePageByMeasuredHeight(editor,"document");
+              toast(result?(result.added?"Добавлено страниц: "+result.added:"Разделение не требуется")+(result.oversized?". Крупных блоков оставлено целиком: "+result.oversized:""):"Не удалось измерить все страницы");}}>Вся заметка по высоте</button>
+          <label className="flex items-center gap-1 rounded-md border px-2 py-1 text-xs" title="Добавляет границы целых блоков при вводе. Не объединяет страницы и не разрезает большие блоки.">
+            <input type="checkbox" checked={livePageSplit} onChange={event=>setLivePageSplit(event.target.checked)}/>
+            Авторазбивка при вводе
+          </label>
           <button type="button" aria-label="Объединить со следующей страницей" disabled={currentPage>=pagePositions.length}
             className="rounded-md border px-2 py-1 text-xs disabled:opacity-30"
             onClick={()=>{if(!mergeCurrentPageWithNext(editor))toast("Не удалось объединить страницы");}}>Со след. объединить</button>
