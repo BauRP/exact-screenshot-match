@@ -53,6 +53,12 @@ export function slashAtSelection(selection:Selection):{query:string;length:numbe
  if(!(selection instanceof TextSelection)||!selection.empty)return null;
  const caret=selection.$from,parent=caret.parent;
  if(!parent.isTextblock||parent.type.spec.code)return null;
+ // A cursor in the middle of an existing word or URL must not turn its
+ // prefix into a command. Whitespace or a hard break is a safe boundary.
+ if(caret.parentOffset<parent.content.size){
+  const following=parent.textBetween(caret.parentOffset,caret.parentOffset+1,"\n",node=>node.type.name==="hardBreak"?"\n":"\uFFFC");
+  if(!/^\s$/u.test(following))return null;
+ }
  const start=Math.max(0,caret.parentOffset-170);
  const before=parent.textBetween(start,caret.parentOffset,"\n",node=>node.type.name==="hardBreak"?"\n":"\uFFFC");
  const result=slashCommandAtCaret(before);

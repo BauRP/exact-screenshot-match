@@ -99,3 +99,12 @@ assert.equal(slashAtSelection(atEnd(paragraph("a".repeat(300)+"/h6"))),null);
 for(const level of [4,5,6])assert.ok(editor.includes('chain.setHeading({level:'+level+'}).run()'));
 assert.ok(editor.includes("editor.view.composing"));
 assert.ok(editor.includes("event.keyCode===229"));
+
+// A caret within a literal command-like word or URL must not remove a prefix.
+const inside=(value:string,offset:number)=>{
+ const node=paragraph(value),doc=schema.nodes.doc.create(null,[node]);
+ return EditorState.create({schema,doc,selection:TextSelection.create(doc,offset+1)}).selection;
+};
+assert.equal(slashAtSelection(inside("/page",3)),null);
+assert.equal(slashAtSelection(inside("/page/path",5)),null);
+assert.deepEqual(slashAtSelection(inside("/page later",5)),{query:"page",length:5});

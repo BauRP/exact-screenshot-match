@@ -71,7 +71,7 @@ import { WaveImage } from "@/components/editor/WaveImage";
 import { WaveDrawing } from "@/components/editor/WaveDrawing";
 import {WavePageBreak} from "@/lib/wave-page-break";
 import {WaveTextDirection,setWaveTextDirection} from "@/lib/wave-text-direction";
-import {collectNoteOutline,filterNoteOutline,outlineOnPage,currentOutlinePosition,type OutlineFilter,notePagePositions,noteCurrentPage,renameCurrentPage,pageDisplayNames} from "@/lib/note-outline";
+import {collectNoteOutline,filterNoteOutline,outlineOnPage,currentOutlinePosition,type OutlineFilter,notePagePositions,noteCurrentPage,renameCurrentPage,normalizePageLabel,pageDisplayNames} from "@/lib/note-outline";
 import {moveSelectedWaveBlock,moveWaveBlocksToAdjacentPage,moveWaveBlocksToPage,copyWaveBlocksToPage,moveWaveBlocksToPageEdge,liftSelectedWaveBlocks,wrapSelectedWaveBlocks,nestSelectedWaveBlock,duplicateSelectedWaveBlock,setSelectedCalloutKind,moveContainingWaveSection,duplicateContainingWaveSection,moveWaveBlocksToSectionEdge} from "@/lib/wave-block-motion";
 import {navigateWavePage,duplicateCurrentPage,duplicateCurrentPageMultiple,moveCurrentPage,moveCurrentPageToEdge,moveCurrentPageToIndex,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithPrevious,mergeCurrentPageWithNext,removeAllEmptyPages,removeEmptyCurrentPage,splitPageAtCaret,splitPageBeforeBlock} from "@/lib/wave-page-actions";
 import {revealOutlinePosition} from "@/lib/wave-outline-navigation";
@@ -1478,7 +1478,11 @@ function EditorPage() {
           {currentPage>1&&<button type="button" aria-label="Переименовать текущую страницу"
             className="rounded-md border px-2 py-1 text-xs"
             onClick={()=>{
-              const found=renameCurrentPage(editor.state.doc,editor.state.selection.from,"");
+              const {doc,selection}=editor.state;
+              if(noteCurrentPage(doc,selection.from)!==noteCurrentPage(doc,selection.empty?selection.to:Math.max(selection.from,selection.to-1))){
+                toast("Выделение должно находиться на одной странице");return;
+              }
+              const found=renameCurrentPage(doc,selection.from,"");
               if(!found)return;
               const current=String(editor.state.doc.nodeAt(found.pos)?.attrs.label||"");
               setPageRename({pos:found.pos,label:current,doc:editor.state.doc});
@@ -1523,10 +1527,10 @@ function EditorPage() {
             className="rounded-md border px-2 py-1 text-xs"
             onMouseDown={event=>event.preventDefault()}
             onClick={()=>{if(!splitPageAtCaret(editor))toast("Поставьте курсор внутри обычного абзаца страницы");}}>Разделить здесь</button>
-          <button type="button" aria-label="Начать новую страницу с выбранного блока"
+          <button type="button" aria-label="Начать новую страницу с выбранного блока или группы"
             onMouseDown={event=>event.preventDefault()}
             className="rounded-md border px-2 py-1 text-xs"
-            onClick={()=>{if(!splitPageBeforeBlock(editor))toast("Выберите целый блок после начала страницы");}}>Страница с блока</button>
+            onClick={()=>{if(!splitPageBeforeBlock(editor))toast("Выберите блок или группу после начала одной страницы");}}>Страница с блока</button>
           <button type="button" aria-label="Объединить со следующей страницей" disabled={currentPage>=pagePositions.length}
             className="rounded-md border px-2 py-1 text-xs disabled:opacity-30"
             onClick={()=>{if(!mergeCurrentPageWithNext(editor))toast("Не удалось объединить страницы");}}>Со след. объединить</button>
@@ -1973,14 +1977,15 @@ function EditorPage() {
           <DialogHeader><DialogTitle>Название страницы</DialogTitle></DialogHeader>
           <Input autoFocus aria-label="Название страницы" value={pageRename?.label??""} maxLength={80}
             onChange={event=>setPageRename(current=>current?{...current,label:event.target.value}:null)}
-            onKeyDown={event=>{if(event.key==="Enter"){event.preventDefault();document.getElementById("wave-page-rename-save")?.click();}}}/>
+            onKeyDown={event=>{if(event.key==="Enter"&&!event.nativeEvent.isComposing&&event.keyCode!==229){event.preventDefault();document.getElementById("wave-page-rename-save")?.click();}}}/>
           <DialogFooter>
             <Button variant="outline" onClick={()=>setPageRename(null)}>Отмена</Button>
             <Button id="wave-page-rename-save" onClick={()=>{
               if(!editor||!pageRename)return;
               const node=editor.state.doc.nodeAt(pageRename.pos);
               if(editor.isDestroyed||!editor.isEditable||editor.state.doc!==pageRename.doc||node?.type.name!=="wavePageBreak"){toast.error("Страница была изменена");setPageRename(null);return;}
-              editor.view.dispatch(editor.state.tr.setNodeMarkup(pageRename.pos,undefined,{...node.attrs,label:pageRename.label.trim()}));
+              const label=normalizePageLabel(pageRename.label);
+              if(label!==node.attrs.label)editor.view.dispatch(editor.state.tr.setNodeMarkup(pageRename.pos,undefined,{...node.attrs,label}));
               setPageRename(null);
             }}>Сохранить</Button>
           </DialogFooter>

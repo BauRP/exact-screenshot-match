@@ -436,20 +436,22 @@ export function removeEmptyCurrentPage(editor:Editor):boolean{
 }
 
 /** Start a new page at an existing whole top-level block, without splitting
- * its text or flattening sections, tables or media. First/empty boundaries
- * and selections spanning blocks are rejected; use blank-page insertion there. */
+ * its text or flattening sections, tables or media. A contiguous selection
+ * of top-level text blocks can start a page as a group. Nested and cross-page
+ * selections are rejected; use blank-page insertion at the first boundary. */
 export function splitPageBeforeBlock(editor:Editor):boolean{
  if(!editor.isEditable||editor.isDestroyed)return false;
  const {state,view}=editor,{doc,schema,selection}=state;
  const {$from,$to}=selection;
  let pos:number;
  if(selection instanceof NodeSelection&&$from.depth===0)pos=selection.from;
- else if(selection instanceof TextSelection&&$from.depth===1&&$from.sameParent($to))pos=$from.before(1);
+ else if(selection instanceof TextSelection&&$from.depth===1&&$to.depth===1&&
+         $from.parent.isTextblock&&$to.parent.isTextblock)pos=$from.before(1);
  else return false;
  const node=doc.nodeAt(pos),divider=schema.nodes.wavePageBreak;
  if(!node||!divider||node.type.name==="wavePageBreak")return false;
  const page=topLevelPageRanges(doc).find(p=>pos>=p.bodyStart&&pos<p.end);
- if(!page||pos===page.bodyStart)return false;
+ if(!page||pos===page.bodyStart||selection.to>page.end)return false;
  const at=doc.resolve(pos),marker=divider.create();
  if(at.parent!==doc||!doc.canReplaceWith(at.index(),at.index(),divider))return false;
  const tr=state.tr.insert(pos,marker),offset=marker.nodeSize;

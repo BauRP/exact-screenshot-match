@@ -25,7 +25,7 @@ export function collectNoteOutline(doc:PMNode):OutlineItem[]{
  doc.descendants((node,pos,parent)=>{
   if(node.type.name==="wavePageBreak"&&parent===doc){
    page+=1;
-   items.push({pos,depth:1,title:(String(node.attrs.label||"").trim()||"Страница "+page),type:"page"});
+   items.push({pos,depth:1,title:(normalizePageLabel(String(node.attrs.label||""))||"Страница "+page),type:"page"});
   }else if(node.type.name==="heading"){
    const title=visibleHeadingText(node);
    if(title)items.push({pos,depth:Math.max(1,Math.min(6,Number(node.attrs.level)||2)),title:title.slice(0,140),type:"heading"});
@@ -64,24 +64,27 @@ export function notePagePositions(doc:PMNode):number[]{
  return positions;
 }
 export function noteCurrentPage(doc:PMNode,selectionPos:number):number{
- const pages=notePagePositions(doc);
+ const pages=topLevelPageRanges(doc);
  let page=1;
  for(let i=1;i<pages.length;i++){
-  // A selected page-break node belongs to the page it introduces.
-  // The old after-break boundary disagreed with the page-editing actions.
-  if(selectionPos>=pages[i]-1)page=i+1;
+  // Use the same actual divider boundary as the editing commands.
+  if(selectionPos>=pages[i].start)page=i+1;
  }
  return page;
 }
 
 /** Rename the page containing the caret by editing only its boundary node. */
+export function normalizePageLabel(label:string):string{
+ const clipped=label.trim().slice(0,80);
+ return clipped.replace(/[\uD800-\uDBFF]$/u,"");
+}
 export function renameCurrentPage(doc:PMNode,selectionPos:number,label:string):{pos:number;label:string}|undefined{
- const pages=notePagePositions(doc);
+ const pages=topLevelPageRanges(doc);
  const current=noteCurrentPage(doc,selectionPos);
  if(current<=1)return undefined; // First page has no break node.
- const pos=pages[current-1]-1;
+ const pos=pages[current-1].start;
  if(doc.nodeAt(pos)?.type.name!=="wavePageBreak")return undefined;
- return {pos,label:label.trim().slice(0,80)};
+ return {pos,label:normalizePageLabel(label)};
 }
 
 /** The only page divider we remove is the one directly before the active page.
@@ -89,7 +92,7 @@ export function renameCurrentPage(doc:PMNode,selectionPos:number,label:string):{
 export function currentPageBreakPos(doc:PMNode,selectionPos:number):number|undefined{
  const page=noteCurrentPage(doc,selectionPos);
  if(page<=1)return undefined;
- const position=notePagePositions(doc)[page-1]-1;
+ const position=topLevelPageRanges(doc)[page-1].start;
  return doc.nodeAt(position)?.type.name==="wavePageBreak"?position:undefined;
 }
 export function pageDisplayNames(doc:PMNode):string[]{
@@ -98,7 +101,7 @@ export function pageDisplayNames(doc:PMNode):string[]{
  doc.forEach(node=>{
   if(node.type.name!=="wavePageBreak")return;
   page++;
-  names.push(String(node.attrs.label||"").trim().slice(0,80)||"Страница "+page);
+  names.push(normalizePageLabel(String(node.attrs.label||""))||"Страница "+page);
  });
  return names;
 }

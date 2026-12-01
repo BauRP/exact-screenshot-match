@@ -403,3 +403,25 @@ assert.equal(pageCopyLabel("А".repeat(80)," — копия 3").length,80);
 assert.ok(pageCopyLabel("А".repeat(80)," — копия 3").endsWith(" — копия 3"));
 assert.equal(pageCopyLabel("A".repeat(71)+"😀"," — копия").includes("\uD83D —"),false);
 assert.ok(editorUi.includes("splitPageBeforeBlock(editor)"));
+
+// Split a page at a selected top-level group, including reversed selections.
+const groupedOriginal=schema.nodes.doc.create(null,[p("keep"),p("alpha"),p("beta"),page("next"),p("tail")]);
+let grouped=EditorState.create({schema,doc:groupedOriginal,plugins:[history()]});
+const groupedEditor={isEditable:true,isDestroyed:false,get state(){return grouped;},view:{dispatch(tr:any){grouped=grouped.apply(tr);}}} as any;
+const alpha=groupedOriginal.child(0).nodeSize+2;
+const beta=groupedOriginal.child(0).nodeSize+groupedOriginal.child(1).nodeSize+3;
+grouped=grouped.apply(grouped.tr.setSelection(TextSelection.create(grouped.doc,beta,alpha)));
+assert.equal(splitPageBeforeBlock(groupedEditor),true);
+assert.equal(topLevelPageRanges(grouped.doc).length,3);
+assert.equal(grouped.doc.textContent,groupedOriginal.textContent);
+assert.equal(grouped.selection.anchor,beta+1);
+assert.equal(grouped.selection.head,alpha+1);
+assert.equal(grouped.doc.check(),undefined);
+assert.equal(undo(grouped,tr=>{grouped=grouped.apply(tr);}),true);
+assert.ok(grouped.doc.eq(groupedOriginal));
+assert.equal(redo(grouped,tr=>{grouped=grouped.apply(tr);}),true);
+const groupPages=topLevelPageRanges(grouped.doc);
+grouped=grouped.apply(grouped.tr.setSelection(TextSelection.create(grouped.doc,groupPages[1].bodyStart+1,groupPages[2].bodyStart+2)));
+const unchangedGroup=grouped.doc;
+assert.equal(splitPageBeforeBlock(groupedEditor),false);
+assert.ok(grouped.doc.eq(unchangedGroup));

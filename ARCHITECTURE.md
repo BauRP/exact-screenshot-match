@@ -1,11 +1,11 @@
 # ARCHITECTURE.md — Wave Notes
 
-**Актуально на:** 2026-11-29  
+**Актуально на:** 2026-12-01 (подтверждённая база; новые пакеты см. PROGRESS.md)  
 **Репозиторий:** BauRP/exact-screenshot-match  
 **Рабочая ветка:** chatgpt/super-notes-stability-20261025  
-**Последний подтверждённый код:** e09d0785c3c371276edb3149d7773c6318735648  
-**Последняя APK-сборка:** [№1126 — completed/success, 163/163 шагов](https://github.com/BauRP/exact-screenshot-match/actions/runs/45830605906)  
-**Текущая оценка 36 направлений:** **82,36%**. Это оценка готовности программного кода, не телефонная приёмка. Полная таблица: [docs/wave-notes-feature-progress.md](docs/wave-notes-feature-progress.md).
+**Последний подтверждённый код:** 41e92fdceca81be67ef76b23409df6822997bb91  
+**Последняя подтверждённая APK-сборка:** [№1152 — completed/success, 163/163 шагов](https://github.com/BauRP/exact-screenshot-match/actions/runs/46485760887)  
+**Подтверждённая оценка 36 направлений:** **85,33%**. Это оценка готовности программного кода, не телефонная приёмка. Полная таблица: [docs/wave-notes-feature-progress.md](docs/wave-notes-feature-progress.md).
 
 > Этот документ описывает фактическую архитектуру исходников, а не только первоначальный план. Актуальные открытые задачи, историю изменений, риски и точку передачи см. в начале корневого PROGRESS.md. Постоянные правила разработки — AGENTS2.md. Корневой AGENTS.md принадлежит Lovable и не должен переписываться.
 
