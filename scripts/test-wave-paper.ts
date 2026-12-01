@@ -14,7 +14,7 @@ const e=readFileSync("src/routes/editor.$id.tsx","utf8");
 assert.ok(e.includes('aria-label="Оформление листа"'));
 assert.ok(e.includes('aria-label="Разметка бумаги"'));
 assert.ok(e.includes('setPaperMood("solid")'));
-assert.ok(e.includes("paperAppearance(paperMood,paperRule,canvasBg)"));
+assert.ok(e.includes("paperAppearance(paperMood,paperRule,canvasBg,paperBackdrop)"));
 assert.ok(e.includes("style: { background: canvasBg, paperMood, paperRule, solidPaperColor:solidPaperColorForSave(paperMood,canvasBg,solidBackgroundRef.current) }"));
 console.log("Separated note background and paper ruling persistence checks passed.");
 
@@ -33,7 +33,7 @@ assert.equal(noteCaretColor("#18181B"),"#FFFFFF","Dark paper uses a white caret"
 assert.equal(noteCaretColor("#ffffff"),"#000000");
 const editorSource=readFileSync("src/routes/editor.$id.tsx","utf8");
 const styleSource=readFileSync("src/styles.css","utf8");
-assert.ok(editorSource.includes('"--wave-note-caret": noteCaretColor(canvasBg)'));
+assert.ok(editorSource.includes('"--wave-note-caret": noteCaretColor(canvasBg,paperBackdrop)'));
 assert.ok(styleSource.includes('.sn-tiptap [contenteditable="true"]'));
 assert.ok(styleSource.includes('caret-color: var(--wave-note-caret,#000000)'));
 
@@ -48,7 +48,7 @@ assert.ok(paperAppearance("solid","margin","#111827").backgroundImage?.includes(
 assert.equal(paperAppearance("solid","plain","#111827").backgroundImage,undefined);
 assert.ok(paperAppearance("lavender","margin").backgroundImage?.includes("216,79,90"));
 
-assert.ok(e.includes("paperAppearance(paperMood,rule.id,canvasBg)"));
+assert.ok(e.includes("paperAppearance(paperMood,rule.id,canvasBg,paperBackdrop)"));
 assert.ok(e.includes("aria-pressed={paperRule===rule.id}"));
 
 assert.equal(noteCaretColor("#0000"),"#000000","Transparent black over white is white");
@@ -108,3 +108,9 @@ for(const rule of ["linedFine","dotsFine"] as const){
 }
 assert.equal(paperAppearance("mist","dotsFine").backgroundSize,"12px 12px,auto");
 assert.ok(paperAppearance("solid","linedFine").backgroundImage?.includes("20px"));
+
+assert.equal(noteCaretColor("transparent","#101218"),"#FFFFFF");
+assert.equal(noteCaretColor("transparent","#FFFFFF"),"#000000");
+assert.ok(paperAppearance("solid","grid","transparent","#101218").backgroundImage?.includes("226,232,240"));
+assert.ok(paperAppearance("solid","grid","transparent","#FFFFFF").backgroundImage?.includes("66,84,112"));
+assert.ok(e.includes('const paperBackdrop=paperTheme==="dark"?"#101218":"#FFFFFF"'));

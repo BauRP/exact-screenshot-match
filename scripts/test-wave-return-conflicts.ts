@@ -40,3 +40,7 @@ assert.ok(!difference.local.includes("SECRET"));
 assert.equal(returnedVisibleDifference({...version("origin",1),body:"<p>same</p>"},{comparisonText:"same",visibleLength:4}),null);
 assert.equal(returnedVisibleDifference({...version("origin",1),body:"<p>abcdef</p>"},{comparisonText:"abc",visibleLength:6}),null);
 assert.ok(home.includes("returnedVisibleDifference(returnedOriginal,incomingWave)"));
+
+const styledVersion={...version("origin",1),style:{background:"#000000",paperMood:"solid" as const,paperRule:"plain" as const,color:"#FFFFFF"}};
+assert.deepEqual(returnedMetadataDifferences(styledVersion,{title:"origin",imageCount:0,audioCount:0,paperStyle:{}}),[]);
+assert.deepEqual(returnedMetadataDifferences(styledVersion,{title:"origin",imageCount:0,audioCount:0,paperStyle:{background:"#FDE68A",paperMood:"sage",paperRule:"grid",color:"#18181B"}}),["Цвет листа отличается","Тема листа отличается","Разметка листа отличается","Основной цвет текста отличается"]);

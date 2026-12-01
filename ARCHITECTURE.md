@@ -385,3 +385,7 @@ For the exact current stop point, prioritized open list, three-question transfer
 ### Обратное объединение автограниц и цвета карточек 02.12.2026 (до CI)
 
 - wavePageBreak autoLayout boolean сериализуется data-page-auto только для live split. mergeFittingAutoPage измеряет две соседние страницы и удаляет только безымянную автоматически созданную границу при достаточной высоте; старые/ручные границы и переименованные страницы защищены. Не заменяет полноценную физическую пагинацию. Card custom HEX использует тот же snapshot guard, batch и историю, без изменения paper. AutoLinkExtras учитывает preventAutolink; импортный preview/comparisonText защищают UTF-16 boundary.
+
+### Авторазрез длинного абзаца и контраст бумаги 02.12.2026 (до CI)
+
+- splitOversizedWaveParagraph(editor,true) дополняет opt-in live split после нулевого разреза блоков; splitPageAtCaret сохраняет logical caret и storedMarks, autoLayout boundary. При обратном объединении абзацы остаются отдельными; не обещать полную физическую пагинацию. paperAppearance получает optional backdrop текущей темы, noteCaretColor учитывает прозрачность. inspectWaveFile возвращает нормализованное paperStyle для сравнения сохранённого базового оформления; архив/импорт/содержимое и Tape не меняются.

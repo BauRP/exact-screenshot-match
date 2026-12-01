@@ -692,3 +692,14 @@ assert.equal(undo(fittingState,tr=>{fittingState=fittingState.apply(tr);}),true)
 assert.ok(fittingState.doc.eq(automaticDoc));
 assert.ok(editorUi.includes("if(deletion)mergeFittingAutoPage(editor)"));
 assert.ok(readFileSync("src/lib/wave-page-break.ts","utf8").includes('data-page-auto'));
+
+const liveDoc=schema.nodes.doc.create(null,[p("one two three four five six")]);
+longState=EditorState.create({schema,doc:liveDoc,selection:TextSelection.create(liveDoc,liveDoc.content.size-1),plugins:[history()]});
+const liveOffset=longState.selection.$from.parentOffset;
+assert.equal(splitOversizedWaveParagraph(longEditor,true),true);
+assert.equal(longState.doc.textContent,liveDoc.textContent);
+assert.equal(longState.doc.child(1).attrs.autoLayout,true);
+assert.equal(longState.doc.child(0).content.size+longState.selection.$from.parentOffset,liveOffset);
+assert.equal(undo(longState,tr=>{longState=longState.apply(tr);}),true);
+assert.ok(longState.doc.eq(liveDoc));
+assert.ok(editorUi.includes("splitOversizedWaveParagraph(editor,true)"));

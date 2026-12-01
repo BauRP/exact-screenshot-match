@@ -315,7 +315,7 @@ export function insertBlankPagesAfter(editor:Editor,count:number):boolean{
  * The original rich ProseMirror fragments are reused verbatim. Everything
  * after the caret (including inline marks) stays on the new page, and the
  * operation remains one undoable transaction. Refuse nested/table selections. */
-export function splitPageAtCaret(editor:Editor,measuredPosition?:number):boolean{
+export function splitPageAtCaret(editor:Editor,measuredPosition?:number,automatic=false):boolean{
  if(!editor.isEditable||editor.isDestroyed)return false;
  const {state,view}=editor,{doc,schema,selection}=state;
  if(!selection.empty)return false;
@@ -340,15 +340,20 @@ export function splitPageAtCaret(editor:Editor,measuredPosition?:number):boolean
  const left=paragraph.copy(paragraph.content.cut(0,offset));
  const right=paragraph.copy(paragraph.content.cut(offset));
  if(!left.type.validContent(left.content)||!right.type.validContent(right.content))return false;
- const replacement=Fragment.fromArray([left,divider.create(),right]);
+ const boundary=divider.create(automatic?{autoLayout:true}:undefined);
+ const replacement=Fragment.fromArray([left,boundary,right]);
  const index=$pos.index(0),root=doc;
  if(!root.canReplace(index,index+1,replacement))return false;
  const from=$pos.before(1),to=from+paragraph.nodeSize;
  const tr=closeHistory(state.tr).replaceWith(from,to,replacement);
- // Place the cursor at the beginning of the continuation paragraph.
- const cursor=from+left.nodeSize+divider.create().nodeSize+1;
+ // Explicit commands select the continuation; live reflow preserves
+ // the user's logical caret and typing marks on either side of the cut.
+ const continuation=from+left.nodeSize+boundary.nodeSize+1;
+ const originalOffset=selection.$from.parentOffset;
+ const cursor=automatic?(originalOffset<offset?from+1+originalOffset:continuation+originalOffset-offset):continuation;
  if(cursor<=tr.doc.content.size){
   tr.setSelection(TextSelection.create(tr.doc,cursor));
+  if(automatic&&state.storedMarks)tr.setStoredMarks(state.storedMarks);
  }
  view.dispatch(tr.scrollIntoView());
  return true;
@@ -757,7 +762,7 @@ export function measuredParagraphOffset(text:string,limitY:number,topAt:(offset:
  }
  return best;
 }
-export function splitOversizedWaveParagraph(editor:Editor):boolean{
+export function splitOversizedWaveParagraph(editor:Editor,automatic=false):boolean{
  if(!editor.isEditable||editor.isDestroyed||editor.view.composing)return false;
  const {state,view}=editor,{selection,doc}=state;
  if(!selection.empty||selection.$from.depth!==1||selection.$from.parent.type.name!=="paragraph")return false;
@@ -776,7 +781,7 @@ export function splitOversizedWaveParagraph(editor:Editor):boolean{
   const first=view.coordsAtPos(from+1),lineHeight=Math.max(12,first.bottom-first.top);
   const offset=measuredParagraphOffset(text,rect.top+height-lineHeight,n=>view.coordsAtPos(from+1+n,1).top);
   if(offset===null||editor.state.doc!==doc)return false;
-  return splitPageAtCaret(editor,from+1+offset);
+  return splitPageAtCaret(editor,from+1+offset,automatic);
  }catch{return false;}
 }
 

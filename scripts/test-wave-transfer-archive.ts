@@ -124,3 +124,7 @@ assert.equal(unicodePreview.visibleLength,181);
 const unicodeComparison=await inspectWaveFile(make({note:{...base.note,body:"<p>"+"b".repeat(11999)+"😀</p>"}}));
 assert.equal(unicodeComparison.comparisonText.length,11999);
 assert.equal(unicodeComparison.visibleLength,12001);
+
+const styledPreview=await inspectWaveFile(make({note:{...base.note,style:{background:"#FDE68A",paperMood:"sage",paperRule:"grid",color:"#18181B"}}}));
+assert.equal(styledPreview.paperStyle.paperRule,"grid");
+assert.equal(styledPreview.paperStyle.background,"#FDE68A");

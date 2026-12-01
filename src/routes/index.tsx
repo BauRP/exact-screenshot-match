@@ -249,7 +249,7 @@ function Index() {
   const [bundleQuery,setBundleQuery]=useState("");
   const [bundleFilter,setBundleFilter]=useState<WaveBundleFilter>("all");
   const [returnTarget,setReturnTarget]=useState("");
-  const [incomingWave,setIncomingWave]=useState<{file:File;title:string;originId:string;kind:"note"|"pdf";preview:string;comparisonText:string;visibleLength:number;audioCount:number;imageCount:number;modifiedAt:number|null}|null>(null);
+  const [incomingWave,setIncomingWave]=useState<{file:File;title:string;originId:string;kind:"note"|"pdf";preview:string;comparisonText:string;visibleLength:number;audioCount:number;imageCount:number;modifiedAt:number|null;paperStyle?:Note["style"]}|null>(null);
   const [incomingBundle,setIncomingBundle]=useState<{file:File;titles:string[];originIds:string[];entries:WaveBundleEntry[]}|null>(null);
   const [folderDialog, setFolderDialog] = useState<FolderDialogState>(null);
   const [folderParentSearch,setFolderParentSearch]=useState("");

@@ -116,7 +116,7 @@ function parseManifest(files:Record<string,Uint8Array>):Envelope{
 }
 /** Preview only: untrusted attachments are not stored and all concealed
  * Tape text is stripped before the user chooses a conflict resolution. */
-export async function inspectWaveFile(file:File):Promise<{title:string;originId:string;kind:"note"|"pdf";containsPdf:boolean;audioCount:number;imageCount:number;preview:string;comparisonText:string;visibleLength:number;modifiedAt:number|null}>{
+export async function inspectWaveFile(file:File):Promise<{title:string;originId:string;kind:"note"|"pdf";containsPdf:boolean;audioCount:number;imageCount:number;preview:string;comparisonText:string;visibleLength:number;modifiedAt:number|null;paperStyle:NonNullable<Note["style"]>}>{
  const envelope=parseManifest(await unpack(file));
  // Only visible text may enter the import preview or comparison; the full
  // .wnote remains unchanged and keeps its own concealed Tape data.
@@ -125,7 +125,7 @@ export async function inspectWaveFile(file:File):Promise<{title:string;originId:
  const modifiedAt=typeof envelope.note.updatedAt==="number"&&Number.isFinite(envelope.note.updatedAt)&&envelope.note.updatedAt>0?envelope.note.updatedAt:null;
  return {title:envelope.note.title,originId:envelope.originId,kind:envelope.note.kind==="pdf"?"pdf":"note",
   containsPdf:envelope.hasPdf,audioCount:envelope.audioIds.length,imageCount:envelope.imageIds?.length||0,
-  preview,comparisonText:visible.slice(0,12000).replace(/[\uD800-\uDBFF]$/u,""),visibleLength:visible.length,modifiedAt};
+  preview,comparisonText:visible.slice(0,12000).replace(/[\uD800-\uDBFF]$/u,""),visibleLength:visible.length,modifiedAt,paperStyle:envelope.note.style??{}};
 }
 export type WaveShareControl={checkpoint:()=>void;onProgress?:(done:number,total:number)=>void;onHandoff?:()=>void};
 export async function makeWaveNote(note:Note,control?:WaveShareControl):Promise<Blob>{

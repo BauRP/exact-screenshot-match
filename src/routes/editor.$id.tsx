@@ -5,6 +5,7 @@ import { saveAudioFile, deleteAudioFile, audioIdsInHtml } from "@/lib/audio-file
 import { ColorGrid, PALETTE } from "@/components/ColorGrid";
 import {NEW_NOTE_INK,editorBackground,editorInk} from "@/lib/note-appearance";
 import { noteCaretColor } from "@/lib/note-caret-color";
+import {useTheme} from "@/lib/theme";
 import {parseReminderInput,toReminderInput,reminderPresetTime,type ReminderRepeat} from "@/lib/note-reminders";
 import { nativeAudioAvailable, startNativeAudio, stopNativeAudio, cancelNativeAudio } from "@/lib/native-audio";
 import {requestNativeReminderPermission} from "@/lib/native-reminders";
@@ -234,6 +235,8 @@ function EditorPage() {
   const [currentFontSize, setCurrentFontSize] = useState<number>(18);
   const [currentColor, setCurrentColor] = useState<string>(editorInk(isNew,note?.style?.color));
   const [canvasBg, setCanvasBg] = useState<string>(editorBackground(isNew,note?.style?.background));
+  const {theme:paperTheme}=useTheme();
+  const paperBackdrop=paperTheme==="dark"?"#101218":"#FFFFFF";
   const [paperMood,setPaperMood]=useState<PaperMood>(note?.style?.paperMood??"solid");
   const [paperRule,setPaperRule]=useState<PaperRule>(note?.style?.paperRule??"plain");
   const solidBackgroundRef=useRef(rememberedSolidPaperColor(paperMood,canvasBg,note?.style?.solidPaperColor));
@@ -484,7 +487,10 @@ function EditorPage() {
            editor.state.doc===original||!editor.state.selection.empty||
            slashAtSelection(editor.state.selection))return;
         if(deletion)mergeFittingAutoPage(editor);
-        else splitWavePageByMeasuredHeight(editor,"page",true);
+        else{
+          const result=splitWavePageByMeasuredHeight(editor,"page",true);
+          if(result&&result.added===0&&result.oversized>0)splitOversizedWaveParagraph(editor,true);
+        }
       },350);
     };
     dom.addEventListener("beforeinput",beforeInput,true);
@@ -1421,7 +1427,7 @@ function EditorPage() {
               {PAPER_RULES.map(rule=><button type="button" key={rule.id} onClick={()=>setPaperRule(rule.id)} aria-pressed={paperRule===rule.id}
                 className={`flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-secondary ${paperRule===rule.id?"text-primary":""}`}>
                 <span aria-hidden="true" className="h-10 w-12 shrink-0 rounded-md border border-border"
-                  style={{backgroundColor:canvasBg,...paperAppearance(paperMood,rule.id,canvasBg)}}/>
+                  style={{backgroundColor:canvasBg,...paperAppearance(paperMood,rule.id,canvasBg,paperBackdrop)}}/>
                 {rule.name}
               </button>)}
               </div>
@@ -2247,7 +2253,7 @@ function EditorPage() {
       <main className="mx-auto flex w-full min-h-0 max-w-xl flex-1 flex-col px-3 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-3">
         <div
           className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-border p-3 shadow-inner transition-colors [-webkit-overflow-scrolling:touch]"
-          style={{ backgroundColor: canvasBg, ...paperAppearance(paperMood,paperRule,canvasBg) }}
+          style={{ backgroundColor: canvasBg, ...paperAppearance(paperMood,paperRule,canvasBg,paperBackdrop) }}
           onKeyDownCapture={event=>{
             if(slashText===null||event.nativeEvent.isComposing||event.keyCode===229||!editor||editor.isDestroyed||!editor.isEditable||editor.view.composing)return;
             if(slashAtSelection(editor.state.selection)?.query!==slashText){setSlashText(null);return;}
@@ -2272,8 +2278,8 @@ function EditorPage() {
           }}
         >
           <EditorContent editor={editor} style={{
-            "--wave-note-caret": noteCaretColor(canvasBg),
-            "--wave-find-contrast": noteCaretColor(canvasBg),
+            "--wave-note-caret": noteCaretColor(canvasBg,paperBackdrop),
+            "--wave-find-contrast": noteCaretColor(canvasBg,paperBackdrop),
             "--wave-note-ink": editorInk(isNew,note?.style?.color),
           } as React.CSSProperties} />
         </div>

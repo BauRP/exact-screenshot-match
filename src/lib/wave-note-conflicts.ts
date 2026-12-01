@@ -71,12 +71,19 @@ export function returnedLocalPreview(note:Note):string{
 
 /** Metadata comparison is intentionally not content equality. Counts refer
  * to unique stored attachments; the actual image/audio bytes are not read. */
-export function returnedMetadataDifferences(local:Note,incoming:{title:string;imageCount:number;audioCount:number}):string[]{
+export function returnedMetadataDifferences(local:Note,incoming:{title:string;imageCount:number;audioCount:number;paperStyle?:Note["style"]}):string[]{
  const result:string[]=[];
  if(local.title!==incoming.title)result.push("Название отличается");
  const photos=imageIdsInHtml(local.body||"").length,audio=audioIdsInHtml(local.body||"").length;
  if(photos!==incoming.imageCount)result.push("Фотографии: "+photos+" → "+incoming.imageCount);
  if(audio!==incoming.audioCount)result.push("Аудиозаписи: "+audio+" → "+incoming.audioCount);
+ if(incoming.paperStyle){
+  const a=local.style??{},b=incoming.paperStyle;
+  if((a.background??"#000000").toLowerCase()!==(b.background??"#000000").toLowerCase())result.push("Цвет листа отличается");
+  if((a.paperMood??"solid")!==(b.paperMood??"solid"))result.push("Тема листа отличается");
+  if((a.paperRule??"plain")!==(b.paperRule??"plain"))result.push("Разметка листа отличается");
+  if((a.color??"#FFFFFF").toLowerCase()!==(b.color??"#FFFFFF").toLowerCase())result.push("Основной цвет текста отличается");
+ }
  return result;
 }
 

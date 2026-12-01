@@ -24,10 +24,10 @@ export const PAPER_RULES:{id:PaperRule;name:string}[]=[
 export const validPaperMood=(value:unknown):value is PaperMood=>PAPER_MOODS.some(m=>m.id===value);
 export const validPaperRule=(value:unknown):value is PaperRule=>PAPER_RULES.some(m=>m.id===value);
 /** Dark custom paper needs brighter ruling, without modifying stored styles. */
-export function paperAppearance(mood:PaperMood,rule:PaperRule,background?:string):{backgroundImage?:string;backgroundSize?:string}{
+export function paperAppearance(mood:PaperMood,rule:PaperRule,background?:string,backdrop?:string):{backgroundImage?:string;backgroundSize?:string}{
  const active=PAPER_MOODS.find(m=>m.id===mood);
  const theme=active?.gradient||"";
- const dark=noteCaretColor(background||active?.background||"#FDE68A")==="#FFFFFF";
+ const dark=noteCaretColor(background||active?.background||"#FDE68A",backdrop)==="#FFFFFF";
  const line=dark?"rgba(226,232,240,.26)":"rgba(66,84,112,.15)";
  const dot=dark?"rgba(226,232,240,.34)":"rgba(66,84,112,.22)";
  const marginInk=dark?"rgba(251,113,133,.56)":"rgba(216,79,90,.3)";
