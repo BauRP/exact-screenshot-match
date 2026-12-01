@@ -73,9 +73,9 @@ import { WaveImage } from "@/components/editor/WaveImage";
 import { WaveDrawing } from "@/components/editor/WaveDrawing";
 import {WavePageBreak} from "@/lib/wave-page-break";
 import {WaveTextDirection,setWaveTextDirection} from "@/lib/wave-text-direction";
-import {collectNoteOutline,filterNoteOutline,outlineOnPage,currentOutlinePosition,type OutlineFilter,notePagePositions,noteCurrentPage,renameCurrentPage,normalizePageLabel,pageDisplayNames} from "@/lib/note-outline";
+import {collectNoteOutline,filterNoteOutline,outlineOnPage,currentOutlinePosition,type OutlineFilter,notePagePositions,noteCurrentPage,renameCurrentPage,normalizePageLabel,pageDisplayNames,findNamedPages} from "@/lib/note-outline";
 import {moveSelectedWaveBlock,moveWaveBlocksToAdjacentPage,moveWaveBlocksToPage,copyWaveBlocksToPage,moveWaveBlocksToPageEdge,liftSelectedWaveBlocks,wrapSelectedWaveBlocks,nestSelectedWaveBlock,duplicateSelectedWaveBlock,setSelectedCalloutKind,unwrapSelectedCallout,transferWaveBlocksToNewPage,moveContainingWaveSection,duplicateContainingWaveSection,moveWaveBlocksToSectionEdge} from "@/lib/wave-block-motion";
-import {navigateWavePage,duplicateCurrentPage,duplicateCurrentPageMultiple,moveCurrentPage,moveCurrentPageToEdge,moveCurrentPageToIndex,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithPrevious,mergeCurrentPageWithNext,mergeFollowingWavePages,mergePrecedingWavePages,removeAllEmptyPages,removeEmptyCurrentPage,splitPageAtCaret,splitPageBeforeBlock} from "@/lib/wave-page-actions";
+import {navigateWavePage,duplicateCurrentPage,duplicateCurrentPageMultiple,moveCurrentPage,moveCurrentPageToEdge,moveCurrentPageToIndex,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithPrevious,mergeCurrentPageWithNext,mergeFollowingWavePages,mergePrecedingWavePages,removeAllEmptyPages,removeEmptyCurrentPage,splitPageAtCaret,splitPageBeforeBlock,validWavePageRange,mergeWavePageRange,duplicateWavePageRange,moveWavePageRange,type WavePageRangeAction} from "@/lib/wave-page-actions";
 import {revealOutlinePosition} from "@/lib/wave-outline-navigation";
 import { saveImageFile,deleteImageFile,imageIdsInHtml } from "@/lib/image-files";
 import {verifiedNoteImage,takeNotePhoto,clipboardImage,droppedImage} from "@/lib/note-image-import";
@@ -201,6 +201,9 @@ function EditorPage() {
   const [targetPageNumber,setTargetPageNumber]=useState(2);
   const [targetBlockPageNumber,setTargetBlockPageNumber]=useState(1);
   const [pageRename,setPageRename]=useState<{pos:number;label:string;doc:PMNode}|null>(null);
+  const [pageRange,setPageRange]=useState<{doc:PMNode;first:number;last:number;target:number;action:WavePageRangeAction}|null>(null);
+  const [pageQuery,setPageQuery]=useState("");
+  const [pageFinderOpen,setPageFinderOpen]=useState(false);
   useEffect(()=>{setSlashActive(0);},[slashText]);
   // Scroll only the palette, not the editor body or its caret.
   useEffect(()=>{
@@ -1530,6 +1533,23 @@ function EditorPage() {
                   event.currentTarget.value=String(currentPage);
               }else event.currentTarget.value=String(currentPage);
             }}/>}
+          {pagePositions.length>1&&<button type="button" className="rounded-md border px-2 py-1 text-xs"
+            aria-expanded={pageFinderOpen} aria-label="Поиск страницы по названию"
+            onMouseDown={event=>event.preventDefault()}
+            onClick={()=>{setPageFinderOpen(open=>!open);setPageQuery("");}}>Найти страницу</button>}
+          {pageFinderOpen&&pagePositions.length>1&&<div className="w-full rounded-lg border border-border p-2">
+            <Input aria-label="Поиск по названиям страниц" placeholder="Название или номер страницы…" maxLength={100}
+              value={pageQuery} onChange={event=>setPageQuery(event.target.value)}/>
+            <div className="mt-1 max-h-40 overflow-y-auto">
+              {findNamedPages(editor.state.doc,pageQuery).map(({index,name})=><button type="button" key={index}
+                aria-current={index===currentPage-1?"page":undefined}
+                className="flex w-full items-center gap-2 rounded px-2 py-2 text-left text-xs hover:bg-secondary"
+                onClick={()=>{if(navigateWavePage(editor,index)){setPageFinderOpen(false);setPageQuery("");}}}>
+                <span className="shrink-0 text-muted-foreground">{index+1}</span><span className="min-w-0 break-words">{name}</span>
+              </button>)}
+              {!findNamedPages(editor.state.doc,pageQuery).length&&<p className="p-2 text-xs text-muted-foreground">Страницы не найдены</p>}
+            </div>
+          </div>}
           {pagePositions.length>1&&<select aria-label="Выбрать страницу" value={String(currentPage)}
             onChange={event=>{navigateWavePage(editor,Number(event.target.value)-1);}}
             className="max-w-32 rounded-md border border-border bg-background p-1 text-xs">
@@ -1639,6 +1659,11 @@ function EditorPage() {
              className="rounded-md border px-2 py-1 text-xs disabled:opacity-30"
              onMouseDown={event=>event.preventDefault()}
              onClick={()=>{if(!moveCurrentPageToIndex(editor,targetPageNumber-1))toast("Выберите страницу от 2 до "+pagePositions.length);}}>Переместить</button>
+           {pagePositions.length>1&&<button type="button" aria-label="Управление диапазоном страниц"
+             onMouseDown={event=>event.preventDefault()} className="rounded-md border px-2 py-1 text-xs"
+             onClick={()=>setPageRange({doc:editor.state.doc,first:Math.min(currentPage,pagePositions.length-1),last:Math.min(currentPage+1,pagePositions.length),target:2,action:"merge"})}>
+             Диапазон страниц
+           </button>}
            <button type="button" aria-label="Автоматическое направление текста текущей страницы"
              onMouseDown={event=>event.preventDefault()}
              className="rounded-md border px-2 py-1 text-xs"
@@ -2035,6 +2060,56 @@ function EditorPage() {
       )}
       </div>
 
+      <Dialog open={pageRange!==null} onOpenChange={open=>{if(!open)setPageRange(null);}}>
+        <DialogContent className="max-w-sm rounded-2xl">
+          <DialogHeader><DialogTitle>Управление диапазоном страниц</DialogTitle></DialogHeader>
+          {pageRange&&<>
+            <label className="grid gap-1 text-xs">Действие
+              <select value={pageRange.action} aria-label="Действие с диапазоном страниц"
+                className="rounded-lg border border-border bg-background p-2 text-sm"
+                onChange={event=>{const value=event.target.value;setPageRange(current=>current?{...current,action:value==="copy"?"copy":value==="move"?"move":"merge"}:null);}}>
+                <option value="merge">Объединить</option><option value="copy">Копировать после диапазона</option><option value="move">Переместить</option>
+              </select>
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="grid gap-1 text-xs">С первой страницы
+                <Input type="number" min={1} max={pageDisplayNames(pageRange.doc).length} step={1}
+                  aria-label="Первая страница диапазона" value={pageRange.first}
+                  onChange={event=>{const value=Number(event.target.value);setPageRange(current=>current?{...current,first:value}:null);}}/>
+              </label>
+              <label className="grid gap-1 text-xs">По последнюю
+                <Input type="number" min={1} max={pageDisplayNames(pageRange.doc).length} step={1}
+                  aria-label="Последняя страница диапазона" value={pageRange.last}
+                  onChange={event=>{const value=Number(event.target.value);setPageRange(current=>current?{...current,last:value}:null);}}/>
+              </label>
+            </div>
+            {pageRange.action==="move"&&<label className="grid gap-1 text-xs">Новый номер первой страницы группы
+              <Input type="number" min={2} max={Math.max(2,pageDisplayNames(pageRange.doc).length-pageRange.last+pageRange.first)}
+                step={1} aria-label="Новая позиция диапазона" value={pageRange.target}
+                onChange={event=>{const value=Number(event.target.value);setPageRange(current=>current?{...current,target:value}:null);}}/>
+              <span className="text-muted-foreground">Первая страница заметки остаётся на месте.</span>
+            </label>}
+            <p className="text-xs text-muted-foreground">
+              {pageRange.action==="merge"?"Удаляются только границы между выбранными страницами. Название первой сохраняется.":pageRange.action==="copy"?"Копии сохраняют текст, оформление и вложения той же заметки.":"Содержимое, названия и порядок страниц внутри группы сохраняются."} Одно действие отмены.
+            </p>
+            {Number.isSafeInteger(pageRange.first)&&Number.isSafeInteger(pageRange.last)&&pageRange.first>=1&&pageRange.last>=pageRange.first&&pageRange.last<=pageDisplayNames(pageRange.doc).length&&
+              <div className="max-h-28 overflow-y-auto rounded-lg border border-border p-2 text-xs">
+                {pageDisplayNames(pageRange.doc).slice(pageRange.first-1,pageRange.last).map((name,index)=><div key={index} className="break-words">{pageRange.first+index}. {name}</div>)}
+              </div>}
+            <DialogFooter>
+              <Button variant="outline" onClick={()=>setPageRange(null)}>Отмена</Button>
+              <Button disabled={!validWavePageRange(pageDisplayNames(pageRange.doc).length,pageRange.first-1,pageRange.last-1,pageRange.action,pageRange.target-1)}
+                onClick={()=>{
+                  if(!editor||editor.isDestroyed||!editor.isEditable||editor.state.doc!==pageRange.doc){toast.error("Страницы изменились. Откройте диапазон заново.");setPageRange(null);return;}
+                  const first=pageRange.first-1,last=pageRange.last-1;
+                  const changed=pageRange.action==="merge"?mergeWavePageRange(editor,first,last):pageRange.action==="copy"?duplicateWavePageRange(editor,first,last):moveWavePageRange(editor,first,last,pageRange.target-1);
+                  if(!changed){toast("Не удалось изменить диапазон");return;}
+                  setPageRange(null);
+                }}>Применить</Button>
+            </DialogFooter>
+          </>}
+        </DialogContent>
+      </Dialog>
       <Dialog open={pageRename!==null} onOpenChange={open=>{if(!open)setPageRename(null);}}>
         <DialogContent className="max-w-sm rounded-2xl">
           <DialogHeader><DialogTitle>Название страницы</DialogTitle></DialogHeader>

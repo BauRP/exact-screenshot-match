@@ -1,6 +1,7 @@
 import {Fragment,type Node as PMNode} from "@tiptap/pm/model";
 import type {Editor} from "@tiptap/react";
 import {NodeSelection,TextSelection,Selection} from "@tiptap/pm/state";
+import {closeHistory} from "@tiptap/pm/history";
 
 /** A page consists of its divider and all following top-level blocks up to
  * the next divider. Nested dividers are intentionally not rearranged:
@@ -504,6 +505,89 @@ export function splitPageBeforeBlock(editor:Editor):boolean{
  if(selection instanceof NodeSelection)tr.setSelection(NodeSelection.create(tr.doc,selection.from+offset));
  else tr.setSelection(TextSelection.create(tr.doc,selection.anchor+offset,selection.head+offset));
  if(!tr.doc.type.validContent(tr.doc.content))return false;
+ view.dispatch(tr.scrollIntoView());
+ return true;
+}
+
+/** Explicit inclusive range of logical pages. Indices are zero-based;
+ * the picker captures a document snapshot before calling these commands.
+ * The first page has no divider and cannot be moved as a named page. */
+export type WavePageRangeAction="merge"|"copy"|"move";
+export function validWavePageRange(total:number,first:number,last:number,action:WavePageRangeAction,target?:number):boolean{
+ if(!Number.isSafeInteger(total)||total<1||!Number.isSafeInteger(first)||!Number.isSafeInteger(last)||
+    first<0||last<first||last>=total)return false;
+ if(action==="merge")return first<last;
+ if(action==="copy")return true;
+ if(action!=="move"||first===0||target===undefined||!Number.isSafeInteger(target))return false;
+ return target>=1&&target<=total-(last-first+1)&&target!==first;
+}
+
+/** Merge an explicitly chosen interval in a single undo event. Only the
+ * selected internal top-level dividers are removed, never their content. */
+export function mergeWavePageRange(editor:Editor,first:number,last:number):boolean{
+ if(!editor.isEditable||editor.isDestroyed)return false;
+ const {state,view}=editor,{doc}=state,pages=topLevelPageRanges(doc);
+ if(!validWavePageRange(pages.length,first,last,"merge"))return false;
+ const tr=closeHistory(state.tr);
+ for(let i=last;i>first;i--){
+  const pos=pages[i].start,node=doc.nodeAt(pos);
+  if(node?.type.name!=="wavePageBreak")return false;
+  tr.delete(pos,pos+node.nodeSize);
+ }
+ if(!tr.doc.type.validContent(tr.doc.content))return false;
+ view.dispatch(tr.scrollIntoView());
+ return true;
+}
+
+/** Duplicate a contiguous interval immediately after its final page.
+ * Preserve complete page bodies, nested sections, marks and media refs.
+ * Media IDs stay shared within this same note, not across independent notes. */
+export function duplicateWavePageRange(editor:Editor,first:number,last:number):boolean{
+ if(!editor.isEditable||editor.isDestroyed)return false;
+ const {state,view}=editor,{doc,schema}=state,pages=topLevelPageRanges(doc);
+ if(!validWavePageRange(pages.length,first,last,"copy"))return false;
+ const divider=schema.nodes.wavePageBreak;
+ if(!divider)return false;
+ let copies=Fragment.empty;
+ for(let i=first;i<=last;i++){
+  const page=pages[i],original=i===0?undefined:doc.nodeAt(page.start);
+  if(i>0&&original?.type.name!=="wavePageBreak")return false;
+  const label=pageCopyLabel(String(original?.attrs.label||"Страница "+(i+1))," — копия");
+  copies=copies.append(Fragment.from(divider.create({...original?.attrs,label})))
+    .append(doc.content.cut(page.bodyStart,page.end));
+ }
+ const at=pages[last].end,$at=doc.resolve(at);
+ if($at.parent!==doc||!doc.canReplace($at.index(),$at.index(),copies))return false;
+ const tr=closeHistory(state.tr).insert(at,copies);
+ if(!tr.doc.type.validContent(tr.doc.content))return false;
+ tr.setSelection(NodeSelection.create(tr.doc,at));
+ view.dispatch(tr.scrollIntoView());
+ return true;
+}
+
+/** Move a range of named pages together, using the requested FINAL first
+ * page position. Page 1 remains fixed and the original order is preserved. */
+export function moveWavePageRange(editor:Editor,first:number,last:number,target:number):boolean{
+ if(!editor.isEditable||editor.isDestroyed)return false;
+ const {state,view}=editor,{doc,selection}=state,pages=topLevelPageRanges(doc);
+ if(!validWavePageRange(pages.length,first,last,"move",target))return false;
+ const from=pages[first].start,to=pages[last].end,content=doc.content.cut(from,to);
+ if(content.firstChild?.type.name!=="wavePageBreak")return false;
+ const tr=closeHistory(state.tr).delete(from,to),remaining=topLevelPageRanges(tr.doc);
+ const at=target===remaining.length?tr.doc.content.size:remaining[target]?.start;
+ if(at===undefined)return false;
+ const $at=tr.doc.resolve(at);
+ if($at.parent!==tr.doc||!tr.doc.canReplace($at.index(),$at.index(),content))return false;
+ tr.insert(at,content);
+ if(!tr.doc.type.validContent(tr.doc.content))return false;
+ // Preserve a complete selection inside the moved group, including reverse
+ // text selections. Otherwise choose its first divider, never guessed text.
+ const delta=at-from;
+ if(selection.from>=from&&selection.from<to&&selection.to<=to&&selection instanceof TextSelection)
+  tr.setSelection(TextSelection.create(tr.doc,selection.anchor+delta,selection.head+delta));
+ else if(selection.from>=from&&selection.from<to&&selection.to<=to&&selection instanceof NodeSelection)
+  tr.setSelection(NodeSelection.create(tr.doc,selection.from+delta));
+ else tr.setSelection(NodeSelection.create(tr.doc,at));
  view.dispatch(tr.scrollIntoView());
  return true;
 }

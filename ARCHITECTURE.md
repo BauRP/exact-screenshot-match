@@ -3,9 +3,9 @@
 **Актуально на:** 2026-12-01 (подтверждённая база; новые пакеты см. PROGRESS.md)  
 **Репозиторий:** BauRP/exact-screenshot-match  
 **Рабочая ветка:** chatgpt/super-notes-stability-20261025  
-**Последний подтверждённый код:** e7446294bf072644d640bb6fe988a08493503ce5  
-**Последняя подтверждённая APK-сборка:** [№1169 — completed/success, 163/163 шагов](https://github.com/BauRP/exact-screenshot-match/actions/runs/46662447277)  
-**Подтверждённая оценка 36 направлений:** **87,85%**. Это оценка готовности программного кода, не телефонная приёмка. Полная таблица: [docs/wave-notes-feature-progress.md](docs/wave-notes-feature-progress.md).
+**Последний подтверждённый код:** 5a0e610e1218154c5ad7670b65a3b45985d0df0e  
+**Последняя подтверждённая APK-сборка:** [№1170 — completed/success, 163/163 шагов](https://github.com/BauRP/exact-screenshot-match/actions/runs/46678054807)  
+**Подтверждённая оценка 36 направлений:** **87,92%**. Это оценка готовности программного кода, не телефонная приёмка. Полная таблица: [docs/wave-notes-feature-progress.md](docs/wave-notes-feature-progress.md).
 
 > Этот документ описывает фактическую архитектуру исходников, а не только первоначальный план. Актуальные открытые задачи, историю изменений, риски и точку передачи см. в начале корневого PROGRESS.md. Постоянные правила разработки — AGENTS2.md. Корневой AGENTS.md принадлежит Lovable и не должен переписываться.
 
@@ -334,3 +334,7 @@ For the exact current stop point, prioritized open list, three-question transfer
 ### Отменяемое независимое копирование 01.12.2026 (до CI)
 
 - NoteCopyOperation отделяет подготовку media от единственной durable публикации createNotesBatch. Checkpoint проверяется до/после чтения вложений и перед публикацией; пользователь видит прогресс и может отменить до commit. После commit cleanup запрещён. Ошибки подписчиков и backup hint изолированы от durable записи. Одиночную копию можно открыть из toast; новый modal учитывается прежним ad overlay owner.
+
+### Управление диапазонами страниц 01.12.2026 (до CI)
+
+- validWavePageRange проверяет inclusive logical range и конечную позицию группы; mergeWavePageRange удаляет только внутренние верхнеуровневые границы; duplicateWavePageRange копирует исходные ProseMirror fragments в той же заметке, moveWavePageRange переносит целую группу без изменения вложенных узлов и marks. Первая страница остаётся фиксированной при перемещении. closeHistory отделяет действие от предыдущего редактирования; диалог сверяет doc snapshot. findNamedPages ищет по номерам и названиям, без скрытого Tape/body. Схемы, native ads и PDF runs без изменений.

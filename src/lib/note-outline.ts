@@ -126,3 +126,13 @@ export function currentOutlinePosition(doc:PMNode,pos:number):number|undefined{
  }
  return currentPageBreakPos(doc,pos);
 }
+
+/** Search page titles and displayed page numbers without exposing any body
+ * text, including concealed Tape answers. Return original page indices. */
+export function findNamedPages(doc:PMNode,query:string):{index:number;name:string}[]{
+ const words=normalizeOutlineTerm(query).slice(0,100).split(" ").filter(Boolean);
+ return pageDisplayNames(doc).map((name,index)=>({index,name})).filter(({index,name})=>{
+  const haystack=normalizeOutlineTerm(String(index+1)+" "+name);
+  return words.every(word=>haystack.includes(word));
+ });
+}
