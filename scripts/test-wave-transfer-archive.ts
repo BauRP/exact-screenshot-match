@@ -1,6 +1,6 @@
 import {strict as assert} from "node:assert";
 import {zipSync,strToU8} from "fflate";
-import {inspectWaveFile,makeWaveNote,transferAudioMime,inspectWaveNotesBundle,selectedWaveBundleIndices} from "../src/lib/note-transfer";
+import {inspectWaveFile,makeWaveNote,transferAudioMime,inspectWaveNotesBundle,selectedWaveBundleIndices,filterWaveBundleEntries} from "../src/lib/note-transfer";
 import type {Note} from "../src/lib/notes-store";
 
 const base={
@@ -81,3 +81,12 @@ const sharedAgain=await makeWaveNote({...base.note,title:copyTitleWithSuffix(lon
 assert.equal((await inspectWaveFile(new File([sharedAgain],"again.wnote"))).title,longTitle);
 assert.ok(importer.includes("parseManifest(files);"));
 assert.ok(importer.includes("const normalized=parseStoredNotes(JSON.stringify([n]))[0]"));
+
+const existingNote={...base.note,id:"existing",originId:"original"} as Note;
+const manifestRows=[...info.entries,{title:"Фото PDF",originId:"pdf-origin",kind:"pdf" as const,audioCount:0,imageCount:1}];
+assert.deepEqual(filterWaveBundleEntries(manifestRows,[existingNote],"second","existing").map(r=>r.index),[1]);
+assert.deepEqual(filterWaveBundleEntries(manifestRows,[existingNote],"","new").map(r=>r.index),[2]);
+assert.deepEqual(filterWaveBundleEntries(manifestRows,[existingNote],"фото","pdf").map(r=>r.index),[2]);
+assert.deepEqual(filterWaveBundleEntries(manifestRows,[{...existingNote,kind:"pdf"}],"","existing"),[]);
+assert.deepEqual(filterWaveBundleEntries(manifestRows,[existingNote],"missing","all"),[]);
+assert.deepEqual(filterWaveBundleEntries(manifestRows,[existingNote],"","note").map(r=>r.index),[0,1]);

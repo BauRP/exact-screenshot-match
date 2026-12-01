@@ -512,12 +512,13 @@ export function splitPageBeforeBlock(editor:Editor):boolean{
 /** Explicit inclusive range of logical pages. Indices are zero-based;
  * the picker captures a document snapshot before calling these commands.
  * The first page has no divider and cannot be moved as a named page. */
-export type WavePageRangeAction="merge"|"copy"|"move";
+export type WavePageRangeAction="merge"|"copy"|"move"|"removeEmpty";
 export function validWavePageRange(total:number,first:number,last:number,action:WavePageRangeAction,target?:number):boolean{
  if(!Number.isSafeInteger(total)||total<1||!Number.isSafeInteger(first)||!Number.isSafeInteger(last)||
     first<0||last<first||last>=total)return false;
  if(action==="merge")return first<last;
  if(action==="copy")return true;
+ if(action==="removeEmpty")return last>=1;
  if(action!=="move"||first===0||target===undefined||!Number.isSafeInteger(target))return false;
  return target>=1&&target<=total-(last-first+1)&&target!==first;
 }
@@ -590,4 +591,20 @@ export function moveWavePageRange(editor:Editor,first:number,last:number,target:
  else tr.setSelection(NodeSelection.create(tr.doc,at));
  view.dispatch(tr.scrollIntoView());
  return true;
+}
+
+/** Remove only blank pages inside the chosen interval. The initial page,
+ * styled whitespace, nested structures and non-empty pages are protected.
+ * A single Undo restores the exact original range, including its labels. */
+export function removeEmptyWavePageRange(editor:Editor,first:number,last:number):number{
+ if(!editor.isEditable||editor.isDestroyed)return 0;
+ const {state,view}=editor,{doc}=state,pages=topLevelPageRanges(doc);
+ if(!validWavePageRange(pages.length,first,last,"removeEmpty"))return 0;
+ const removals=pages.slice(Math.max(1,first),last+1).filter(p=>isEmptyPageBody(doc.content.cut(p.bodyStart,p.end)));
+ if(!removals.length)return 0;
+ const tr=closeHistory(state.tr);
+ for(let i=removals.length-1;i>=0;i--)tr.delete(removals[i].start,removals[i].end);
+ if(!tr.doc.type.validContent(tr.doc.content))return 0;
+ view.dispatch(tr.scrollIntoView());
+ return removals.length;
 }

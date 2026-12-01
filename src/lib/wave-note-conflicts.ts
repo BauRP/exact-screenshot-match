@@ -57,3 +57,12 @@ export function returnedNoteComparison(local:Note,incoming:{comparisonText:strin
   return "Видимый текст отличается по длине: на устройстве "+localText.length+", в файле "+incoming.visibleLength+" символов.";
  return "Видимый текст может отличаться. Проверьте обе версии перед заменой.";
 }
+
+/** A brief local preview must follow the same concealed-text rules as the
+ * incoming preview. Clip without splitting a Unicode surrogate pair. */
+export function returnedLocalPreview(note:Note):string{
+ if(note.kind==="pdf")return "";
+ const text=readableText(note.body||"").trim();
+ const clip=text.slice(0,180).replace(/[\uD800-\uDBFF]$/u,"");
+ return clip.length<text.length?clip+"…":clip;
+}

@@ -122,11 +122,11 @@ import {
 import { useT } from "@/lib/i18n";
 import { pickPdfFile, savePdfFile } from "@/lib/pdf-files";
 import { toast } from "sonner";
-import {inspectWaveFile,receiveWaveNote,shareWaveNote,shareWaveNotes,inspectWaveNotesBundle,receiveWaveNotesBundle,type WaveBundleEntry} from "@/lib/note-transfer";
+import {inspectWaveFile,receiveWaveNote,shareWaveNote,shareWaveNotes,inspectWaveNotesBundle,receiveWaveNotesBundle,filterWaveBundleEntries,type WaveBundleFilter,type WaveBundleEntry} from "@/lib/note-transfer";
 import {rewriteNoteAttachmentIds} from "@/lib/note-attachment-refs";
 import {copyPdfMetadata,copyTitleWithSuffix,noteCopySourceMatches,independentCopyFields,validNoteCopyBatch,reserveNoteCopyTitle,noteCopySelectionMatches,NoteCopyOperation} from "@/lib/note-copy";
 import {NoteListHistory,noteHistoryShortcut,type NoteListAction} from "@/lib/note-list-history";
-import {findReturnedOriginal,returnedNoteComparison,returnedNoteCandidates} from "@/lib/wave-note-conflicts";
+import {findReturnedOriginal,returnedNoteComparison,returnedNoteCandidates,returnedLocalPreview} from "@/lib/wave-note-conflicts";
 import {noteMatchesSearch,parseNoteQuery,type NoteSearchFilter} from "@/lib/note-search";
 import {shareNoteExport,shareNoteExportBundle,type NoteExportFormat} from "@/lib/note-export";
 import {snoozeReminderTime,reminderLabel,parseReminderInput,toReminderInput,type ReminderSnooze,type ReminderRepeat} from "@/lib/note-reminders";
@@ -227,6 +227,8 @@ function Index() {
   const transferLock=useRef(false);
   const [receiveFolder,setReceiveFolder]=useState("all");
   const [bundleSelection,setBundleSelection]=useState<Set<number>>(new Set());
+  const [bundleQuery,setBundleQuery]=useState("");
+  const [bundleFilter,setBundleFilter]=useState<WaveBundleFilter>("all");
   const [returnTarget,setReturnTarget]=useState("");
   const [incomingWave,setIncomingWave]=useState<{file:File;title:string;originId:string;kind:"note"|"pdf";preview:string;comparisonText:string;visibleLength:number;audioCount:number;imageCount:number;modifiedAt:number|null}|null>(null);
   const [incomingBundle,setIncomingBundle]=useState<{file:File;titles:string[];originIds:string[];entries:WaveBundleEntry[]}|null>(null);
@@ -630,7 +632,7 @@ function Index() {
       const file=picker.files?.[0];picker.remove();
       if(!file||transferLock.current||copyLock.current)return;
       transferLock.current=true;setTransferBusy(true);
-      setReceiveFolder(activeFolder);setReturnTarget("");
+      setReceiveFolder(activeFolder);setReturnTarget("");setBundleQuery("");setBundleFilter("all");
       if(file.name.toLowerCase().endsWith(".zip")){
         void inspectWaveNotesBundle(file)
           .then(info=>{setIncomingWave(null);setBundleSelection(new Set(info.entries.map((_,i)=>i)));setIncomingBundle({file,titles:info.titles,originIds:info.originIds,entries:info.entries});})
@@ -657,6 +659,8 @@ function Index() {
     }catch(error){toast.error(error instanceof Error?error.message:"Не удалось получить архив заметок");}
     finally{transferLock.current=false;setTransferBusy(false);}
   };
+  const visibleBundleRows=useMemo(()=>filterWaveBundleEntries(incomingBundle?.entries??[],notes,bundleQuery,bundleFilter),[incomingBundle,notes,bundleQuery,bundleFilter]);
+  const visibleBundleSelected=visibleBundleRows.filter(row=>bundleSelection.has(row.index)).length;
   const returnCandidates=incomingWave?returnedNoteCandidates(notes,incomingWave.originId,incomingWave.kind):[];
   const returnedOriginal=returnTarget?returnCandidates.find(note=>note.id===returnTarget):incomingWave?findReturnedOriginal(notes,incomingWave.originId,incomingWave.kind):undefined;
   const doImportWave=async(mode:"copy"|"replace"|"combine"="copy")=>{
@@ -678,6 +682,12 @@ function Index() {
       if(mode==="copy"){
         toast.success("Заметка получена как отдельная копия");
       }else if(original){
+        // The original and imported copy can change during asynchronous
+        // attachment staging. Keep the received copy, but never resolve an
+        // unreviewed record even if its content timestamp did not change.
+        if(!noteCopySourceMatches(original,getNote(original.id))||
+           !noteCopySourceMatches(incoming,getNote(incoming.id)))
+          throw Error("Одна из версий изменилась. Проверьте версии заново.");
         acceptReturnedNote(original.id,incoming.id,mode,original.updatedAt,incoming.updatedAt);
         toast.success(mode==="replace"
           ?"Исходная версия сохранена отдельной копией"
@@ -1194,19 +1204,37 @@ function Index() {
               {folderNavigationRows(folders).map(({folder,path})=><option key={folder.id} value={folder.id}>{folder.id==="all"?localizedFolderName(folder):path}</option>)}
             </select>
           </label>
+          <Input aria-label="Поиск заметок в полученном архиве" placeholder="Название заметки…" maxLength={100}
+            value={bundleQuery} disabled={transferBusy} onChange={event=>setBundleQuery(event.target.value)}/>
+          <select aria-label="Фильтр полученного архива" value={bundleFilter} disabled={transferBusy}
+            className="w-full rounded-lg border border-border bg-background px-2 py-2 text-xs"
+            onChange={event=>{const value=event.target.value;setBundleFilter(value==="new"||value==="existing"||value==="note"||value==="pdf"?value:"all");}}>
+            <option value="all">Все заметки</option><option value="new">Только новые</option>
+            <option value="existing">Есть сохранённая версия</option><option value="note">Текстовые заметки</option><option value="pdf">PDF</option>
+          </select>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span aria-live="polite">Выбрано: {bundleSelection.size} из {incomingBundle?.entries.length??0}</span>
             <button type="button" disabled={transferBusy} onClick={()=>setBundleSelection(new Set(incomingBundle?.entries.map((_,i)=>i)??[]))}>Выбрать все</button>
             <button type="button" disabled={transferBusy} onClick={()=>setBundleSelection(new Set())}>Снять выбор</button>
           </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span aria-live="polite">В фильтре: {visibleBundleSelected} из {visibleBundleRows.length}; вне фильтра: {bundleSelection.size-visibleBundleSelected}</span>
+            <button type="button" disabled={transferBusy||!visibleBundleRows.length}
+              onClick={()=>setBundleSelection(current=>new Set([...current,...visibleBundleRows.map(row=>row.index)]))}>Выбрать показанные</button>
+            <button type="button" disabled={transferBusy||!visibleBundleSelected}
+              onClick={()=>setBundleSelection(current=>{const next=new Set(current);visibleBundleRows.forEach(row=>next.delete(row.index));return next;})}>Снять показанные</button>
+            {bundleSelection.size>visibleBundleSelected&&<button type="button" disabled={transferBusy}
+              onClick={()=>setBundleSelection(current=>new Set(visibleBundleRows.filter(row=>current.has(row.index)).map(row=>row.index)))}>Снять выбор вне фильтра</button>}
+          </div>
           <div className="max-h-48 overflow-y-auto rounded-xl border border-border p-3 text-sm">
-            {incomingBundle?.entries.map((entry,index)=>
+            {!visibleBundleRows.length&&<p className="text-xs text-muted-foreground">Нет заметок по этому фильтру</p>}
+            {visibleBundleRows.map(({entry,index,existing})=>
               <label key={index} className="flex items-start gap-2 break-words py-2">
                 <input type="checkbox" disabled={transferBusy} checked={bundleSelection.has(index)}
                   onChange={event=>{const checked=event.target.checked;setBundleSelection(current=>{const next=new Set(current);if(checked)next.add(index);else next.delete(index);return next;});}}/>
                 <span className="min-w-0">{index+1}. {entry.title}
                   <span className="block text-xs text-muted-foreground">{entry.kind==="pdf"?"PDF":"Заметка"} · фото {entry.imageCount} · аудио {entry.audioCount}</span>
-                  {notes.some(note=>note.id===entry.originId||note.originId===entry.originId)&&<span className="block text-xs text-muted-foreground">Уже есть версия, оригинал сохранится</span>}
+                  {existing&&<span className="block text-xs text-muted-foreground">Уже есть версия, оригинал сохранится</span>}
                 </span>
               </label>)}
           </div>
@@ -1238,8 +1266,15 @@ function Index() {
             {incomingWave.preview&&<p className="mt-1 whitespace-pre-wrap break-words text-muted-foreground">{incomingWave.preview}</p>}
             <p className="mt-1 text-muted-foreground">Вложения: фото {incomingWave.imageCount}, аудио {incomingWave.audioCount}</p>
             {incomingWave.modifiedAt&&<p className="mt-1 text-muted-foreground">В файле изменено: {new Date(incomingWave.modifiedAt).toLocaleString()}</p>}
-            {returnedOriginal&&incomingWave&&incomingWave.kind==="note"&&
-              <p className="mt-1 font-medium">{returnedNoteComparison(returnedOriginal,incomingWave)}</p>}
+            {returnedOriginal&&incomingWave&&incomingWave.kind==="note"&&<>
+              <p className="mt-1 font-medium">{returnedNoteComparison(returnedOriginal,incomingWave)}</p>
+              <div className="mt-2 rounded-lg border border-border p-2">
+                <p className="font-medium">Моя сохранённая версия</p>
+                <p className="break-words">{returnedOriginal.title}</p>
+                <p className="mt-1 whitespace-pre-wrap break-words text-muted-foreground">{returnedLocalPreview(returnedOriginal)||"Нет видимого текста"}</p>
+              </div>
+              <p className="mt-1 text-muted-foreground">Показаны только фрагменты видимого текста. При объединении или замене сохраняется резервная версия.</p>
+            </>}
             {returnedOriginal&&<p className="mt-1 text-muted-foreground">На устройстве изменено: {new Date(returnedOriginal.updatedAt).toLocaleString()}</p>}
             <p className="mt-1 text-muted-foreground">Скрытые Tape-ответы не показываются в предварительном просмотре.</p>
           </div>}

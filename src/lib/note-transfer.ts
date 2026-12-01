@@ -9,6 +9,8 @@ import {loadPdfFile,saveNewPdfFile,deletePdfFile} from "./pdf-files";
 import {createNote,createNotesBatch,parseStoredNotes,type Note} from "./notes-store";
 import {copyTitleWithSuffix} from "./note-copy";
 import {readableText} from "./note-search";
+import {normalizeSearchText} from "./note-search";
+import {returnedNoteCandidates} from "./wave-note-conflicts";
 import {imageIdsInHtml,loadImageFile,saveNewImageFile,deleteImageFile,imageBlobFromBytes} from "./image-files";
 import {rewriteNoteAttachmentIds} from "./note-attachment-refs";
 
@@ -240,6 +242,19 @@ export async function inspectWaveNotesBundle(file:File):Promise<{titles:string[]
  const all=await unpackWaveNotesBundle(file);
  const entries=all.map(({manifest:p}):WaveBundleEntry=>({title:p.note.title,originId:p.originId,kind:p.hasPdf?"pdf":"note",audioCount:p.audioIds.length,imageCount:p.imageIds?.length??0}));
  return {titles:entries.map(entry=>entry.title),originIds:entries.map(entry=>entry.originId),count:entries.length,entries};
+}
+export type WaveBundleFilter="all"|"new"|"existing"|"pdf"|"note";
+/** Filters affect only the visible manifest rows; original archive indices
+ * are retained for atomic import. Match lineage and kind, never titles. */
+export function filterWaveBundleEntries(entries:readonly WaveBundleEntry[],notes:readonly Note[],query:string,filter:WaveBundleFilter):{index:number;entry:WaveBundleEntry;existing:boolean}[]{
+ const words=normalizeSearchText(query).slice(0,100).split(/\s+/).filter(Boolean);
+ return entries.flatMap((entry,index)=>{
+  const existing=returnedNoteCandidates(notes,entry.originId,entry.kind).length>0;
+  if(filter==="new"&&existing||filter==="existing"&&!existing||
+    filter==="pdf"&&entry.kind!=="pdf"||filter==="note"&&entry.kind!=="note")return [];
+  const title=normalizeSearchText(entry.title);
+  return words.every(word=>title.includes(word))?[{index,entry,existing}]:[];
+ });
 }
 /** Preserve archive order and reject ambiguous/invalid selections. */
 export function selectedWaveBundleIndices(count:number,indices?:readonly number[]):number[]{

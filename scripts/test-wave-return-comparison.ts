@@ -1,5 +1,5 @@
 import {strict as assert} from "node:assert";
-import {returnedNoteComparison} from "../src/lib/wave-note-conflicts";
+import {returnedNoteComparison,returnedLocalPreview} from "../src/lib/wave-note-conflicts";
 const note={body:'<p>Hello <span data-wave-tape="true">secret</span> world</p>'} as any;
 assert.ok(returnedNoteComparison(note,{comparisonText:"Hello [Скрытый ответ] world",visibleLength:28}).includes("отлич"));
 assert.ok(!returnedNoteComparison(note,{comparisonText:"different",visibleLength:9}).includes("secret"));
@@ -13,3 +13,8 @@ for(const incoming of [
  const result=returnedNoteComparison(quotedNote,incoming);
  assert.ok(!result.includes("SECRET-ONLY"),"Returned-note comparison must not disclose hidden Tape");
 }
+
+assert.ok(!returnedLocalPreview(quotedNote).includes("SECRET-ONLY"));
+assert.equal(returnedLocalPreview({...note,kind:"pdf"}),"");
+const longPreview={...note,body:"<p>"+"a".repeat(179)+"😀"+"b".repeat(20)+"</p>"};
+assert.equal(returnedLocalPreview(longPreview),"a".repeat(179)+"…");

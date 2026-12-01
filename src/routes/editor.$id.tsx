@@ -75,7 +75,7 @@ import {WavePageBreak} from "@/lib/wave-page-break";
 import {WaveTextDirection,setWaveTextDirection} from "@/lib/wave-text-direction";
 import {collectNoteOutline,filterNoteOutline,outlineOnPage,currentOutlinePosition,type OutlineFilter,notePagePositions,noteCurrentPage,renameCurrentPage,normalizePageLabel,pageDisplayNames,findNamedPages} from "@/lib/note-outline";
 import {moveSelectedWaveBlock,moveWaveBlocksToAdjacentPage,moveWaveBlocksToPage,copyWaveBlocksToPage,moveWaveBlocksToPageEdge,liftSelectedWaveBlocks,wrapSelectedWaveBlocks,nestSelectedWaveBlock,duplicateSelectedWaveBlock,setSelectedCalloutKind,unwrapSelectedCallout,transferWaveBlocksToNewPage,moveContainingWaveSection,duplicateContainingWaveSection,moveWaveBlocksToSectionEdge} from "@/lib/wave-block-motion";
-import {navigateWavePage,duplicateCurrentPage,duplicateCurrentPageMultiple,moveCurrentPage,moveCurrentPageToEdge,moveCurrentPageToIndex,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithPrevious,mergeCurrentPageWithNext,mergeFollowingWavePages,mergePrecedingWavePages,removeAllEmptyPages,removeEmptyCurrentPage,splitPageAtCaret,splitPageBeforeBlock,validWavePageRange,mergeWavePageRange,duplicateWavePageRange,moveWavePageRange,type WavePageRangeAction} from "@/lib/wave-page-actions";
+import {navigateWavePage,duplicateCurrentPage,duplicateCurrentPageMultiple,moveCurrentPage,moveCurrentPageToEdge,moveCurrentPageToIndex,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithPrevious,mergeCurrentPageWithNext,mergeFollowingWavePages,mergePrecedingWavePages,removeAllEmptyPages,removeEmptyCurrentPage,splitPageAtCaret,splitPageBeforeBlock,validWavePageRange,mergeWavePageRange,duplicateWavePageRange,moveWavePageRange,removeEmptyWavePageRange,type WavePageRangeAction} from "@/lib/wave-page-actions";
 import {revealOutlinePosition} from "@/lib/wave-outline-navigation";
 import { saveImageFile,deleteImageFile,imageIdsInHtml } from "@/lib/image-files";
 import {verifiedNoteImage,takeNotePhoto,clipboardImage,droppedImage} from "@/lib/note-image-import";
@@ -2067,8 +2067,8 @@ function EditorPage() {
             <label className="grid gap-1 text-xs">Действие
               <select value={pageRange.action} aria-label="Действие с диапазоном страниц"
                 className="rounded-lg border border-border bg-background p-2 text-sm"
-                onChange={event=>{const value=event.target.value;setPageRange(current=>current?{...current,action:value==="copy"?"copy":value==="move"?"move":"merge"}:null);}}>
-                <option value="merge">Объединить</option><option value="copy">Копировать после диапазона</option><option value="move">Переместить</option>
+                onChange={event=>{const value=event.target.value;setPageRange(current=>current?{...current,action:value==="copy"?"copy":value==="move"?"move":value==="removeEmpty"?"removeEmpty":"merge"}:null);}}>
+                <option value="merge">Объединить</option><option value="copy">Копировать после диапазона</option><option value="move">Переместить</option><option value="removeEmpty">Удалить только пустые</option>
               </select>
             </label>
             <div className="grid grid-cols-2 gap-2">
@@ -2090,7 +2090,7 @@ function EditorPage() {
               <span className="text-muted-foreground">Первая страница заметки остаётся на месте.</span>
             </label>}
             <p className="text-xs text-muted-foreground">
-              {pageRange.action==="merge"?"Удаляются только границы между выбранными страницами. Название первой сохраняется.":pageRange.action==="copy"?"Копии сохраняют текст, оформление и вложения той же заметки.":"Содержимое, названия и порядок страниц внутри группы сохраняются."} Одно действие отмены.
+              {pageRange.action==="merge"?"Удаляются только границы между выбранными страницами. Название первой сохраняется.":pageRange.action==="copy"?"Копии сохраняют текст, оформление и вложения той же заметки.":pageRange.action==="removeEmpty"?"Удаляются только действительно пустые страницы внутри диапазона, первая страница и всё содержимое защищены.":"Содержимое, названия и порядок страниц внутри группы сохраняются."} Одно действие отмены.
             </p>
             {Number.isSafeInteger(pageRange.first)&&Number.isSafeInteger(pageRange.last)&&pageRange.first>=1&&pageRange.last>=pageRange.first&&pageRange.last<=pageDisplayNames(pageRange.doc).length&&
               <div className="max-h-28 overflow-y-auto rounded-lg border border-border p-2 text-xs">
@@ -2102,8 +2102,9 @@ function EditorPage() {
                 onClick={()=>{
                   if(!editor||editor.isDestroyed||!editor.isEditable||editor.state.doc!==pageRange.doc){toast.error("Страницы изменились. Откройте диапазон заново.");setPageRange(null);return;}
                   const first=pageRange.first-1,last=pageRange.last-1;
-                  const changed=pageRange.action==="merge"?mergeWavePageRange(editor,first,last):pageRange.action==="copy"?duplicateWavePageRange(editor,first,last):moveWavePageRange(editor,first,last,pageRange.target-1);
-                  if(!changed){toast("Не удалось изменить диапазон");return;}
+                  const changed=pageRange.action==="merge"?mergeWavePageRange(editor,first,last):pageRange.action==="copy"?duplicateWavePageRange(editor,first,last):pageRange.action==="removeEmpty"?removeEmptyWavePageRange(editor,first,last):moveWavePageRange(editor,first,last,pageRange.target-1);
+                  if(!changed){toast(pageRange.action==="removeEmpty"?"В диапазоне нет пустых страниц":"Не удалось изменить диапазон");return;}
+                  if(typeof changed==="number")toast.success("Удалено пустых страниц: "+changed);
                   setPageRange(null);
                 }}>Применить</Button>
             </DialogFooter>
