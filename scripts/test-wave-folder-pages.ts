@@ -65,3 +65,9 @@ assert.deepEqual([...retainFolderResultSelection(mixedSelection,notes.slice(12))
 assert.deepEqual([...mixedSelection],["n0","n1","n13","outside"]);
 assert.ok(ui.includes("Снять выбор вне результатов"));
 assert.ok(ui.includes("folderPageForAnchor(pagedNotes.from,size,pagedNotes.total)"));
+
+const allResults=selectFolderPage(new Set(["outside"]),notes,true);
+assert.equal(allResults.size,31);
+assert.deepEqual([...selectFolderPage(allResults,notes,false)],["outside"]);
+assert.ok(ui.includes("Выбрать все результаты"));
+assert.ok(ui.includes("Снять выбор результатов"));

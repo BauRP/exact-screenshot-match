@@ -870,6 +870,18 @@ export function updateNote(id: string, patch: Partial<Note>) {
   }
 }
 
+/** Rename only the title and refuse stale or deleted targets. Undo/Redo
+ * uses the same guard and the normal versioned, durable note update. */
+export function renameNoteIfTitle(id:string,expected:string,title:string):boolean{
+ ensureReadyForMutation();
+ const note=state.notes.find(item=>item.id===id);
+ if(!note||note.title!==expected)throw Error("Название заметки уже изменено или заметка удалена");
+ if(typeof title!=="string"||!title.trim())throw Error("Введите название заметки");
+ if(title===expected)return false;
+ updateNote(id,{title});
+ return true;
+}
+
 /**
  * Commit a returned editable .wnote and a safety copy together, or not at all.
  * The earlier multi-write path could leave a backup without a replacement.

@@ -1,4 +1,4 @@
-import type {PdfMeta} from "./notes-store";
+import type {Note,PdfMeta} from "./notes-store";
 
 /** Deep-copy all current PDF overlay and per-character run objects.
  * No structuredClone: Android 7–11 WebViews may not implement it.
@@ -15,4 +15,11 @@ export function copyPdfMetadata(meta:PdfMeta|undefined):PdfMeta|undefined{
 export function copyTitleWithSuffix(title:string,suffix:string):string{
  if(title.endsWith(suffix)||title.length+suffix.length>250)return title;
  return title+suffix;
+}
+
+/** Copy publication must still match the whole source record, including
+ * reminder, paper, PDF overlay and ranking metadata. A partial comparison
+ * could otherwise publish an old version after async attachment copying. */
+export function noteCopySourceMatches(original:Note,live:Note|undefined):boolean{
+ return !!live&&JSON.stringify(original)===JSON.stringify(live);
 }

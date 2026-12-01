@@ -77,6 +77,7 @@ import {
   deleteNote,
   deleteSelectedNotes,
   updateNote,
+  renameNoteIfTitle,
   snoozeOverdueReminders,
   completeNoteReminder,
   acceptReturnedNote,
@@ -111,7 +112,8 @@ import { pickPdfFile, savePdfFile } from "@/lib/pdf-files";
 import { toast } from "sonner";
 import {inspectWaveFile,receiveWaveNote,shareWaveNote,shareWaveNotes,inspectWaveNotesBundle,receiveWaveNotesBundle,type WaveBundleEntry} from "@/lib/note-transfer";
 import {rewriteNoteAttachmentIds} from "@/lib/note-attachment-refs";
-import {copyPdfMetadata,copyTitleWithSuffix} from "@/lib/note-copy";
+import {copyPdfMetadata,copyTitleWithSuffix,noteCopySourceMatches} from "@/lib/note-copy";
+import {NoteListHistory,type NoteListAction} from "@/lib/note-list-history";
 import {findReturnedOriginal,returnedNoteComparison,returnedNoteCandidates} from "@/lib/wave-note-conflicts";
 import {noteMatchesSearch,parseNoteQuery,type NoteSearchFilter} from "@/lib/note-search";
 import {shareNoteExport,shareNoteExportBundle,type NoteExportFormat} from "@/lib/note-export";
@@ -154,6 +156,10 @@ function Index() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [renameValue, setRenameValue] = useState<string | null>(null);
+  const renameTarget=useRef<{id:string;title:string}|null>(null);
+  const listHistory=useRef(new NoteListHistory()).current;
+  const [,setHistoryVersion]=useState(0);
+  useEffect(()=>()=>listHistory.clear(),[listHistory]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [colorDialog,setColorDialog]=useState(false);
   const [moveDialog,setMoveDialog]=useState(false);
@@ -249,30 +255,36 @@ function Index() {
 
   const selectedNotes = notes.filter((n) => selected.has(n.id));
   // Retain only small field snapshots for Undo, never a previous note body.
-  const showCardHistory=(message:string,field:NoteCardField,entries:NoteCardChange[],redo=false)=>{
-    let used=false;
+  const refreshHistory=()=>setHistoryVersion(v=>v+1);
+  const showHistoryToast=(message:string,redo=false)=>{
+    const revision=listHistory.revision;
     toast.success(message,{action:{label:redo?"Повторить":"Отменить",onClick:()=>{
-      if(used)return;
-      try{
-        const count=undoNoteCardChanges(field,entries);
-        used=true;
-        if(count)showCardHistory(redo?"Изменение повторено":"Изменение отменено",field,reverseNoteCardChanges(entries),!redo);
-      }catch(error){toast.error(error instanceof Error?error.message:"Не удалось изменить заметки");}
+      runListHistory(redo,revision);
     }}});
+  };
+  const runListHistory=(redo:boolean,expectedRevision?:number)=>{
+    if(copyLock.current||transferLock.current)return;
+    try{
+      if(!listHistory.step(redo,expectedRevision))return;
+      refreshHistory();
+      showHistoryToast(redo?"Изменение повторено":"Изменение отменено",!redo);
+    }catch(error){toast.error(error instanceof Error?error.message:"Не удалось изменить заметки");}
+  };
+  const recordListAction=(action:NoteListAction,message:string)=>{
+    listHistory.record(action);refreshHistory();showHistoryToast(message);
+  };
+  const showCardHistory=(message:string,field:NoteCardField,entries:NoteCardChange[])=>{
+    if(!entries.length)return;
+    recordListAction({label:field==="pinned"?"Закрепление":field==="folderId"?"Перемещение в папку":"Цвет карточек",
+      undo:()=>undoNoteCardChanges(field,entries),
+      redo:()=>undoNoteCardChanges(field,reverseNoteCardChanges(entries))},message);
   };
   const notifyCardChange=(message:string,field:NoteCardField,value:string|boolean|undefined)=>{
     showCardHistory(message,field,noteCardUndoEntries(selectedNotes,field,value));
   };
-  const showOrderHistory=(message:string,expected:NoteOrderSnapshot,target:NoteOrderSnapshot,redo=false)=>{
-    let used=false;
-    toast.success(message,{action:{label:redo?"Повторить":"Отменить",onClick:()=>{
-      if(used)return;
-      try{
-        const changed=restoreNoteOrder(expected,target);
-        used=true;
-        if(changed)showOrderHistory(redo?"Порядок повторён":"Порядок восстановлен",target,expected,!redo);
-      }catch(error){toast.error(error instanceof Error?error.message:"Не удалось восстановить порядок");}
-    }}});
+  const showOrderHistory=(message:string,expected:NoteOrderSnapshot,target:NoteOrderSnapshot)=>{
+    recordListAction({label:"Порядок заметок",undo:()=>restoreNoteOrder(expected,target),
+      redo:()=>restoreNoteOrder(target,expected)},message);
   };
   const reorderWithHistory=(change:()=>boolean|number,message:string)=>{
     if(copyLock.current||transferLock.current)return false;
@@ -335,10 +347,7 @@ function Index() {
       // Never publish a stale snapshot as if it were the selected current note.
       for(const original of selectedNotes){
         const live=getNote(original.id);
-        if(!live||live.updatedAt!==original.updatedAt||live.body!==original.body||
-          live.title!==original.title||live.folderId!==original.folderId||
-          live.pinned!==original.pinned||live.cardColor!==original.cardColor||
-          !folderExists(original.folderId??"all"))
+        if(!noteCopySourceMatches(original,live)||!folderExists(original.folderId??"all"))
           throw Error("Исходная заметка или папка изменилась. Повторите копирование.");
       }
       createNotesBatch(copies);
@@ -601,7 +610,7 @@ function Index() {
                     <button
                       type="button"
                       aria-label={t("rename")}
-                      onClick={() => setRenameValue(selectedNotes[0]?.title ?? "")}
+                      onClick={() => {const target=selectedNotes[0];if(target){renameTarget.current={id:target.id,title:target.title};setRenameValue(target.title);}}}
                       className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-border bg-secondary text-foreground transition-colors hover:bg-secondary/70"
                     >
                       <Pencil className="h-4 w-4" />
@@ -682,6 +691,17 @@ function Index() {
           }
         />
 
+        {(listHistory.undoLabel||listHistory.redoLabel)&&<div className="mx-3 my-1 flex flex-wrap items-center gap-1 text-xs" aria-label="История действий с заметками">
+          <button type="button" disabled={!listHistory.undoLabel||copyBusy||transferBusy}
+            title={listHistory.undoLabel?"Отменить: "+listHistory.undoLabel:"Нет действий для отмены"}
+            className="rounded-md border border-border px-2 py-1.5 disabled:opacity-40" onClick={()=>runListHistory(false)}>↶ Отменить</button>
+          <button type="button" disabled={!listHistory.redoLabel||copyBusy||transferBusy}
+            title={listHistory.redoLabel?"Повторить: "+listHistory.redoLabel:"Нет действий для повтора"}
+            className="rounded-md border border-border px-2 py-1.5 disabled:opacity-40" onClick={()=>runListHistory(true)}>↷ Повторить</button>
+          <span className="min-w-0 flex-1 text-muted-foreground" aria-live="polite">{listHistory.undoLabel??listHistory.redoLabel}</span>
+          <button type="button" title="Очистить только историю отмены, не заметки" aria-label="Очистить историю действий с заметками"
+            className="rounded-md border border-border px-2 py-1.5" onClick={()=>{listHistory.clear();refreshHistory();}}>×</button>
+        </div>}
         <TopFolderTabs
           folders={folders}
           activeFolder={activeFolder}
@@ -819,6 +839,11 @@ function Index() {
                 <button type="button" className="rounded-md border border-border px-2 py-1.5"
                   onClick={()=>setSelected(current=>selectFolderPage(current,pagedNotes.items,true))}
                   disabled={pagedNotes.items.every(note=>selected.has(note.id))}>Выбрать страницу</button>
+                {pagedNotes.pageCount>1&&<button type="button" className="rounded-md border border-border px-2 py-1.5"
+                  disabled={selectionSummary.onPage+selectionSummary.otherPages===filteredNotes.length}
+                  onClick={()=>setSelected(current=>selectFolderPage(current,filteredNotes,true))}>Выбрать все результаты ({filteredNotes.length})</button>}
+                {pagedNotes.pageCount>1&&selectionSummary.onPage+selectionSummary.otherPages>0&&<button type="button" className="rounded-md border border-border px-2 py-1.5"
+                  onClick={()=>setSelected(current=>selectFolderPage(current,filteredNotes,false))}>Снять выбор результатов</button>}
                 {pagedNotes.items.some(note=>selected.has(note.id))&&<button type="button"
                   className="rounded-md border border-border px-2 py-1.5"
                   onClick={()=>setSelected(current=>selectFolderPage(current,pagedNotes.items,false))}>Снять выбор страницы</button>}
@@ -998,7 +1023,8 @@ function Index() {
       </Dialog>
       <Dialog open={moveDialog} onOpenChange={open=>{setMoveDialog(open);if(!open)setMoveSearch("");}}>
         <DialogContent className="max-w-sm rounded-2xl">
-          <DialogHeader><DialogTitle>Переместить заметку</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{selectedNotes.length>1?"Переместить заметки ("+selectedNotes.length+")":"Переместить заметку"}</DialogTitle></DialogHeader>
+          {selectedNotes.length>1&&<p className="text-xs text-muted-foreground">Все выбранные заметки, включая другие страницы, будут перемещены в одну папку. Действие можно отменить.</p>}
           <Input aria-label="Найти папку для переноса" placeholder="Поиск папки…" maxLength={80}
             value={moveSearch} onChange={event=>setMoveSearch(event.target.value)}/>
           <div className="max-h-64 space-y-1 overflow-y-auto">
@@ -1074,7 +1100,7 @@ function Index() {
             autoFocus
             value={renameValue ?? ""}
             onChange={(e) => setRenameValue(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && renameValue?.trim() && document.getElementById("rename-save")?.click()}
+            onKeyDown={(e) => {if(e.key==="Enter"&&!e.nativeEvent.isComposing&&e.keyCode!==229&&renameValue?.trim()){e.preventDefault();document.getElementById("rename-save")?.click();}}}
           />
           <DialogFooter>
             <Button variant="ghost" onClick={() => setRenameValue(null)}>{t("cancel")}</Button>
@@ -1082,10 +1108,16 @@ function Index() {
               id="rename-save"
               disabled={!renameValue?.trim()}
               onClick={() => {
-                const target = selectedNotes[0];
-                if (target && renameValue?.trim()) updateNote(target.id, { title: renameValue.trim() });
-                setRenameValue(null);
-                setSelected(new Set());
+                const target=renameTarget.current,title=renameValue?.trim();
+                if(!target||!title||copyLock.current||transferLock.current)return;
+                try{
+                  if(renameNoteIfTitle(target.id,target.title,title)){
+                    const {id,title:before}=target;
+                    recordListAction({label:"Название заметки",undo:()=>renameNoteIfTitle(id,title,before),
+                      redo:()=>renameNoteIfTitle(id,before,title)},"Название сохранено");
+                  }
+                  renameTarget.current=null;setRenameValue(null);setSelected(new Set());
+                }catch(error){toast.error(error instanceof Error?error.message:"Не удалось переименовать заметку");}
               }}
             >
               {t("save")}
