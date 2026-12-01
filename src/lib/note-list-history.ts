@@ -28,6 +28,18 @@ export class NoteListHistory {
    return true;
   }finally{this.running=false;}
  }
+ /** Explicitly discard a blocked command, without changing any note.
+  * Redo branches depend on the discarded command, so invalidate them.
+  * A stale error notification cannot discard a newer action. */
+ discardBlocked(redo:boolean,expectedRevision:number):boolean{
+  if(this.running||expectedRevision!==this.generation)return false;
+  const source=redo?this.future:this.past;
+  if(!source.length)return false;
+  if(!redo)this.past.pop();
+  this.future=[];
+  this.generation++;
+  return true;
+ }
  clear():void{
   if(this.running)return;
   this.past=[];this.future=[];this.generation++;

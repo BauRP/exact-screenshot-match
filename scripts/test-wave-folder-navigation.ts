@@ -84,3 +84,8 @@ assert.equal(folderNavigationQuery(" / \\ "), "");
 assert.ok(home.includes('aria-label="Очистить поиск папки"'));
 assert.ok(home.includes('aria-label="Путь текущей папки"'));
 assert.ok(home.includes("disabled={drawerSearching}"));
+
+// Same-name destination folders must keep distinct full paths.
+const twins=[{id:"all",name:"Все"},{id:"work",name:"Работа"},{id:"home",name:"Дом"},{id:"w",name:"Архив",parentId:"work"},{id:"h",name:"Архив",parentId:"home"}] as Folder[];
+assert.deepEqual(folderNavigationRows(twins,new Set(),"архив").filter(row=>row.folder.name==="Архив").map(row=>row.path).sort(),["Дом / Архив","Работа / Архив"].sort());
+assert.ok(home.includes("moveTarget.current=selectedNotes.map"));

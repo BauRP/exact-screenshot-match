@@ -525,6 +525,18 @@ export function setSort(nextSort: SortMode) {
   commit({sort:nextSort,status:state.status==="idle"?"ready":state.status});
 }
 
+/** A sort choice is a reversible preference, not a rewrite of note ranks.
+ * A concurrent preference change must not be overwritten by Undo/Redo. */
+export function setSortIfCurrent(expected:SortMode,next:SortMode):boolean{
+ ensureReadyForMutation();
+ if(!["created","updated","alpha","manual"].includes(next))throw Error("Неизвестный режим сортировки");
+ if(state.sort!==expected||parseStoredSort(window.localStorage.getItem(SORT_KEY))!==expected)
+  throw Error("Сортировка уже изменена. Отмена недоступна.");
+ if(expected===next)return false;
+ setSort(next);
+ return true;
+}
+
 /** Small snapshot of ordering metadata, never a copy of note contents. */
 export type NoteOrderSnapshot={sort:SortMode;rows:{id:string;rank:number|undefined;folder:string;pinned:boolean}[]};
 export function captureNoteOrder():NoteOrderSnapshot{
@@ -1151,6 +1163,15 @@ export function noteCardUndoEntries(notes:readonly Note[],field:NoteCardField,af
   const before=noteCardFieldValue(note,field);
   return before===after?[]:[{id:note.id,before,after}];
  });
+}
+/** Verify the exact selection from a dialog before performing a batch.
+ * Changes to the body, title or other unrelated fields are allowed. */
+export function assertNoteCardSelection(field:NoteCardField,expected:readonly {id:string;value:CardValue}[]):void{
+ ensureReadyForMutation();
+ const current=new Map(state.notes.map(note=>[note.id,note]));
+ if(!expected.length||new Set(expected.map(entry=>entry.id)).size!==expected.length||
+    expected.some(entry=>{const note=current.get(entry.id);return !note||noteCardFieldValue(note,field)!==entry.value;}))
+  throw Error("Выбранные заметки уже изменились. Выберите их заново.");
 }
 /** Reverse a completed card action for Redo, retaining individual values. */
 export function reverseNoteCardChanges(entries:readonly NoteCardChange[]):NoteCardChange[]{

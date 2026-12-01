@@ -89,6 +89,8 @@ import {
   changeReminderIfCurrent,
   setSelectedNotesPinned,
   noteCardUndoEntries,
+  noteCardFieldValue,
+  assertNoteCardSelection,
   undoNoteCardChanges,
   reverseNoteCardChanges,
   captureNoteOrder,
@@ -97,7 +99,7 @@ import {
   type NoteOrderSnapshot,
   type NoteCardChange,
   type NoteCardField,
-  setSort,
+  setSortIfCurrent,
   setView,
   useHydrated,
   useNotes,
@@ -164,11 +166,13 @@ function Index() {
   const renameTarget=useRef<{id:string;title:string}|null>(null);
   const listHistory=useRef(new NoteListHistory()).current;
   const [,setHistoryVersion]=useState(0);
+  const [blockedHistory,setBlockedHistory]=useState<{redo:boolean;revision:number}|null>(null);
   useEffect(()=>()=>listHistory.clear(),[listHistory]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [colorDialog,setColorDialog]=useState(false);
   const [moveDialog,setMoveDialog]=useState(false);
   const [moveSearch,setMoveSearch]=useState("");
+  const moveTarget=useRef<{id:string;value:string}[]>([]);
   const [drawerQuery,setDrawerQuery]=useState("");
   const [drawerCollapsed,setDrawerCollapsed]=useState<Set<string>>(()=>new Set());
   const [exportDialog,setExportDialog]=useState(false);
@@ -260,7 +264,7 @@ function Index() {
 
   const selectedNotes = notes.filter((n) => selected.has(n.id));
   // Retain only small field snapshots for Undo, never a previous note body.
-  const refreshHistory=()=>setHistoryVersion(v=>v+1);
+  const refreshHistory=()=>{setBlockedHistory(null);setHistoryVersion(v=>v+1);};
   const showHistoryToast=(message:string,redo=false)=>{
     const revision=listHistory.revision;
     toast.success(message,{action:{label:redo?"Повторить":"Отменить",onClick:()=>{
@@ -268,12 +272,16 @@ function Index() {
     }}});
   };
   const runListHistory=(redo:boolean,expectedRevision?:number)=>{
-    if(copyLock.current||transferLock.current)return;
+    if(copyLock.current||transferLock.current||status!=="ready")return;
+    const revision=listHistory.revision;
     try{
       if(!listHistory.step(redo,expectedRevision))return;
       refreshHistory();
       showHistoryToast(redo?"Изменение повторено":"Изменение отменено",!redo);
-    }catch(error){toast.error(error instanceof Error?error.message:"Не удалось изменить заметки");}
+    }catch(error){
+      setBlockedHistory({redo,revision});
+      toast.error(error instanceof Error?error.message:"Не удалось изменить заметки");
+    }
   };
   const recordListAction=(action:NoteListAction,message:string)=>{
     listHistory.record(action);refreshHistory();showHistoryToast(message);
@@ -284,8 +292,27 @@ function Index() {
       undo:()=>undoNoteCardChanges(field,entries),
       redo:()=>undoNoteCardChanges(field,reverseNoteCardChanges(entries))},message);
   };
-  const notifyCardChange=(message:string,field:NoteCardField,value:string|boolean|undefined)=>{
-    showCardHistory(message,field,noteCardUndoEntries(selectedNotes,field,value));
+  const cardWithHistory=(field:NoteCardField,value:string|boolean|undefined,change:()=>number,message:string)=>{
+    if(copyLock.current||transferLock.current)return 0;
+    // Use the actual pre-write record, not a potentially stale render.
+    const before=getAllSavedNotes().filter(note=>selected.has(note.id));
+    const entries=noteCardUndoEntries(before,field,value);
+    const count=change();
+    if(count){
+      const actual=new Map(getAllSavedNotes().map(note=>[note.id,note]));
+      showCardHistory(message+count,field,entries.filter(entry=>{
+        const note=actual.get(entry.id);
+        return !!note&&noteCardFieldValue(note,field)===entry.after;
+      }));
+    }
+    return count;
+  };
+  const changeSortWithHistory=(next:SortMode)=>{
+    if(copyLock.current||transferLock.current||status!=="ready")return;
+    try{
+      if(setSortIfCurrent(sort,next))recordListAction({label:"Сортировка",
+        undo:()=>setSortIfCurrent(next,sort),redo:()=>setSortIfCurrent(sort,next)},"Сортировка изменена");
+    }catch(error){toast.error(error instanceof Error?error.message:"Не удалось изменить сортировку");}
   };
   const showOrderHistory=(message:string,expected:NoteOrderSnapshot,target:NoteOrderSnapshot)=>{
     recordListAction({label:"Порядок заметок",undo:()=>restoreNoteOrder(expected,target),
@@ -661,10 +688,10 @@ function Index() {
                       <DropdownMenuItem disabled={transferBusy||selectedNotes.length>10} onClick={()=>setExportDialog(true)} className="min-h-10 gap-2">
                         <Download className="h-4 w-4"/>{selectedNotes.length===1?"Экспорт в файл":selectedNotes.length>10?"Экспорт (до 10 заметок)":"Экспорт выбранных в ZIP"}
                       </DropdownMenuItem>}
-                      <DropdownMenuItem disabled={copyBusy||transferBusy||selectedNotes.every(note=>note.pinned)} onClick={()=>{try{const count=setSelectedNotesPinned([...selected],true);if(count){notifyCardChange("Закреплено заметок: "+count,"pinned",true);setSelected(new Set());}}catch(error){toast.error(error instanceof Error?error.message:"Не удалось закрепить заметки");}}} className="min-h-10 gap-2">
+                      <DropdownMenuItem disabled={copyBusy||transferBusy||selectedNotes.every(note=>note.pinned)} onClick={()=>{try{const count=cardWithHistory("pinned",true,()=>setSelectedNotesPinned([...selected],true),"Закреплено заметок: ");if(count)setSelected(new Set());}catch(error){toast.error(error instanceof Error?error.message:"Не удалось закрепить заметки");}}} className="min-h-10 gap-2">
                         Закрепить выбранные
                       </DropdownMenuItem>
-                      <DropdownMenuItem disabled={copyBusy||transferBusy||selectedNotes.every(note=>!note.pinned)} onClick={()=>{try{const count=setSelectedNotesPinned([...selected],false);if(count){notifyCardChange("Откреплено заметок: "+count,"pinned",false);setSelected(new Set());}}catch(error){toast.error(error instanceof Error?error.message:"Не удалось открепить заметки");}}} className="min-h-10 gap-2">
+                      <DropdownMenuItem disabled={copyBusy||transferBusy||selectedNotes.every(note=>!note.pinned)} onClick={()=>{try{const count=cardWithHistory("pinned",false,()=>setSelectedNotesPinned([...selected],false),"Откреплено заметок: ");if(count)setSelected(new Set());}catch(error){toast.error(error instanceof Error?error.message:"Не удалось открепить заметки");}}} className="min-h-10 gap-2">
                         Открепить выбранные
                       </DropdownMenuItem>
                       <DropdownMenuItem onClick={()=>{try{const count=reorderWithHistory(()=>moveSelectedNotesToEdge([...selected],"top"),"Заметки перемещены вверх");if(count)setSelected(new Set());}catch(error){toast.error(error instanceof Error?error.message:"Не удалось изменить порядок");}}} className="min-h-10 gap-2">
@@ -683,11 +710,11 @@ function Index() {
                         <Palette className="h-4 w-4"/>Цвет карточки
                       </DropdownMenuItem>
                       <DropdownMenuItem disabled={!parentDestination||copyBusy||transferBusy}
-                        onClick={()=>{if(!parentDestination)return;try{const count=moveSelectedNotesToFolder([...selected],parentDestination);if(count){notifyCardChange("Перенесено в родительскую папку: "+count,"folderId",parentDestination);setSelected(new Set());}else toast("Заметки уже в этой папке");}catch(error){toast.error(error instanceof Error?error.message:"Не удалось перенести заметки");}}}
+                        onClick={()=>{if(!parentDestination)return;try{const count=cardWithHistory("folderId",parentDestination,()=>moveSelectedNotesToFolder([...selected],parentDestination),"Перенесено в родительскую папку: ");if(count)setSelected(new Set());else toast("Заметки уже в этой папке");}catch(error){toast.error(error instanceof Error?error.message:"Не удалось перенести заметки");}}}
                         className="min-h-10 gap-2">
                         <FolderInput className="h-4 w-4"/>Переместить на уровень выше
                       </DropdownMenuItem>
-                      <DropdownMenuItem disabled={copyBusy||transferBusy} onClick={()=>setMoveDialog(true)} className="min-h-10 gap-2">
+                      <DropdownMenuItem disabled={copyBusy||transferBusy} onClick={()=>{moveTarget.current=selectedNotes.map(note=>({id:note.id,value:note.folderId??"all"}));setMoveDialog(true);}} className="min-h-10 gap-2">
                         <FolderInput className="h-4 w-4"/>Переместить в папку
                       </DropdownMenuItem>
                     </DropdownMenuContent>
@@ -718,13 +745,19 @@ function Index() {
         />
 
         {(listHistory.undoLabel||listHistory.redoLabel)&&<div className="mx-3 my-1 flex flex-wrap items-center gap-1 text-xs" aria-label="История действий с заметками">
-          <button type="button" disabled={!listHistory.undoLabel||copyBusy||transferBusy}
+          <button type="button" disabled={!listHistory.undoLabel||copyBusy||transferBusy||status!=="ready"}
             title={listHistory.undoLabel?"Отменить: "+listHistory.undoLabel:"Нет действий для отмены"}
             className="rounded-md border border-border px-2 py-1.5 disabled:opacity-40" onClick={()=>runListHistory(false)}>↶ Отменить</button>
-          <button type="button" disabled={!listHistory.redoLabel||copyBusy||transferBusy}
+          <button type="button" disabled={!listHistory.redoLabel||copyBusy||transferBusy||status!=="ready"}
             title={listHistory.redoLabel?"Повторить: "+listHistory.redoLabel:"Нет действий для повтора"}
             className="rounded-md border border-border px-2 py-1.5 disabled:opacity-40" onClick={()=>runListHistory(true)}>↷ Повторить</button>
           <span className="min-w-0 flex-1 text-muted-foreground" aria-live="polite">{listHistory.undoLabel??listHistory.redoLabel}</span>
+          {blockedHistory&&blockedHistory.revision===listHistory.revision&&status==="ready"&&
+            <button type="button" disabled={copyBusy||transferBusy}
+              title="Убрать недоступное действие из истории, не изменяя заметки. Повторы будут сброшены."
+              className="rounded-md border border-border px-2 py-1.5 text-xs"
+              onClick={()=>{if(listHistory.discardBlocked(blockedHistory.redo,blockedHistory.revision)){refreshHistory();toast("Действие убрано только из истории");}}}>
+              {blockedHistory.redo?"Сбросить повторы":"Пропустить отмену"}</button>}
           <button type="button" title="Очистить только историю отмены, не заметки" aria-label="Очистить историю действий с заметками"
             className="rounded-md border border-border px-2 py-1.5" onClick={()=>{listHistory.clear();refreshHistory();}}>×</button>
         </div>}
@@ -1035,8 +1068,8 @@ function Index() {
                 aria-pressed={selectedNotes.length>0&&selectedNotes.every(note=>note.cardColor===(color||undefined))}
                 disabled={!selectedNotes.length||copyBusy||transferBusy}
                 onClick={()=>{
-                  try{const count=setSelectedNotesCardColor(selectedNotes.map(note=>note.id),color||undefined);
-                    if(count){notifyCardChange("Цвет изменён: "+count,"cardColor",color||undefined);setSelected(new Set());setColorDialog(false);}
+                  try{const count=cardWithHistory("cardColor",color||undefined,()=>setSelectedNotesCardColor(selectedNotes.map(note=>note.id),color||undefined),"Цвет изменён: ");
+                    if(count){setSelected(new Set());setColorDialog(false);}
                     else toast("Этот цвет уже выбран");}
                   catch(error){toast.error(error instanceof Error?error.message:"Не удалось изменить цвет");}
                 }}
@@ -1046,7 +1079,7 @@ function Index() {
           </div>
         </DialogContent>
       </Dialog>
-      <Dialog open={moveDialog} onOpenChange={open=>{setMoveDialog(open);if(!open)setMoveSearch("");}}>
+      <Dialog open={moveDialog} onOpenChange={open=>{setMoveDialog(open);if(!open){setMoveSearch("");moveTarget.current=[];}}}>
         <DialogContent className="max-w-sm rounded-2xl">
           <DialogHeader><DialogTitle>{selectedNotes.length>1?"Переместить заметки ("+selectedNotes.length+")":"Переместить заметку"}</DialogTitle></DialogHeader>
           {selectedNotes.length>1&&<p className="text-xs text-muted-foreground">Все выбранные заметки, включая другие страницы, будут перемещены в одну папку. Действие можно отменить.</p>}
@@ -1058,8 +1091,12 @@ function Index() {
               onClick={()=>{
               try{
                 if(!folderExists(folder.id))throw Error("Папка больше не существует. Выберите другую.");
-                const count=moveSelectedNotesToFolder(selectedNotes.map(note=>note.id),folder.id);
-                if(count){notifyCardChange("Перемещено заметок: "+count,"folderId",folder.id);setSelected(new Set());setMoveDialog(false);setMoveSearch("");}
+                const expected=moveTarget.current;
+                if(expected.length!==selectedNotes.length||expected.some(entry=>!selected.has(entry.id)))
+                  throw Error("Выбор заметок изменился. Откройте перенос заново.");
+                assertNoteCardSelection("folderId",expected);
+                const count=cardWithHistory("folderId",folder.id,()=>moveSelectedNotesToFolder(selectedNotes.map(note=>note.id),folder.id),"Перемещено заметок: ");
+                if(count){moveTarget.current=[];setSelected(new Set());setMoveDialog(false);setMoveSearch("");}
                 else toast("Заметки уже в этой папке");
               }
               catch(error){toast.error(error instanceof Error?error.message:"Не удалось переместить");}
@@ -1261,10 +1298,10 @@ function TopContextMenu({
         </button>
         {expanded === "sort" && (
           <div id="wave-sort-options" className="pl-2">
-            <SortItem current={sort} value="created" label={t("by_created")} icon={<CalendarPlus className="h-4 w-4" />} />
-            <SortItem current={sort} value="updated" label={t("by_updated")} icon={<CalendarClock className="h-4 w-4" />} />
-            <SortItem current={sort} value="alpha" label={t("alpha")} icon={<ArrowDownAZ className="h-4 w-4" />} />
-            <SortItem current={sort} value="manual" label="Мой порядок" icon={<List className="h-4 w-4" />} />
+            <SortItem current={sort} onChoose={changeSortWithHistory} value="created" label={t("by_created")} icon={<CalendarPlus className="h-4 w-4" />} />
+            <SortItem current={sort} onChoose={changeSortWithHistory} value="updated" label={t("by_updated")} icon={<CalendarClock className="h-4 w-4" />} />
+            <SortItem current={sort} onChoose={changeSortWithHistory} value="alpha" label={t("alpha")} icon={<ArrowDownAZ className="h-4 w-4" />} />
+            <SortItem current={sort} onChoose={changeSortWithHistory} value="manual" label="Мой порядок" icon={<List className="h-4 w-4" />} />
           </div>
         )}
       </DropdownMenuContent>
@@ -1469,10 +1506,10 @@ function ViewItem({ current, value, label, icon }: { current: ViewMode; value: V
   );
 }
 
-function SortItem({ current, value, label, icon }: { current: SortMode; value: SortMode; label: string; icon: React.ReactNode }) {
+function SortItem({ current, value, label, icon,onChoose }: { current: SortMode; value: SortMode; label: string; icon: React.ReactNode;onChoose:(value:SortMode)=>void }) {
   const active = current === value;
   return (
-    <DropdownMenuItem onClick={() => setSort(value)} className={`gap-2 py-2.5 ${active ? "text-primary" : ""}`}>
+    <DropdownMenuItem onClick={() => onChoose(value)} className={`gap-2 py-2.5 ${active ? "text-primary" : ""}`}>
       {icon}
       {label}
       {active && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-primary" />}

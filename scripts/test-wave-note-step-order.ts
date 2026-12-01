@@ -84,6 +84,17 @@ console.log("Multi-selection moves one position in own folder/pin group, atomica
  assert.equal(writes,staleWrites);
  db.setSelectedNotesPinned([a.id],false);
  assert.ok(ui.includes("restoreNoteOrder(expected,target)"));
+ // Sort undo/redo is a preference-only transaction and keeps manual ranks.
+ const sortBytes=saved.get("sn.notes.v1"),sortWrites=writes;
+ assert.equal(db.setSortIfCurrent("manual","created"),true);
+ assert.equal(saved.get("sn.sort.v1"),"created");
+ assert.equal(db.setSortIfCurrent("created","manual"),true);
+ assert.equal(saved.get("sn.sort.v1"),"manual");
+ assert.equal(db.setSortIfCurrent("manual","manual"),false);
+ assert.throws(()=>db.setSortIfCurrent("created","alpha"),/Сортировка уже изменена/);
+ assert.equal(saved.get("sn.notes.v1"),sortBytes);
+ assert.equal(writes,sortWrites);
+ assert.ok(ui.includes("onChoose={changeSortWithHistory}"));
  // Restore the original failure scenario: A must have a following sibling.
  // A failed durable write is intentionally terminal for this store session.
 const oldBytes=saved.get("sn.notes.v1"),oldSort=saved.get("sn.sort.v1");
