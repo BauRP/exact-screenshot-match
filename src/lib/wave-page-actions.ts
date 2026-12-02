@@ -724,9 +724,45 @@ function planLongParagraphCuts(editor:Editor,block:MeasuredWaveBlock,height:numb
   return result.length?result:null;
  }catch{return null;}
 }
+type MeasuredPageEdit={pos:number;depth:number};
+/** Explicit reflow may split a measured container at complete child
+ * boundaries, including lists inside a single-child quote/callout chain.
+ * No listItem, fold, task or atom is duplicated. A partial plan is refused
+ * if an individual child is itself too tall or measurement is unavailable. */
+function planLongContainerCuts(editor:Editor,block:MeasuredWaveBlock,height:number,budget:number):MeasuredPageEdit[]|null{
+ const wrappers=["blockquote","waveCallout"],kinds=[...wrappers,"bulletList","orderedList"];
+ let node=editor.state.doc.nodeAt(block.pos),pos=block.pos,depth=1;
+ if(!node||!kinds.includes(node.type.name)||budget<1)return null;
+ while(node.childCount===1&&wrappers.includes(node.type.name)&&depth<8){
+  const child:PMNode|null=node.firstChild;
+  if(!child||!kinds.includes(child.type.name))break;
+  node=child;pos++;depth++;
+ }
+ if(node.childCount<2||node.childCount>1000)return null;
+ const measured:MeasuredWaveBlock[]=[];
+ let invalid=false;
+ node.forEach((child,offset)=>{
+  if(child.type.name==="wavePageBreak"||(["bulletList","orderedList"].includes(node!.type.name)&&child.type.name!=="listItem")){invalid=true;return;}
+  const childPos=pos+1+offset,element=editor.view.nodeDOM(childPos);
+  if(!element||element.nodeType!==1){invalid=true;return;}
+  const rect=(element as Element).getBoundingClientRect();
+  if(!Number.isFinite(rect.width)||!Number.isFinite(rect.height)||rect.width<=0||rect.height<=0||
+     rect.top<block.top||rect.bottom>block.bottom){invalid=true;return;}
+  measured.push({pos:childPos,top:rect.top,bottom:rect.bottom});
+ });
+ if(invalid||measured.length!==node.childCount)return null;
+ // Reserve the observed wrapper overhead on each continuation, rather
+ // than claiming the full page is available to list items alone.
+ const overhead=Math.max(0,measured[0].top-block.top)+Math.max(0,block.bottom-measured[measured.length-1].bottom);
+ const available=height-overhead;
+ const plan=planMeasuredWavePages(measured,available);
+ if(!plan||plan.oversized||!plan.positions.length||plan.positions.length>budget)return null;
+ if(node.type.name==="orderedList"&&(!Number.isSafeInteger(node.attrs.start)||!Number.isSafeInteger(node.attrs.start+node.childCount)))return null;
+ return plan.positions.map(pos=>({pos,depth}));
+}
 /** Explicit A4-proportion reflow using rendered block and text bounds.
- * Oversized ordinary paragraphs can span multiple pages. Protected blocks
- * stay whole. Live typing keeps the bounded whole-block fallback. */
+ * Oversized paragraphs and safe containers can span multiple pages.
+ * Protected blocks stay whole. Live typing keeps the bounded fallback. */
 export function splitWavePageByMeasuredHeight(editor:Editor,scope:"page"|"document"="page",automatic=false):{added:number;oversized:number}|null{
  if(!editor.isEditable||editor.isDestroyed)return null;
  const {state,view}=editor,{doc,selection,schema}=state;
@@ -755,13 +791,14 @@ export function splitWavePageByMeasuredHeight(editor:Editor,scope:"page"|"docume
   if(!next||plan.positions.length+next.positions.length>100)return null;
   plan.positions.push(...next.positions);plan.oversized+=next.oversized;
  }
- const edits=plan.positions.map(pos=>({pos,inside:false}));
+ const edits:MeasuredPageEdit[]=plan.positions.map(pos=>({pos,depth:0}));
  if(!automatic){
   for(const blocks of blocksByPage)for(const block of blocks){
    if(block.bottom-block.top<=height)continue;
    const cuts=planLongParagraphCuts(editor,block,height,100-edits.length);
-   if(!cuts)continue;
-   for(const pos of cuts)edits.push({pos,inside:true});
+   const inside=cuts?cuts.map(pos=>({pos,depth:1})):planLongContainerCuts(editor,block,height,100-edits.length);
+   if(!inside)continue;
+   edits.push(...inside);
    plan.oversized--;
   }
  }
@@ -771,13 +808,24 @@ export function splitWavePageByMeasuredHeight(editor:Editor,scope:"page"|"docume
  // Work from the end so all measured positions remain valid. The paragraph
  // split maps existing selections and preserves inline marks and attributes.
  edits.sort((a,b)=>b.pos-a.pos);
- for(const {pos,inside} of edits){
+ for(const {pos,depth} of edits){
   let edge=pos;
-  if(inside){
+  if(depth){
    const at=tr.doc.resolve(pos);
-   if(at.depth!==1||at.parent.type.name!=="paragraph"||!canSplit(tr.doc,pos,1))return null;
+   if(at.depth!==depth)return null;
+   const parent=at.parent,kind=parent.type.name;
+   if(!["paragraph","orderedList","bulletList","blockquote","waveCallout"].includes(kind))return null;
+   for(let d=1;d<depth;d++)if(!["blockquote","waveCallout"].includes(at.node(d).type.name))return null;
+   if(kind!=="paragraph"&&(at.parentOffset<=0||at.parentOffset>=parent.content.size||at.textOffset!==0))return null;
+   const typesAfter=Array.from({length:depth},()=>null as {type:typeof parent.type;attrs:typeof parent.attrs}|null);
+   if(kind==="orderedList"){
+    const start=parent.attrs.start+at.index();
+    if(!Number.isSafeInteger(start))return null;
+    typesAfter[depth-1]={type:parent.type,attrs:{...parent.attrs,start}};
+   }
+   if(!canSplit(tr.doc,pos,depth,typesAfter))return null;
    const start=at.before(1);
-   tr.split(pos,1);
+   tr.split(pos,depth,typesAfter);
    const left=tr.doc.nodeAt(start);
    if(!left)return null;
    edge=start+left.nodeSize;

@@ -1667,7 +1667,7 @@ function EditorPage() {
             className="rounded-md border px-2 py-1 text-xs" onMouseDown={event=>event.preventDefault()}
             onClick={()=>{const added=splitWavePageByBlocks(editor,10);toast(added?"Добавлено страниц: "+added:"Нет подходящих блоков для разделения");}}>По 10 блоков</button>
           <button type="button" aria-label="Разделить текущую страницу по высоте листа"
-            title="Разделить по высоте A4, включая длинные обычные абзацы. Защищённые блоки остаются целыми."
+            title="Разделить по высоте A4, включая длинные абзацы, списки и цитаты. Защищённые блоки остаются целыми."
             className="rounded-md border px-2 py-1 text-xs" onMouseDown={event=>event.preventDefault()}
             onClick={()=>{const result=splitWavePageByMeasuredHeight(editor);
               if(!result){toast("Не удалось измерить страницу. Дождитесь загрузки содержимого.");return;}
@@ -2132,7 +2132,7 @@ function EditorPage() {
 
               <button type="button" className="col-span-full rounded-lg border px-2 py-1.5 text-xs"
                 onMouseDown={event=>event.preventDefault()}
-                onClick={()=>{if(!editor)return;const target=captureNoteLinkSelection(editor);if(!target){toast("Выделите обычный текст в одном абзаце");return;}setLinkDraft(target.href);setLinkTarget(target);}}>Ссылка выделенного текста</button>
+                onClick={()=>{if(!editor)return;const target=captureNoteLinkSelection(editor);if(!target){toast("Выделите обычный текст или поставьте курсор внутри ссылки");return;}setLinkDraft(target.href);setLinkTarget(target);}}>Добавить / изменить ссылку</button>
               <ToolbarPopover
                 label="Цвет"
                 icon={

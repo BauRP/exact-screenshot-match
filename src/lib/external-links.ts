@@ -41,13 +41,33 @@ export async function openExternalUrl(input:string):Promise<void>{
 }
 
 import type {Editor} from "@tiptap/react";
-import type {Node as PMNode} from "@tiptap/pm/model";
+import type {Node as PMNode,Mark} from "@tiptap/pm/model";
 import {closeHistory} from "@tiptap/pm/history";
 export type NoteLinkSelection={doc:PMNode;from:number;to:number;href:string};
 export function captureNoteLinkSelection(editor:Editor):NoteLinkSelection|null{
  if(!editor.isEditable||editor.isDestroyed)return null;
- const {doc,selection}=editor.state,{from,to,$from,$to}=selection;
- if(selection.empty||!$from.sameParent($to)||!$from.parent.isTextblock||$from.parent.type.spec.code)return null;
+ const {doc,selection}=editor.state;
+ let {from,to}=selection;
+ if(selection.empty){
+  const caret=selection.$from,parent=caret.parent;
+  if(!parent.isTextblock||parent.type.spec.code)return null;
+  // Adjacent text nodes can carry different formatting but the same
+  // link. Find its complete contiguous range, not just the current word.
+  const ranges:{from:number;to:number;mark:Mark}[]=[];
+  parent.forEach((node,offset)=>{
+   const mark=node.isText?node.marks.find(item=>item.type.name==="link"):undefined;
+   if(!mark)return;
+   const start=caret.start()+offset,end=start+node.nodeSize,last=ranges[ranges.length-1];
+   if(last&&last.to===start&&last.mark.eq(mark))last.to=end;
+   else ranges.push({from:start,to:end,mark});
+  });
+  const matches=ranges.filter(range=>from>=range.from&&from<=range.to);
+  // A caret exactly between different links is ambiguous.
+  if(matches.length!==1)return null;
+  from=matches[0].from;to=matches[0].to;
+ }
+ const $from=doc.resolve(from),$to=doc.resolve(to);
+ if(!$from.sameParent($to)||!$from.parent.isTextblock||$from.parent.type.spec.code)return null;
  for(let depth=1;depth<=$from.depth;depth++){
   const node=$from.node(depth);
   if(node.type.name==="waveFold"&&node.attrs.collapsed===true)return null;

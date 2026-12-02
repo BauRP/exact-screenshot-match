@@ -68,3 +68,24 @@ assert.equal(currentTarget.href,"https://example.org/");
 assert.equal(editSelectedNoteLink(linkEditor,currentTarget,""),true);
 assert.equal(linkState.doc.firstChild!.firstChild!.marks[0].type.name,"strong");
 assert.ok(editor.includes("captureNoteLinkSelection(editor)"));
+
+const cursorLink=linkSchema.marks.link.create({href:"https://example.org/old"});
+const cursorDoc=linkSchema.nodes.doc.create(null,[linkSchema.nodes.paragraph.create(null,[
+ linkSchema.text("before "),linkSchema.text("linked ",[cursorLink]),linkSchema.text("bold",[cursorLink,linkSchema.marks.strong.create()]),linkSchema.text(" after")
+])]);
+linkState=EditorState.create({schema:linkSchema,doc:cursorDoc,selection:TextSelection.create(cursorDoc,12)});
+const cursorTarget=captureNoteLinkSelection(linkEditor)!;
+assert.equal(cursorTarget.href,"https://example.org/old");
+assert.equal(cursorDoc.textBetween(cursorTarget.from,cursorTarget.to),"linked bold");
+assert.equal(editSelectedNoteLink(linkEditor,cursorTarget,"https://example.org/new"),true);
+assert.equal(linkState.doc.textContent,cursorDoc.textContent);
+assert.ok(linkState.doc.firstChild!.child(2).marks.some(mark=>mark.type.name==="strong"));
+assert.equal(captureNoteLinkSelection(linkEditor)?.href,"https://example.org/new");
+const secretDoc=linkSchema.nodes.doc.create(null,[linkSchema.nodes.paragraph.create(null,[linkSchema.text("hidden",[cursorLink,linkSchema.marks.waveTape.create()])])]);
+linkState=EditorState.create({schema:linkSchema,doc:secretDoc,selection:TextSelection.create(secretDoc,3)});
+assert.equal(captureNoteLinkSelection(linkEditor),null);
+const adjacentDoc=linkSchema.nodes.doc.create(null,[linkSchema.nodes.paragraph.create(null,[
+ linkSchema.text("one",[cursorLink]),linkSchema.text("two",[linkSchema.marks.link.create({href:"https://example.org/two"})])
+])]);
+linkState=EditorState.create({schema:linkSchema,doc:adjacentDoc,selection:TextSelection.create(adjacentDoc,4)});
+assert.equal(captureNoteLinkSelection(linkEditor),null);

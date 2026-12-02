@@ -951,3 +951,35 @@ for(const refilling of [false,true]){
  assert.equal(undo(st,tr=>{st=st.apply(tr);}),true);
  assert.ok(st.doc.eq(original));
 }
+
+ // Whole-note reflow can split a nested numbered list more than once
+ // without duplicating any item or changing its original number.
+for(const nested of [false,true]){
+ const items=["one","two","three","four","five"].map(li);
+ const list=containerSchema.nodes.orderedList.create({start:7},items);
+ const root=nested?containerSchema.nodes.waveCallout.create({kind:"tip"},[containerSchema.nodes.blockquote.create(null,[list])]):list;
+ const original=containerSchema.nodes.doc.create(null,[root,containerSchema.nodes.wavePageBreak.create({label:"Manual"}),cp("end")]);
+ const after=root.nodeSize+original.child(1).nodeSize,listPos=nested?2:0;
+ let st=EditorState.create({schema:containerSchema,doc:original,selection:TextSelection.create(original,after+2),plugins:[history()]});
+ const bounds=new Map<number,{top:number;bottom:number}>([[0,{top:0,bottom:700}],[after,{top:730,bottom:760}]]);
+ list.forEach((node,offset,index)=>bounds.set(listPos+1+offset,{top:index*140,bottom:index*140+140}));
+ const fake={isEditable:true,isDestroyed:false,get state(){return st;},view:{get state(){return st;},composing:false,dom:{clientWidth:210},nodeDOM(pos:number){const rect=bounds.get(pos);return rect?{nodeType:1,getBoundingClientRect:()=>({...rect,width:210,height:rect.bottom-rect.top})}:null;},dispatch(tr:any){st=st.apply(tr);}}} as any;
+ assert.deepEqual(splitWavePageByMeasuredHeight(fake,"document"),{added:2,oversized:0});
+ for(const [index,start,count] of [[0,7,2],[2,9,2],[4,11,1]]){
+  const block=st.doc.child(index);
+  const fragment=nested?block.firstChild!.firstChild!:block;
+  assert.equal(fragment.attrs.start,start);
+  assert.equal(fragment.childCount,count);
+  if(nested)assert.equal(block.attrs.kind,"tip");
+ }
+ assert.equal(st.doc.child(5).attrs.label,"Manual");
+ assert.equal(st.doc.textContent,original.textContent);
+ assert.equal(st.selection.$from.parent.textContent,"end");
+ assert.equal(st.selection.$from.parentOffset,1);
+ assert.equal(undo(st,tr=>{st=st.apply(tr);}),true);
+ assert.ok(st.doc.eq(original));
+ // One indivisible item taller than a sheet must remain intact.
+ bounds.set(listPos+1,{top:0,bottom:400});
+ assert.deepEqual(splitWavePageByMeasuredHeight(fake,"document"),{added:0,oversized:1});
+ assert.ok(st.doc.eq(original));
+}
