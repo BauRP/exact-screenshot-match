@@ -251,7 +251,7 @@ function Index() {
   const [bundleQuery,setBundleQuery]=useState("");
   const [bundleFilter,setBundleFilter]=useState<WaveBundleFilter>("all");
   const [returnTarget,setReturnTarget]=useState("");
-  const [incomingWave,setIncomingWave]=useState<{file:File;title:string;originId:string;kind:"note"|"pdf";preview:string;comparisonText:string;comparisonTail:string;visibleLength:number;audioCount:number;imageCount:number;modifiedAt:number|null;paperStyle?:Note["style"]}|null>(null);
+  const [incomingWave,setIncomingWave]=useState<{file:File;title:string;originId:string;kind:"note"|"pdf";preview:string;comparisonText:string;comparisonTail:string;comparisonFullText?:string;visibleLength:number;audioCount:number;imageCount:number;modifiedAt:number|null;paperStyle?:Note["style"]}|null>(null);
   const [incomingBundle,setIncomingBundle]=useState<{file:File;titles:string[];originIds:string[];entries:WaveBundleEntry[]}|null>(null);
   const [folderDialog, setFolderDialog] = useState<FolderDialogState>(null);
   const [folderParentSearch,setFolderParentSearch]=useState("");
@@ -688,7 +688,7 @@ function Index() {
             const info=await inspectWaveFile(file,control);
             operation.checkpoint();
             setIncomingBundle(null);
-            setIncomingWave({file,title:info.title,originId:info.originId,kind:info.kind,preview:info.preview,comparisonText:info.comparisonText,comparisonTail:info.comparisonTail,visibleLength:info.visibleLength,audioCount:info.audioCount,imageCount:info.imageCount,modifiedAt:info.modifiedAt,paperStyle:info.paperStyle});
+            setIncomingWave({file,title:info.title,originId:info.originId,kind:info.kind,preview:info.preview,comparisonText:info.comparisonText,comparisonTail:info.comparisonTail,comparisonFullText:info.comparisonFullText,visibleLength:info.visibleLength,audioCount:info.audioCount,imageCount:info.imageCount,modifiedAt:info.modifiedAt,paperStyle:info.paperStyle});
           }
         }catch(error){
           if(operation.isCancelled)toast("Проверка файла отменена. Заметки не изменены.");
@@ -1378,7 +1378,7 @@ function Index() {
                 <p className="mt-1 break-words">Моя версия: {visibleDifference.local||"Конец текста"}</p>
                 <p className="mt-1 break-words">Из файла: {visibleDifference.received||"Конец текста"}</p>
               </details>}
-              {tailDifference&&<details className="mt-2 rounded-lg border border-border p-2">
+              {tailDifference&&!visibleDifference&&<details className="mt-2 rounded-lg border border-border p-2">
                 <summary className="cursor-pointer font-medium">Различие в конце длинного текста</summary>
                 <p className="mt-1 break-words">Моя версия: {tailDifference.local}</p>
                 <p className="mt-1 break-words">Из файла: {tailDifference.received}</p>

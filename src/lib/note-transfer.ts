@@ -130,7 +130,7 @@ export function waveTransferDate(value:unknown):number|null{
 }
 /** Preview only: untrusted attachments are not stored and all concealed
  * Tape text is stripped before the user chooses a conflict resolution. */
-export async function inspectWaveFile(file:File,control?:WaveImportControl):Promise<{title:string;originId:string;kind:"note"|"pdf";containsPdf:boolean;audioCount:number;imageCount:number;preview:string;comparisonText:string;comparisonTail:string;visibleLength:number;modifiedAt:number|null;paperStyle:NonNullable<Note["style"]>}>{
+export async function inspectWaveFile(file:File,control?:WaveImportControl):Promise<{title:string;originId:string;kind:"note"|"pdf";containsPdf:boolean;audioCount:number;imageCount:number;preview:string;comparisonText:string;comparisonTail:string;comparisonFullText?:string;visibleLength:number;modifiedAt:number|null;paperStyle:NonNullable<Note["style"]>}>{
  control?.checkpoint();
  const envelope=parseManifest(await unpack(file,LIMIT,control?.checkpoint));
  control?.checkpoint();
@@ -143,7 +143,9 @@ export async function inspectWaveFile(file:File,control?:WaveImportControl):Prom
  const modifiedAt=waveTransferDate(envelope.note.updatedAt);
  return {title:envelope.note.title,originId:envelope.originId,kind:envelope.note.kind==="pdf"?"pdf":"note",
   containsPdf:envelope.hasPdf,audioCount:envelope.audioIds.length,imageCount:envelope.imageIds?.length||0,
-  preview,comparisonText:visible.slice(0,12000).replace(/[\uD800-\uDBFF]$/u,""),comparisonTail:visible.length>12000?visible.slice(-512).replace(/^[\uDC00-\uDFFF]/u,""):"",visibleLength:visible.length,modifiedAt,paperStyle:envelope.note.style??{}};
+  preview,comparisonText:visible.slice(0,12000).replace(/[\uD800-\uDBFF]$/u,""),comparisonTail:visible.length>12000?visible.slice(-512).replace(/^[\uDC00-\uDFFF]/u,""):"",
+  // Validated manifest is at most 1 MiB; transient concealed visible text only.
+  comparisonFullText:visible.length>12000?visible:undefined,visibleLength:visible.length,modifiedAt,paperStyle:envelope.note.style??{}};
 }
 export type WaveShareControl={checkpoint:()=>void;onProgress?:(done:number,total:number)=>void;onHandoff?:()=>void};
 export async function makeWaveNote(note:Note,control?:WaveShareControl):Promise<Blob>{

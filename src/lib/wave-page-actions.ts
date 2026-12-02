@@ -878,6 +878,47 @@ export function splitOversizedWaveContainer(editor:Editor,automatic=false):boole
  view.dispatch(tr.scrollIntoView());return true;
 }
 
+/** Refill an automatic page with whole children of the next list/quote.
+ * Keep separate containers, preserve numbering and the existing boundary. */
+function refillAutoPageContainer(editor:Editor,right:PageRange,boundary:PMNode,sheetTop:number,height:number):boolean{
+ const {state,view}=editor,{doc,selection}=state;
+ const from=right.bodyStart,container=doc.nodeAt(from),kind=container?.type.name;
+ if(!container||!kind||!["orderedList","bulletList","blockquote"].includes(kind)||container.childCount<2||container.childCount>1000)return false;
+ if(!Number.isFinite(sheetTop)||!Number.isFinite(height)||height<=0)return false;
+ let cut=0,items=0,invalid=false,overflow=false,lastTop=-Infinity,bottom=-Infinity;
+ container.forEach((child,offset,index)=>{
+  if(child.type.name==="wavePageBreak"||(kind!=="blockquote"&&child.type.name!=="listItem")){invalid=true;return;}
+  const el=view.nodeDOM(from+1+offset);
+  if(!el||el.nodeType!==1){invalid=true;return;}
+  const rect=(el as Element).getBoundingClientRect();
+  if(!Number.isFinite(rect.top)||!Number.isFinite(rect.bottom)||rect.top<lastTop||rect.bottom<rect.top||rect.width<=0||rect.height<=0){invalid=true;return;}
+  lastTop=rect.top;bottom=Math.max(bottom,rect.bottom);
+  if(bottom>sheetTop+height)overflow=true;
+  if(!overflow){cut=offset+child.nodeSize;items=index+1;}
+ });
+ if(invalid||!cut||items>=container.childCount||view.state.doc!==doc)return false;
+ const a=container.content.cut(0,cut),b=container.content.cut(cut);
+ if(!container.type.validContent(a)||!container.type.validContent(b))return false;
+ let attrs=container.attrs;
+ if(kind==="orderedList"){
+  if(!Number.isSafeInteger(attrs.start)||!Number.isSafeInteger(attrs.start+items))return false;
+  attrs={...attrs,start:attrs.start+items};
+ }
+ const first=container.copy(a),rest=container.type.create(attrs,b,container.marks);
+ const content=Fragment.fromArray([first,boundary,rest]),index=doc.resolve(right.start).index();
+ if(!doc.canReplace(index,index+2,content))return false;
+ const tr=closeHistory(state.tr).replaceWith(right.start,from+container.nodeSize,content);
+ if(selection.from>=from+1&&selection.from<from+container.nodeSize-1){
+  const offset=selection.from-from-1;
+  const cursor=offset<cut?right.start+1+offset:right.start+first.nodeSize+boundary.nodeSize+1+offset-cut;
+  if(!tr.doc.resolve(cursor).parent.inlineContent)return false;
+  tr.setSelection(TextSelection.create(tr.doc,cursor));
+ }
+ if(!tr.doc.type.validContent(tr.doc.content))return false;
+ if(state.storedMarks&&tr.selection.empty)tr.setStoredMarks(state.storedMarks);
+ view.dispatch(tr.scrollIntoView());return true;
+}
+
 /** Reclaim free space across a generated, unnamed boundary. Remove it when
  * both pages fit, otherwise advance it over the fitting whole-block prefix.
  * The visible divider is included in the conservative measured height. */
@@ -904,7 +945,11 @@ export function mergeFittingAutoPage(editor:Editor):boolean{
    if(!overflow&&pos>=right.bodyStart)fitEnd=pos+node.nodeSize;
   });
   if(invalid||!count||view.state.doc!==doc)continue;
-  if(overflow&&(fitEnd<=right.bodyStart||fitEnd>=right.end))continue;
+  if(overflow&&fitEnd<=right.bodyStart){
+   if(refillAutoPageContainer(editor,right,boundary,min,width*297/210))return true;
+   continue;
+  }
+  if(overflow&&fitEnd>=right.end)continue;
   const tr=closeHistory(state.tr).delete(right.start,right.start+boundary.nodeSize);
   if(overflow){
    const target=tr.mapping.map(fitEnd,-1),at=tr.doc.resolve(target);

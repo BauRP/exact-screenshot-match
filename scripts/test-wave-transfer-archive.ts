@@ -176,3 +176,10 @@ const tailPreview=await inspectWaveFile(make({note:{...base.note,body:"<p>"+"a".
 assert.equal(tailPreview.comparisonTail.length,512);
 assert.ok(tailPreview.comparisonTail.endsWith("TAIL"));
 assert.equal((await inspectWaveFile(make({}))).comparisonTail,"");
+
+const concealedFull=await inspectWaveFile(make({note:{...base.note,body:"<p>"+"a".repeat(13000)+"<span data-wave-tape>PRIVATE-ANSWER</span>END</p>"}}));
+assert.ok(concealedFull.comparisonFullText);
+assert.equal(concealedFull.comparisonFullText!.length,concealedFull.visibleLength);
+assert.ok(!concealedFull.comparisonFullText!.includes("PRIVATE-ANSWER"));
+assert.ok(concealedFull.comparisonFullText!.endsWith("END"));
+assert.equal((await inspectWaveFile(make({}))).comparisonFullText,undefined);

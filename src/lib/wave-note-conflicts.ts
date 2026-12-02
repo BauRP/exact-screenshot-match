@@ -50,9 +50,9 @@ export function replacementBackup(source: Note, id: string): Partial<Note> {
 
 /** Compare only visible, Tape-concealed content. A matching prefix never
  * implies full equality when the incoming preview was truncated. */
-export function returnedNoteComparison(local:Note,incoming:{comparisonText:string;visibleLength:number;comparisonTail?:string}):string{
+export function returnedNoteComparison(local:Note,incoming:{comparisonText:string;visibleLength:number;comparisonTail?:string;comparisonFullText?:string}):string{
  const localText=readableText(local.body||"").trim();
- const received=incoming.comparisonText;
+ const received=incoming.comparisonFullText?.length===incoming.visibleLength?incoming.comparisonFullText:incoming.comparisonText;
  if(incoming.visibleLength===received.length&&localText===received)
   return "Видимый текст совпадает. Скрытые ответы и вложения могут отличаться.";
  if(localText.length!==incoming.visibleLength)
@@ -92,9 +92,20 @@ export function returnedMetadataDifferences(local:Note,incoming:{title:string;im
  return result;
 }
 
-export function returnedVisibleDifference(local:Note,incoming:{comparisonText:string;visibleLength:number}):{local:string;received:string}|null{
+export function returnedVisibleDifference(local:Note,incoming:{comparisonText:string;visibleLength:number;comparisonFullText?:string}):{local:string;received:string}|null{
  if(local.kind==="pdf")return null;
  const localText=readableText(local.body||"").trim();
+ if(incoming.comparisonFullText!==undefined&&incoming.comparisonFullText.length===incoming.visibleLength){
+  const received=incoming.comparisonFullText;
+  let at=0;while(at<localText.length&&at<received.length&&localText.charCodeAt(at)===received.charCodeAt(at))at++;
+  if(at===localText.length&&at===received.length)return null;
+  if(at>0&&(/[\uDC00-\uDFFF]/u.test(localText.charAt(at))||/[\uDC00-\uDFFF]/u.test(received.charAt(at))))at--;
+  const clip=(text:string)=>{let start=Math.max(0,at-32),end=Math.min(text.length,at+64);
+   if(start>0&&/[\uDC00-\uDFFF]/u.test(text.charAt(start)))start--;
+   if(end<text.length&&/[\uDC00-\uDFFF]/u.test(text.charAt(end)))end++;
+   return (start?"…":"")+text.slice(start,end)+(end<text.length?"…":"");};
+  return {local:clip(localText),received:clip(received)};
+ }
  const a=Array.from(localText.slice(0,12000).replace(/[\uD800-\uDBFF]$/u,""));
  const b=Array.from(incoming.comparisonText.replace(/[\uD800-\uDBFF]$/u,""));
  let at=0;

@@ -788,3 +788,26 @@ for(const kind of ["orderedList","bulletList","blockquote"]){
  assert.ok(current.doc.eq(root));
 }
 assert.ok(editorUi.includes("splitOversizedWaveContainer(editor,true)"));
+
+const refillList=containerSchema.nodes.orderedList.create({start:4},[li("first"),li("second"),li("third")]);
+const refillListDoc=containerSchema.nodes.doc.create(null,[cp("intro"),containerSchema.nodes.wavePageBreak.create({autoLayout:true}),refillList,containerSchema.nodes.wavePageBreak.create({label:"Manual"}),cp("end")]);
+const refillListFrom=topLevelPageRanges(refillListDoc)[1].bodyStart;
+let refillListCaret=0;
+refillListDoc.descendants((node,pos)=>{if(node.type.name==="paragraph"&&node.textContent==="second")refillListCaret=pos+2;});
+let refillListState=EditorState.create({schema:containerSchema,doc:refillListDoc,selection:TextSelection.create(refillListDoc,refillListCaret),plugins:[history()]});
+const refillListBounds=new Map<number,{top:number;bottom:number}>();
+refillListBounds.set(0,{top:0,bottom:100});refillListBounds.set(refillListFrom,{top:120,bottom:500});
+refillList.forEach((child,offset,index)=>refillListBounds.set(refillListFrom+1+offset,{top:120+index*130,bottom:230+index*130}));
+const refillListEditor={isEditable:true,isDestroyed:false,get state(){return refillListState;},view:{get state(){return refillListState;},composing:false,dom:{clientWidth:210},nodeDOM(pos:number){const bounds=refillListBounds.get(pos);return bounds?{nodeType:1,getBoundingClientRect:()=>({...bounds,width:210,height:bounds.bottom-bounds.top})}:null;},dispatch(tr:any){refillListState=refillListState.apply(tr);}}} as any;
+assert.equal(mergeFittingAutoPage(refillListEditor),true);
+assert.equal(refillListState.doc.child(1).attrs.start,4);
+assert.equal(refillListState.doc.child(1).childCount,1);
+assert.equal(refillListState.doc.child(2).attrs.autoLayout,true);
+assert.equal(refillListState.doc.child(3).attrs.start,5);
+assert.equal(refillListState.doc.child(3).childCount,2);
+assert.equal(refillListState.doc.child(4).attrs.label,"Manual");
+assert.equal(refillListState.selection.$from.parent.textContent,"second");
+assert.equal(refillListState.selection.$from.parentOffset,1);
+assert.equal(refillListState.doc.textContent,refillListDoc.textContent);
+assert.equal(undo(refillListState,tr=>{refillListState=refillListState.apply(tr);}),true);
+assert.ok(refillListState.doc.eq(refillListDoc));

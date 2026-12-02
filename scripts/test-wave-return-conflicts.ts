@@ -73,3 +73,14 @@ assert.equal(tailDiff?.received,"…Y");
 assert.equal(returnedTailDifference(longLocal,{comparisonTail:"Y",visibleLength:12502}),null);
 assert.equal(returnedTailDifference({...longLocal,kind:"pdf"},{comparisonTail:"Y",visibleLength:12501}),null);
 assert.ok(home.includes("returnedTailDifference(returnedOriginal,incomingWave)"));
+
+const fullA="a".repeat(13000)+"X"+"b".repeat(1000),fullB="a".repeat(13000)+"Y"+"b".repeat(1000);
+const fullLocal={...version("origin",1),body:"<p>"+fullA+"</p>"};
+const fullPreview={comparisonText:fullB.slice(0,12000),comparisonTail:fullB.slice(-512),comparisonFullText:fullB,visibleLength:fullB.length};
+assert.equal(returnedNoteComparison(fullLocal,fullPreview),"Видимый текст отличается. Проверьте обе версии перед заменой.");
+const middle=returnedVisibleDifference(fullLocal,fullPreview);
+assert.ok(middle?.local.includes("X"));assert.ok(middle?.received.includes("Y"));
+assert.ok(middle!.local.length<=100&&middle!.received.length<=100);
+assert.equal(returnedVisibleDifference(fullLocal,{...fullPreview,comparisonFullText:fullA}),null);
+assert.equal(returnedNoteComparison(fullLocal,{...fullPreview,comparisonFullText:fullA}),"Видимый текст совпадает. Скрытые ответы и вложения могут отличаться.");
+assert.ok(home.includes("comparisonFullText:info.comparisonFullText"));
