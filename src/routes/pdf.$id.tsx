@@ -30,7 +30,7 @@ import { hasPdfDraftChanges, hasSaveablePdfContent } from "@/lib/pdf-edit-guard"
 import { wrapPdfGlyphs, pdfBaselineTopPx, displayPdfFontSize, adaptivePdfTextScale } from "@/lib/pdf-text-layout";
 import { displayToSourceRect, pdfTextBounds, sourceOverlayTransform } from "@/lib/pdf-page-geometry";
 import { safeSourceRight, sameSourceText } from "@/lib/pdf-text-safety";
-import { sourceErasePixels, sampleSolidPdfBackground } from "@/lib/pdf-text-mask";
+import { sourceErasePixels, sampleSolidPdfBackground, pdfOverlayCaretColor } from "@/lib/pdf-text-mask";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ColorGrid, PALETTE } from "@/components/ColorGrid";
 import {
@@ -212,6 +212,16 @@ function PdfViewerScreen() {
     return draftOverlay?.page === page && !saved.some((item) => item.id === draftOverlay.id)
       ? [...saved, draftOverlay] : saved;
   }, [overlays, page, draftOverlay]);
+  const caretOverlay=pageOverlays.find(item=>item.id===editingId);
+  const caretX=caretOverlay?.xPct,caretY=caretOverlay?.yPct,caretW=caretOverlay?.widthPct,caretH=caretOverlay?.heightPct;
+  const caretCover=caretOverlay?.cover,caretErase=caretOverlay?.eraseColor;
+  // Sample only on activation, geometry or rendered-page changes, not on
+  // every typed character. textBoxes changes when the canvas is ready.
+  const editingCaretColor=useMemo(()=>{
+    if(caretX===undefined||caretY===undefined||caretW===undefined||caretH===undefined)return "#000000";
+    return pdfOverlayCaretColor(renderedPageRef.current===`${page}:${rotation}`?canvasRef.current:null,
+      {xPct:caretX,yPct:caretY,widthPct:caretW,heightPct:caretH,cover:caretCover,eraseColor:caretErase},rotation);
+  },[editingId,caretX,caretY,caretW,caretH,caretCover,caretErase,page,rotation,textBoxes]);
 
   const goBack = useCallback(() => {
     if (router.history.canGoBack()) router.history.back();
@@ -1831,7 +1841,7 @@ function PdfViewerScreen() {
                       style={{
                         overflow:overlay.cover ? "hidden" : "visible",
                         maxHeight:overlay.cover ? `${(overlay.heightPct / 100 * unrotatedPageSize.height)+6}px`:undefined,
-                        caretColor: overlay.color ?? DEFAULT_PDF_TEXT_COLOR,
+                        caretColor: editingCaretColor,
                         // Preserve the exact glyphs from the original PDF on tap;
                         // only the caret is drawn until real text edits are made.
                         WebkitTextFillColor: untouchedSource ? "transparent" : undefined,

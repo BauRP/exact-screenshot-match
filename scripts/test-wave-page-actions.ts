@@ -828,3 +828,13 @@ assert.equal(refillParaState.selection.$from.parentOffset,10);
 assert.equal(refillParaState.doc.textContent,refillParaDoc.textContent);
 assert.equal(undo(refillParaState,tr=>{refillParaState=refillParaState.apply(tr);}),true);
 assert.ok(refillParaState.doc.eq(refillParaDoc));
+
+// CJK text uses script boundaries without inventing spaces or breaking emoji.
+assert.equal(measuredParagraphOffset("日本語の文章",3,n=>n),3);
+assert.equal(measuredParagraphOffset("中文測試",2,n=>n),2);
+assert.equal(measuredParagraphOffset("한국어문장",3,n=>n),3);
+assert.equal(measuredParagraphOffset("𠀀𠀁𠀂",3,n=>n),2);
+assert.equal(measuredParagraphOffset("aVeryLongUrlWithoutSpaces",100,n=>n),null);
+assert.equal(measuredParagraphOffset("👨‍👩‍👦",100,n=>n),null);
+assert.equal(measuredParagraphOffset("漢\uFE0F字",100,n=>n),null);
+assert.equal(measuredParagraphOffset("\u1100\u1161\u1102\u1161",100,n=>n),null);

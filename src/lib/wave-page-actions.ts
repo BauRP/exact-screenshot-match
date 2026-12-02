@@ -753,12 +753,23 @@ export function measuredParagraphOffset(text:string,limitY:number,topAt:(offset:
  if(!text||text.length>100000||!Number.isFinite(limitY))return null;
  const firstText=text.search(/\S/u),lastText=text.trimEnd().length;
  if(firstText<0)return null;
- const offsets:number[]=[];
+ const boundaries=new Set<number>();
  for(const match of text.matchAll(/\s+/gu)){
   const offset=(match.index??0)+match[0].length;
   // Leading/trailing whitespace alone must not become a new page.
-  if(offset>firstText&&offset<lastText)offsets.push(offset);
+  if(offset>firstText&&offset<lastText)boundaries.add(offset);
  }
+ // East Asian scripts may wrap without spaces. Only allow adjacent CJK
+ // letters or precomposed Hangul syllables, not decomposed Jamo, marks,
+ // variation selectors, emoji or half of a UTF-16 surrogate pair.
+ const cjk=/^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\uAC00-\uD7A3]$/u;
+ const letter=/^\p{L}$/u;
+ let previous="",position=0;
+ for(const character of text){
+  if(position>firstText&&position<lastText&&cjk.test(previous)&&cjk.test(character)&&letter.test(previous)&&letter.test(character))boundaries.add(position);
+  position+=character.length;previous=character;
+ }
+ const offsets=[...boundaries].sort((a,b)=>a-b);
  let low=0,high=offsets.length-1,best:number|null=null;
  while(low<=high){
   const mid=(low+high)>>1,y=topAt(offsets[mid]);

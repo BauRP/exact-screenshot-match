@@ -152,3 +152,16 @@ assert.ok(src.includes("const latest=getNote(id)?.pdf?.overlays ?? overlays"), "
 assert.ok(src.includes("const changedDraft=draft && original && hasPdfDraftChanges(original,draft)"), "PDF export must include dirty active draft");
 assert.ok(src.includes("for (const overlay of exportOverlays)"), "PDF export must not silently drop active edit");
 console.log("PDF tap no-op, 4 rotations, rotated text hitboxes and page-switch cleanup: PASS");
+
+import {pdfOverlayCaretColor} from "../src/lib/pdf-text-mask";
+const caretOverlay={xPct:20,yPct:30,widthPct:20,heightPct:10};
+assert.equal(pdfOverlayCaretColor(null,{...caretOverlay,cover:true,eraseColor:"#111827"},0),"#FFFFFF");
+assert.equal(pdfOverlayCaretColor(null,{...caretOverlay,cover:true,eraseColor:"#ffffff"},0),"#000000");
+assert.equal(pdfOverlayCaretColor(null,caretOverlay,0),"#000000");
+const caretSamples:{x:number;y:number}[]=[];
+const caretCanvas={style:{width:"200px",height:"200px"},width:400,height:400,clientWidth:200,clientHeight:200,getContext:()=>({getImageData:(x:number,y:number)=>{caretSamples.push({x,y});return {data:[20,20,20,255]};}})} as unknown as HTMLCanvasElement;
+assert.equal(pdfOverlayCaretColor(caretCanvas,caretOverlay,90),"#FFFFFF");
+assert.equal(caretSamples.length,8);
+assert.ok(caretSamples.every(p=>p.x>=232&&p.x<=288&&p.y>=72&&p.y<=168));
+assert.ok(src.includes("pdfOverlayCaretColor("));
+assert.ok(src.includes("caretColor: editingCaretColor"));

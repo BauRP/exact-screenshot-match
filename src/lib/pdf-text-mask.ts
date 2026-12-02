@@ -1,3 +1,5 @@
+import {sourceToDisplayRect} from "./pdf-page-geometry";
+import {noteCaretColor,validNotePaperColor} from "./note-caret-color";
 /** Shared PDF-source erase rectangle for on-screen and exported PDF.
  * This is a visual replacement, NOT privacy/security redaction of PDF text.
  */
@@ -35,4 +37,20 @@ export function sampleSolidPdfBackground(canvas:HTMLCanvasElement,rect:{x:number
     if(samples.some(s=>s.some((v,i)=>Math.abs(v-rgb[i])>14)))return null;
     return "#"+rgb.map(x=>x.toString(16).padStart(2,"0")).join("");
   }catch{return null;}
+}
+
+/** Display-only caret contrast. Sample the rendered page in its rotated
+ * coordinates; an existing source eraser already has its own background.
+ * Never change text runs, PDF bytes or the stored overlay. */
+export function pdfOverlayCaretColor(canvas:HTMLCanvasElement|null,overlay:TextEraseLike & {cover?:boolean;eraseColor?:string},rotation:number):"#000000"|"#FFFFFF"{
+ if(overlay.cover&&validNotePaperColor(overlay.eraseColor))return noteCaretColor(overlay.eraseColor);
+ if(canvas){
+  const r=sourceToDisplayRect({x:overlay.xPct,y:overlay.yPct,width:overlay.widthPct,height:overlay.heightPct},rotation);
+  const w=parseFloat(canvas.style.width)||canvas.clientWidth||canvas.width,h=parseFloat(canvas.style.height)||canvas.clientHeight||canvas.height;
+  if([r.x,r.y,r.width,r.height,w,h].every(Number.isFinite)&&r.width>0&&r.height>0&&w>0&&h>0){
+   const color=sampleSolidPdfBackground(canvas,{x:r.x*w/100,y:r.y*h/100,width:r.width*w/100,height:r.height*h/100});
+   if(color)return noteCaretColor(color);
+  }
+ }
+ return "#000000";
 }
