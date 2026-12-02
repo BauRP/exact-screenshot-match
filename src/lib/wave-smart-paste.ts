@@ -59,6 +59,14 @@ export function clipboardDirection(attribute:string|null,css:string,inherited:"l
  if(dir==="auto")return directionForText(text);
  return inherited;
 }
+/** Preserve browser logical alignment without accepting arbitrary CSS.
+ * The editor stores physical alignment; inherited RTL reverses start/end. */
+export function safeClipboardAlignment(value:string,direction:"ltr"|"rtl"|null):string{
+ const align=value.trim().toLowerCase();
+ if(align==="start")return direction==="rtl"?"right":"left";
+ if(align==="end")return direction==="rtl"?"left":"right";
+ return ["left","right","center","justify"].includes(align)?align:"";
+}
 /** Only fonts already bundled by Wave Notes may survive pasted CSS. */
 export function safeClipboardFont(value:string):string{
  if(typeof value!=="string"||value.length>200||/[();{}\\]/.test(value))return "";
@@ -135,8 +143,8 @@ export function safeBrowserClipboardHtml(html:string):string{
    if(href)out.setAttribute("href",href);
   }
   if(textBlock.has(tag)){
-   const align=element.style.textAlign;
-   if(["left","right","center","justify"].includes(align))out.style.textAlign=align;
+   const align=safeClipboardAlignment(element.style.textAlign,direction);
+   if(align)out.style.textAlign=align;
    if(direction)out.setAttribute("dir",direction);
   }
   if(tag==="OL"&&/^\d{1,5}$/.test(element.getAttribute("start")||""))out.setAttribute("start",element.getAttribute("start")!);

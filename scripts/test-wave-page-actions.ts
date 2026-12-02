@@ -756,12 +756,12 @@ assert.equal(undo(breakState,tr=>{breakState=breakState.apply(tr);}),true);
 assert.ok(breakState.doc.eq(breakDoc));
 
 import {splitOversizedWaveContainer} from "../src/lib/wave-page-actions";
-const containerSchema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},orderedList:{group:"block",content:"listItem+",attrs:{start:{default:1}}},bulletList:{group:"block",content:"listItem+"},listItem:{content:"paragraph block*"},blockquote:{group:"block",content:"block+"},wavePageBreak:{group:"block",atom:true,attrs:{label:{default:""},autoLayout:{default:false}}},text:{group:"inline"}},marks:{strong:{}}});
+const containerSchema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},orderedList:{group:"block",content:"listItem+",attrs:{start:{default:1}}},bulletList:{group:"block",content:"listItem+"},listItem:{content:"paragraph block*"},blockquote:{group:"block",content:"block+"},waveCallout:{group:"block",content:"block+",attrs:{kind:{default:"important"}}},wavePageBreak:{group:"block",atom:true,attrs:{label:{default:""},autoLayout:{default:false}}},text:{group:"inline"}},marks:{strong:{}}});
 const cp=(s:string)=>containerSchema.nodes.paragraph.create(null,containerSchema.text(s,[containerSchema.marks.strong.create()]));
 const li=(s:string)=>containerSchema.nodes.listItem.create(null,[cp(s)]);
-for(const kind of ["orderedList","bulletList","blockquote"]){
- const children=kind==="blockquote"?[cp("one"),cp("two"),cp("three")]:[li("one"),li("two"),li("three")];
- const block=containerSchema.nodes[kind].create(kind==="orderedList"?{start:7}:null,children);
+for(const kind of ["orderedList","bulletList","blockquote","waveCallout"]){
+ const children=kind==="blockquote"||kind==="waveCallout"?[cp("one"),cp("two"),cp("three")]:[li("one"),li("two"),li("three")];
+ const block=containerSchema.nodes[kind].create(kind==="orderedList"?{start:7}:kind==="waveCallout"?{kind:"warning"}:null,children);
  const root=containerSchema.nodes.doc.create(null,[block]);
  let caret=0;
  root.descendants((node,pos)=>{if(node.type.name==="paragraph"&&node.textContent==="three")caret=pos+2;});
@@ -780,6 +780,7 @@ for(const kind of ["orderedList","bulletList","blockquote"]){
  assert.equal(current.selection.$from.parentOffset,1);
  assert.equal(current.doc.textContent,root.textContent);
  if(kind==="orderedList"){assert.equal(current.doc.child(0).attrs.start,7);assert.equal(current.doc.child(2).attrs.start,9);}
+ if(kind==="waveCallout"){assert.equal(current.doc.child(0).attrs.kind,"warning");assert.equal(current.doc.child(2).attrs.kind,"warning");}
  assert.equal(undo(current,tr=>{current=current.apply(tr);}),true);
  assert.ok(current.doc.eq(root));
  // Invalid/missing measurement cannot modify the document.
@@ -811,3 +812,19 @@ assert.equal(refillListState.selection.$from.parentOffset,1);
 assert.equal(refillListState.doc.textContent,refillListDoc.textContent);
 assert.equal(undo(refillListState,tr=>{refillListState=refillListState.apply(tr);}),true);
 assert.ok(refillListState.doc.eq(refillListDoc));
+
+const refillParaDoc=containerSchema.nodes.doc.create(null,[cp("intro"),containerSchema.nodes.wavePageBreak.create({autoLayout:true}),cp("one two three four five six"),containerSchema.nodes.wavePageBreak.create({label:"Manual"}),cp("end")]);
+const refillParaFrom=topLevelPageRanges(refillParaDoc)[1].bodyStart;
+let refillParaState=EditorState.create({schema:containerSchema,doc:refillParaDoc,selection:TextSelection.create(refillParaDoc,refillParaFrom+1+18),plugins:[history()]});
+const refillParaBounds=new Map([[0,{top:0,bottom:100}],[refillParaFrom,{top:120,bottom:600}]]);
+const refillParaEditor={isEditable:true,isDestroyed:false,get state(){return refillParaState;},view:{get state(){return refillParaState;},composing:false,dom:{clientWidth:210},nodeDOM(pos:number){const bounds=refillParaBounds.get(pos);return bounds?{nodeType:1,getBoundingClientRect:()=>({...bounds,width:210,height:bounds.bottom-bounds.top})}:null;},coordsAtPos(pos:number){const top=120+(pos-refillParaFrom-1)*15;return {top,bottom:top+15};},dispatch(tr:any){refillParaState=refillParaState.apply(tr);}}} as any;
+assert.equal(mergeFittingAutoPage(refillParaEditor),true);
+assert.equal(refillParaState.doc.child(1).textContent,"one two ");
+assert.equal(refillParaState.doc.child(2).attrs.autoLayout,true);
+assert.equal(refillParaState.doc.child(3).textContent,"three four five six");
+assert.equal(refillParaState.doc.child(3).firstChild?.marks[0]?.type.name,"strong");
+assert.equal(refillParaState.doc.child(4).attrs.label,"Manual");
+assert.equal(refillParaState.selection.$from.parentOffset,10);
+assert.equal(refillParaState.doc.textContent,refillParaDoc.textContent);
+assert.equal(undo(refillParaState,tr=>{refillParaState=refillParaState.apply(tr);}),true);
+assert.ok(refillParaState.doc.eq(refillParaDoc));

@@ -1679,8 +1679,8 @@ function EditorPage() {
           <button type="button" aria-label="Разделить длинный абзац по высоте листа"
             className="rounded-md border px-2 py-1 text-xs" onMouseDown={event=>event.preventDefault()}
             onClick={()=>{if(!splitOversizedWaveParagraph(editor))toast("Выберите длинный обычный абзац, который не помещается на листе");}}>Длинный абзац</button>
-          <button type="button" aria-label="Разделить длинный список или цитату по высоте листа" className="rounded-md border px-2 py-1 text-xs" onMouseDown={event=>event.preventDefault()}
-            onClick={()=>{if(!splitOversizedWaveContainer(editor))toast("Выберите список или цитату, где целые пункты можно перенести на следующий лист");}}>Длинный список / цитата</button>
+          <button type="button" aria-label="Разделить длинный список, цитату или информационный блок по высоте листа" className="rounded-md border px-2 py-1 text-xs" onMouseDown={event=>event.preventDefault()}
+            onClick={()=>{if(!splitOversizedWaveContainer(editor))toast("Выберите список, цитату или информационный блок, где целые пункты можно перенести на следующий лист");}}>Список / цитата / блок</button>
           <label className="flex items-center gap-1 rounded-md border px-2 py-1 text-xs" title="Добавляет границы при вводе, объединяет только автоматически созданные безымянные страницы после удаления текста.">
             <input type="checkbox" checked={livePageSplit} onChange={event=>{try{saveEditorPreferences({livePageSplit:event.target.checked});}catch{toast.error("Не удалось сохранить настройку авторазбивки");}}}/>
             Авторазбивка при вводе

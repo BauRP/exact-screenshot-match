@@ -88,3 +88,15 @@ assert.ok(paste.includes("clipboardVisibleText(element)"));
 assert.ok(paste.includes('copy.querySelectorAll("[data-wave-tape]")'));
 
 for(const [input,expected] of [["8px","8px"],["72px","72px"],["6pt","8px"],["7.99px",""],["72.01px",""],["-12px",""],["100%",""],["1e1px",""],["12px; color:red",""]])assert.equal(safeClipboardFontSize(input),expected,input);
+
+import {safeClipboardAlignment} from "../src/lib/wave-smart-paste";
+assert.equal(safeClipboardAlignment("start","rtl"),"right");
+assert.equal(safeClipboardAlignment("end","rtl"),"left");
+assert.equal(safeClipboardAlignment("start","ltr"),"left");
+assert.equal(safeClipboardAlignment("end",null),"right");
+assert.equal(safeClipboardAlignment("center","rtl"),"center");
+assert.equal(safeClipboardAlignment("justify","rtl"),"justify");
+assert.equal(safeClipboardAlignment("right","ltr"),"right");
+assert.equal(safeClipboardAlignment("start; color:red","rtl"),"");
+assert.equal(safeClipboardAlignment("var(--align)","rtl"),"");
+assert.ok(paste.includes("safeClipboardAlignment(element.style.textAlign,direction)"));
