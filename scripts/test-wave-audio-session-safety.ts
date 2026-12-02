@@ -67,3 +67,8 @@ assert.equal(elapsedRecordingSeconds(NaN,1000),0);
 assert.ok(editor.includes('aria-label="Остановить аудиозапись"'));
 assert.ok(editor.includes("window.clearInterval(timer)"));
 assert.equal(editor.split("recordingStartedAt.current=performance.now();setRecording(true)").length-1,2);
+
+assert.ok(native.includes("started=SystemClock.elapsedRealtime()"));
+assert.ok(native.includes("SystemClock.elapsedRealtime()-started<300"));
+assert.ok(native.includes("if(total>MAX_AUDIO_BYTES)"));
+assert.ok(native.includes("if(total!=size)"));

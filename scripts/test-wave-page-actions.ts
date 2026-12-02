@@ -858,3 +858,22 @@ assert.equal(nestedPageState.doc.textContent,nestedPageDoc.textContent);
 assert.equal(nestedPageState.selection.$from.parentOffset,10);
 assert.equal(undo(nestedPageState,tr=>{nestedPageState=nestedPageState.apply(tr);}),true);
 assert.ok(nestedPageState.doc.eq(nestedPageDoc));
+
+// Refill the preceding auto page with the beginning of a nested paragraph.
+const nestedRefillDoc=containerSchema.nodes.doc.create(null,[cp("intro"),containerSchema.nodes.wavePageBreak.create({autoLayout:true}),nestedCallout,containerSchema.nodes.wavePageBreak.create({label:"Manual"}),cp("end")]);
+const nestedRoot=topLevelPageRanges(nestedRefillDoc)[1].bodyStart;
+const nestedFrom=nestedRoot+2;
+let nestedRefillState=EditorState.create({schema:containerSchema,doc:nestedRefillDoc,selection:TextSelection.create(nestedRefillDoc,nestedFrom+1+18),plugins:[history()]});
+const nestedRefillBounds=new Map([[0,{top:0,bottom:100}],[nestedRoot,{top:120,bottom:600}],[nestedFrom,{top:120,bottom:600}]]);
+const nestedRefillEditor={isEditable:true,isDestroyed:false,get state(){return nestedRefillState;},view:{get state(){return nestedRefillState;},composing:false,dom:{clientWidth:210},nodeDOM(pos:number){const bounds=nestedRefillBounds.get(pos);return bounds?{nodeType:1,getBoundingClientRect:()=>({...bounds,width:210,height:bounds.bottom-bounds.top})}:null;},coordsAtPos(pos:number){const top=120+(pos-nestedFrom-1)*15;return {top,bottom:top+15};},dispatch(tr:any){nestedRefillState=nestedRefillState.apply(tr);}}} as any;
+assert.equal(mergeFittingAutoPage(nestedRefillEditor),true);
+assert.equal(nestedRefillState.doc.child(1).textContent,"one two ");
+assert.equal(nestedRefillState.doc.child(1).attrs.kind,"tip");
+assert.equal(nestedRefillState.doc.child(2).attrs.autoLayout,true);
+assert.equal(nestedRefillState.doc.child(3).textContent,"three four five six");
+assert.equal(nestedRefillState.doc.child(3).attrs.kind,"tip");
+assert.equal(nestedRefillState.doc.child(4).attrs.label,"Manual");
+assert.equal(nestedRefillState.selection.$from.parentOffset,10);
+assert.equal(nestedRefillState.doc.textContent,nestedRefillDoc.textContent);
+assert.equal(undo(nestedRefillState,tr=>{nestedRefillState=nestedRefillState.apply(tr);}),true);
+assert.ok(nestedRefillState.doc.eq(nestedRefillDoc));

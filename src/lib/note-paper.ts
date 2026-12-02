@@ -5,7 +5,7 @@
 import {noteCaretColor,validNotePaperColor} from "./note-caret-color";
 
 export type PaperMood="solid"|"mist"|"warm"|"sage"|"sky"|"lavender";
-export type PaperRule="plain"|"lined"|"grid"|"dots"|"margin"|"linedWide"|"gridFine"|"gridWide"|"linedFine"|"dotsFine";
+export type PaperRule="plain"|"lined"|"grid"|"dots"|"margin"|"linedWide"|"gridFine"|"gridWide"|"linedFine"|"dotsFine"|"marginRight";
 export const PAPER_MOODS:{id:PaperMood;name:string;background:string;gradient:string}[]=[
  {id:"solid",name:"Обычный цвет",background:"#FDE68A",gradient:""},
  {id:"mist",name:"Мягкий туман",background:"#E8E6DD",gradient:"radial-gradient(ellipse at 45% 5%,rgba(255,255,255,.6),transparent 75%)"},
@@ -20,6 +20,7 @@ export const PAPER_RULES:{id:PaperRule;name:string}[]=[
  {id:"margin",name:"Линейка с полем"},
  {id:"linedWide",name:"Широкая линейка"},{id:"gridFine",name:"Мелкая клетка"},{id:"gridWide",name:"Крупная клетка"},
  {id:"linedFine",name:"Узкая линейка"},{id:"dotsFine",name:"Мелкие точки"},
+ {id:"marginRight",name:"Линейка с правым полем"},
 ];
 export const validPaperMood=(value:unknown):value is PaperMood=>PAPER_MOODS.some(m=>m.id===value);
 export const validPaperRule=(value:unknown):value is PaperRule=>PAPER_RULES.some(m=>m.id===value);
@@ -31,8 +32,8 @@ export function paperAppearance(mood:PaperMood,rule:PaperRule,background?:string
  const line=dark?"rgba(226,232,240,.26)":"rgba(66,84,112,.15)";
  const dot=dark?"rgba(226,232,240,.34)":"rgba(66,84,112,.22)";
  const marginInk=dark?"rgba(251,113,133,.56)":"rgba(216,79,90,.3)";
- const margin=`linear-gradient(to right,transparent 0,transparent 35px,${marginInk} 35px,${marginInk} 37px,transparent 37px)`;
- const overlay=rule==="margin"
+ const margin=`linear-gradient(to ${rule==="marginRight"?"left":"right"},transparent 0,transparent 35px,${marginInk} 35px,${marginInk} 37px,transparent 37px)`;
+ const overlay=rule==="margin"||rule==="marginRight"
   ? margin+`,repeating-linear-gradient(to bottom,transparent 0,transparent 27px,${line} 28px,transparent 29px)`
   :rule==="lined"
   ? `repeating-linear-gradient(to bottom,transparent 0,transparent 27px,${line} 28px,transparent 29px)`
@@ -46,7 +47,7 @@ export function paperAppearance(mood:PaperMood,rule:PaperRule,background?:string
  // must not repeat at the ruling interval, and the gradient is full-page.
  const gridSize=rule==="gridFine"?"16px 16px":rule==="gridWide"?"36px 36px":"24px 24px";
  const sizes=rule==="grid"||rule==="gridFine"||rule==="gridWide"?[gridSize,gridSize]:rule==="dots"||rule==="dotsFine"?[rule==="dotsFine"?"12px 12px":"20px 20px"]:
-  rule==="margin"?["auto","auto"]:rule==="lined"||rule==="linedWide"||rule==="linedFine"?["auto"]:[];
+  rule==="margin"||rule==="marginRight"?["auto","auto"]:rule==="lined"||rule==="linedWide"||rule==="linedFine"?["auto"]:[];
  if(theme)sizes.push("auto");
  return {backgroundImage:layers.length?layers.join(","):undefined,
    backgroundSize:sizes.length?sizes.join(","):undefined};

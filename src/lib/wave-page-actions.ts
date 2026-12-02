@@ -968,7 +968,13 @@ function refillAutoPageContainer(editor:Editor,right:PageRange,boundary:PMNode,s
  * typing marks and the automatic boundary in one undoable transaction. */
 function refillAutoPageParagraph(editor:Editor,right:PageRange,boundary:PMNode,sheetTop:number,height:number):boolean{
  const {state,view}=editor,{doc,selection}=state;
- const from=right.bodyStart,para=doc.nodeAt(from);
+ const rootFrom=right.bodyStart;
+ let from=rootFrom,para=doc.nodeAt(from),depth=1;
+ // Only descend through the first child of safe quote/callout wrappers.
+ // Earlier siblings, tasks, folds and list numbering are never duplicated.
+ while(para&&["blockquote","waveCallout"].includes(para.type.name)&&depth<8){
+  from++;depth++;para=para.firstChild;
+ }
  if(para?.type.name!=="paragraph"||!Number.isFinite(sheetTop)||!Number.isFinite(height)||height<=0)return false;
  const text=para.textBetween(0,para.content.size,"","\n");
  if(text.length!==para.content.size)return false;
@@ -983,6 +989,24 @@ function refillAutoPageParagraph(editor:Editor,right:PageRange,boundary:PMNode,s
   const first=view.coordsAtPos(from+1),lineHeight=Math.max(12,first.bottom-first.top);
   const offset=measuredParagraphOffset(text,sheetTop+height-lineHeight,n=>view.coordsAtPos(from+1+n,1).top);
   if(offset===null||view.state.doc!==doc||editor.state.doc!==doc)return false;
+  if(depth>1){
+   const position=from+1+offset;
+   if(!canSplit(doc,position,depth))return false;
+   const tr=closeHistory(state.tr).split(position,depth);
+   const left=tr.doc.nodeAt(rootFrom);
+   if(!left)return false;
+   const edge=rootFrom+left.nodeSize;
+   tr.delete(right.start,right.start+boundary.nodeSize);
+   const target=tr.mapping.maps[tr.mapping.maps.length-1].map(edge,-1);
+   const resolved=tr.doc.resolve(target);
+   if(resolved.parent!==tr.doc||!tr.doc.canReplaceWith(resolved.index(),resolved.index(),boundary.type))return false;
+   tr.insert(target,boundary);
+   const cursor=tr.mapping.map(selection.from,1);
+   if(!tr.doc.resolve(cursor).parent.inlineContent||!tr.doc.type.validContent(tr.doc.content))return false;
+   tr.setSelection(TextSelection.create(tr.doc,cursor));
+   if(state.storedMarks)tr.setStoredMarks(state.storedMarks);
+   view.dispatch(tr.scrollIntoView());return true;
+  }
   const a=para.copy(para.content.cut(0,offset)),b=para.copy(para.content.cut(offset));
   if(!a.type.validContent(a.content)||!b.type.validContent(b.content))return false;
   const fragment=Fragment.fromArray([a,boundary,b]),index=doc.resolve(right.start).index();

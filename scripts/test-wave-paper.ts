@@ -114,3 +114,10 @@ assert.equal(noteCaretColor("transparent","#FFFFFF"),"#000000");
 assert.ok(paperAppearance("solid","grid","transparent","#101218").backgroundImage?.includes("226,232,240"));
 assert.ok(paperAppearance("solid","grid","transparent","#FFFFFF").backgroundImage?.includes("66,84,112"));
 assert.ok(e.includes('const paperBackdrop=paperTheme==="dark"?"#101218":"#FFFFFF"'));
+
+assert.ok(validPaperRule("marginRight"));
+assert.ok(PAPER_RULES.some(rule=>rule.id==="marginRight"));
+assert.ok(paperAppearance("solid","marginRight","#ffffff").backgroundImage?.includes("linear-gradient(to left,"));
+assert.ok(paperAppearance("solid","marginRight","#111827").backgroundImage?.includes("251,113,133"));
+assert.ok(paperAppearance("solid","margin","#ffffff").backgroundImage?.includes("linear-gradient(to right,"));
+assert.equal(paperAppearance("mist","marginRight").backgroundSize,"auto,auto,auto");
