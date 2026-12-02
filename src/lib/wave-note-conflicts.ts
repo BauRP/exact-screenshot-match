@@ -107,3 +107,18 @@ export function returnedVisibleDifference(local:Note,incoming:{comparisonText:st
  const clip=(chars:string[],truncated:boolean)=>{const start=Math.max(0,at-32),end=Math.min(chars.length,at+64);return (start?"…":"")+chars.slice(start,end).join("")+(end<chars.length||truncated?"…":"");};
  return {local:clip(a,localText.length>12000),received:clip(b,incoming.visibleLength>incoming.comparisonText.length)};
 }
+
+/** Show a separate, bounded end-of-text difference if the long preview
+ * includes a demonstrably different tail. Never call this the first diff. */
+export function returnedTailDifference(local:Note,incoming:{comparisonTail?:string;visibleLength:number}):{local:string;received:string}|null{
+ if(local.kind==="pdf"||!incoming.comparisonTail||incoming.visibleLength<=12000)return null;
+ const text=readableText(local.body||"").trim();
+ const tail=incoming.comparisonTail;
+ if(text.length!==incoming.visibleLength||text.endsWith(tail))return null;
+ const localTail=text.slice(-tail.length).replace(/^[\uDC00-\uDFFF]/u,"");
+ const a=Array.from(localTail),b=Array.from(tail);
+ let at=0;
+ while(at<a.length&&at<b.length&&a[at]===b[at])at++;
+ const clip=(chars:string[])=>{const start=Math.max(0,at-32),end=Math.min(chars.length,at+64);return "…"+chars.slice(start,end).join("")+(end<chars.length?"…":"");};
+ return {local:clip(a),received:clip(b)};
+}

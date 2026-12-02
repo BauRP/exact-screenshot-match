@@ -76,7 +76,7 @@ import {WavePageBreak} from "@/lib/wave-page-break";
 import {WaveTextDirection,setWaveTextDirection} from "@/lib/wave-text-direction";
 import {collectNoteOutline,filterNoteOutline,outlineOnPage,currentOutlinePosition,type OutlineFilter,notePagePositions,noteCurrentPage,renameCurrentPage,normalizePageLabel,pageDisplayNames,findNamedPages} from "@/lib/note-outline";
 import {moveSelectedWaveBlock,moveWaveBlocksToAdjacentPage,moveWaveBlocksToPage,copyWaveBlocksToPage,moveWaveBlocksToPageEdge,liftSelectedWaveBlocks,wrapSelectedWaveBlocks,nestSelectedWaveBlock,duplicateSelectedWaveBlock,setSelectedCalloutKind,unwrapSelectedCallout,transferWaveBlocksToNewPage,moveContainingWaveSection,duplicateContainingWaveSection,moveWaveBlocksToSectionEdge} from "@/lib/wave-block-motion";
-import {navigateWavePage,duplicateCurrentPage,duplicateCurrentPageMultiple,moveCurrentPage,moveCurrentPageToEdge,moveCurrentPageToIndex,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithPrevious,mergeCurrentPageWithNext,mergeFollowingWavePages,mergePrecedingWavePages,removeAllEmptyPages,removeEmptyCurrentPage,splitPageAtCaret,splitPageBeforeBlock,validWavePageRange,mergeWavePageRange,duplicateWavePageRange,moveWavePageRange,removeEmptyWavePageRange,splitWavePageByBlocks,splitWavePageByMeasuredHeight,splitOversizedWaveParagraph,isLivePageInput,isLivePageDeletion,mergeFittingAutoPage,rememberNotePage,restoreRememberedNotePage,type WavePageRangeAction} from "@/lib/wave-page-actions";
+import {navigateWavePage,duplicateCurrentPage,duplicateCurrentPageMultiple,moveCurrentPage,moveCurrentPageToEdge,moveCurrentPageToIndex,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithPrevious,mergeCurrentPageWithNext,mergeFollowingWavePages,mergePrecedingWavePages,removeAllEmptyPages,removeEmptyCurrentPage,splitPageAtCaret,splitPageBeforeBlock,validWavePageRange,mergeWavePageRange,duplicateWavePageRange,moveWavePageRange,removeEmptyWavePageRange,splitWavePageByBlocks,splitWavePageByMeasuredHeight,splitOversizedWaveParagraph,splitOversizedWaveContainer,isLivePageInput,isLivePageDeletion,mergeFittingAutoPage,rememberNotePage,restoreRememberedNotePage,type WavePageRangeAction} from "@/lib/wave-page-actions";
 import {revealOutlinePosition} from "@/lib/wave-outline-navigation";
 import { saveImageFile,deleteImageFile,imageIdsInHtml } from "@/lib/image-files";
 import {verifiedNoteImage,takeNotePhoto,clipboardImage,droppedImage} from "@/lib/note-image-import";
@@ -488,7 +488,7 @@ function EditorPage() {
            slashAtSelection(editor.state.selection))return;
         if(deletion)mergeFittingAutoPage(editor);
         else if(!splitOversizedWaveParagraph(editor,true)){
-          splitWavePageByMeasuredHeight(editor,"page",true);
+          if(!splitOversizedWaveContainer(editor,true))splitWavePageByMeasuredHeight(editor,"page",true);
         }
       },350);
     };
@@ -1679,6 +1679,8 @@ function EditorPage() {
           <button type="button" aria-label="Разделить длинный абзац по высоте листа"
             className="rounded-md border px-2 py-1 text-xs" onMouseDown={event=>event.preventDefault()}
             onClick={()=>{if(!splitOversizedWaveParagraph(editor))toast("Выберите длинный обычный абзац, который не помещается на листе");}}>Длинный абзац</button>
+          <button type="button" aria-label="Разделить длинный список или цитату по высоте листа" className="rounded-md border px-2 py-1 text-xs" onMouseDown={event=>event.preventDefault()}
+            onClick={()=>{if(!splitOversizedWaveContainer(editor))toast("Выберите список или цитату, где целые пункты можно перенести на следующий лист");}}>Длинный список / цитата</button>
           <label className="flex items-center gap-1 rounded-md border px-2 py-1 text-xs" title="Добавляет границы при вводе, объединяет только автоматически созданные безымянные страницы после удаления текста.">
             <input type="checkbox" checked={livePageSplit} onChange={event=>{try{saveEditorPreferences({livePageSplit:event.target.checked});}catch{toast.error("Не удалось сохранить настройку авторазбивки");}}}/>
             Авторазбивка при вводе

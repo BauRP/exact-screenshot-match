@@ -807,6 +807,77 @@ export function splitOversizedWaveParagraph(editor:Editor,automatic=false):boole
  }catch{return false;}
 }
 
+/** Split a top-level list or quote only between complete direct children.
+ * Preserve nested content and numbering; never cut a task, image or fold.
+ * All changes and cursor restoration belong to one undoable transaction. */
+export function splitOversizedWaveContainer(editor:Editor,automatic=false):boolean{
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing)return false;
+ const {state,view}=editor,{doc,selection,schema}=state;
+ if(!selection.empty||selection.$from.depth<2)return false;
+ const container=selection.$from.node(1),from=selection.$from.before(1),kind=container.type.name;
+ if(!["bulletList","orderedList","blockquote"].includes(kind)||container.childCount<2||container.childCount>1000)return false;
+ const divider=schema.nodes.wavePageBreak,width=view.dom.clientWidth;
+ if(!divider||!Number.isFinite(width)||width<100||width>10000)return false;
+ const dom=view.nodeDOM(from);
+ if(!dom||dom.nodeType!==1)return false;
+ const rect=(dom as Element).getBoundingClientRect(),height=width*297/210;
+ if(!Number.isFinite(rect.top)||!Number.isFinite(rect.bottom)||rect.bottom<=rect.top)return false;
+ let sheetTop=rect.top;
+ if(automatic){
+  const pages=topLevelPageRanges(doc),index=singleSelectedPageIndex(pages,selection);
+  if(index===undefined)return false;
+  const first=pages[index].bodyStart;
+  if(first!==from){
+   const element=view.nodeDOM(first);
+   if(!element||element.nodeType!==1)return false;
+   const bounds=(element as Element).getBoundingClientRect();
+   if(!Number.isFinite(bounds.top)||bounds.top>rect.top||bounds.width<=0||bounds.height<=0)return false;
+   sheetTop=bounds.top;
+  }
+ }
+ const limit=sheetTop+height;
+ if(rect.bottom<=limit||rect.top>=limit)return false;
+ let cut=0,items=0,invalid=false,overflow=false,lastTop=-Infinity,lastBottom=-Infinity;
+ container.forEach((child,offset,index)=>{
+  if(child.type.name==="wavePageBreak"||(kind!=="blockquote"&&child.type.name!=="listItem")){invalid=true;return;}
+  const element=view.nodeDOM(from+1+offset);
+  if(!element||element.nodeType!==1){invalid=true;return;}
+  const bounds=(element as Element).getBoundingClientRect();
+  if(!Number.isFinite(bounds.top)||!Number.isFinite(bounds.bottom)||bounds.top<lastTop||bounds.bottom<bounds.top||bounds.width<=0||bounds.height<=0){invalid=true;return;}
+  lastTop=bounds.top;lastBottom=Math.max(lastBottom,bounds.bottom);
+  if(lastBottom>limit)overflow=true;
+  if(!overflow){cut=offset+child.nodeSize;items=index+1;}
+ });
+ if(invalid||!cut||items>=container.childCount||editor.state.doc!==doc)return false;
+ const leftContent=container.content.cut(0,cut),rightContent=container.content.cut(cut);
+ if(!container.type.validContent(leftContent)||!container.type.validContent(rightContent))return false;
+ let rightAttrs=container.attrs;
+ if(kind==="orderedList"){
+  const start=container.attrs.start;
+  if(!Number.isSafeInteger(start)||!Number.isSafeInteger(start+items))return false;
+  rightAttrs={...container.attrs,start:start+items};
+ }
+ const left=container.copy(leftContent),right=container.type.create(rightAttrs,rightContent,container.marks);
+ const boundary=divider.create(automatic?{autoLayout:true}:undefined);
+ const content=Fragment.fromArray([left,boundary,right]),index=selection.$from.index(0);
+ if(!doc.canReplace(index,index+1,content))return false;
+ const originalOffset=selection.from-from-1;
+ const tr=closeHistory(state.tr).replaceWith(from,from+container.nodeSize,content);
+ const rightStart=from+left.nodeSize+boundary.nodeSize;
+ if(automatic){
+  const cursor=originalOffset<cut?from+1+originalOffset:rightStart+1+originalOffset-cut;
+  const resolved=tr.doc.resolve(cursor);
+  if(!resolved.parent.inlineContent)return false;
+  tr.setSelection(TextSelection.create(tr.doc,cursor));
+  if(state.storedMarks)tr.setStoredMarks(state.storedMarks);
+ }else{
+  const next=Selection.findFrom(tr.doc.resolve(rightStart+1),1);
+  if(!next||next.from>=rightStart+right.nodeSize)return false;
+  tr.setSelection(next);
+ }
+ view.dispatch(tr.scrollIntoView());return true;
+}
+
 /** Reclaim free space across a generated, unnamed boundary. Remove it when
  * both pages fit, otherwise advance it over the fitting whole-block prefix.
  * The visible divider is included in the conservative measured height. */

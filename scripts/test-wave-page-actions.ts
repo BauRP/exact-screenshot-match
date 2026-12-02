@@ -754,3 +754,37 @@ assert.equal(breakState.doc.child(2).firstChild?.marks[0]?.type.name,"strong");
 assert.equal(breakState.doc.textContent,breakDoc.textContent);
 assert.equal(undo(breakState,tr=>{breakState=breakState.apply(tr);}),true);
 assert.ok(breakState.doc.eq(breakDoc));
+
+import {splitOversizedWaveContainer} from "../src/lib/wave-page-actions";
+const containerSchema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},orderedList:{group:"block",content:"listItem+",attrs:{start:{default:1}}},bulletList:{group:"block",content:"listItem+"},listItem:{content:"paragraph block*"},blockquote:{group:"block",content:"block+"},wavePageBreak:{group:"block",atom:true,attrs:{label:{default:""},autoLayout:{default:false}}},text:{group:"inline"}},marks:{strong:{}}});
+const cp=(s:string)=>containerSchema.nodes.paragraph.create(null,containerSchema.text(s,[containerSchema.marks.strong.create()]));
+const li=(s:string)=>containerSchema.nodes.listItem.create(null,[cp(s)]);
+for(const kind of ["orderedList","bulletList","blockquote"]){
+ const children=kind==="blockquote"?[cp("one"),cp("two"),cp("three")]:[li("one"),li("two"),li("three")];
+ const block=containerSchema.nodes[kind].create(kind==="orderedList"?{start:7}:null,children);
+ const root=containerSchema.nodes.doc.create(null,[block]);
+ let caret=0;
+ root.descendants((node,pos)=>{if(node.type.name==="paragraph"&&node.textContent==="three")caret=pos+2;});
+ let current=EditorState.create({schema:containerSchema,doc:root,selection:TextSelection.create(root,caret),plugins:[history()]});
+ const positions=new Map<number,{top:number;bottom:number}>();
+ positions.set(0,{top:0,bottom:420});
+ block.forEach((child,offset,index)=>positions.set(1+offset,{top:index*140,bottom:index*140+130}));
+ const fake={isEditable:true,isDestroyed:false,get state(){return current;},view:{composing:false,dom:{clientWidth:210},nodeDOM(pos:number){const bounds=positions.get(pos);return bounds?{nodeType:1,getBoundingClientRect:()=>({...bounds,width:210,height:bounds.bottom-bounds.top})}:null;},dispatch(tr:any){current=current.apply(tr);}}} as any;
+ assert.equal(splitOversizedWaveContainer(fake,true),true);
+ assert.equal(current.doc.childCount,3);
+ assert.equal(current.doc.child(0).childCount,2);
+ assert.equal(current.doc.child(1).attrs.autoLayout,true);
+ assert.equal(current.doc.child(2).childCount,1);
+ assert.ok(current.doc.child(2).firstChild?.eq(children[2]));
+ assert.equal(current.selection.$from.parent.textContent,"three");
+ assert.equal(current.selection.$from.parentOffset,1);
+ assert.equal(current.doc.textContent,root.textContent);
+ if(kind==="orderedList"){assert.equal(current.doc.child(0).attrs.start,7);assert.equal(current.doc.child(2).attrs.start,9);}
+ assert.equal(undo(current,tr=>{current=current.apply(tr);}),true);
+ assert.ok(current.doc.eq(root));
+ // Invalid/missing measurement cannot modify the document.
+ positions.delete(1);
+ assert.equal(splitOversizedWaveContainer(fake,true),false);
+ assert.ok(current.doc.eq(root));
+}
+assert.ok(editorUi.includes("splitOversizedWaveContainer(editor,true)"));

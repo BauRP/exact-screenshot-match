@@ -64,3 +64,12 @@ const longSamePrefix="a".repeat(12500);
 const longLocal={...version("origin",1),body:"<p>"+longSamePrefix+"X</p>"};
 assert.equal(returnedNoteComparison(longLocal,{comparisonText:longSamePrefix.slice(0,12000),comparisonTail:"Y",visibleLength:12501}),"Видимый текст отличается. Проверьте обе версии перед заменой.");
 assert.equal(returnedNoteComparison(longLocal,{comparisonText:longSamePrefix.slice(0,12000),comparisonTail:"X",visibleLength:12501}),"Видимый текст может отличаться. Проверьте обе версии перед заменой.");
+
+import {returnedTailDifference} from "../src/lib/wave-note-conflicts";
+assert.equal(returnedTailDifference(longLocal,{comparisonTail:"X",visibleLength:12501}),null);
+const tailDiff=returnedTailDifference(longLocal,{comparisonTail:"Y",visibleLength:12501});
+assert.equal(tailDiff?.local,"…X");
+assert.equal(tailDiff?.received,"…Y");
+assert.equal(returnedTailDifference(longLocal,{comparisonTail:"Y",visibleLength:12502}),null);
+assert.equal(returnedTailDifference({...longLocal,kind:"pdf"},{comparisonTail:"Y",visibleLength:12501}),null);
+assert.ok(home.includes("returnedTailDifference(returnedOriginal,incomingWave)"));

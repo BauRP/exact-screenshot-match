@@ -3,9 +3,9 @@
 **Актуально на:** 2026-12-02 (подтверждённая база; новые пакеты см. PROGRESS.md)  
 **Репозиторий:** BauRP/exact-screenshot-match  
 **Рабочая ветка:** chatgpt/super-notes-stability-20261025  
-**Последний подтверждённый код:** 4308fb40afdfd9f5dd0206dd7616b1554facc1e2  
-**Последняя подтверждённая APK-сборка:** [№1184 — completed/success, 163/163 шагов](https://github.com/BauRP/exact-screenshot-match/actions/runs/46772796466)  
-**Подтверждённая оценка 36 направлений:** **89,76%**. Это оценка готовности программного кода, не телефонная приёмка. Полная таблица: [docs/wave-notes-feature-progress.md](docs/wave-notes-feature-progress.md).
+**Последний подтверждённый код:** ba81638b35ebef2091bed506e52eaff52c2b68de  
+**Последняя подтверждённая APK-сборка:** [№1188 — completed/success, 163/163 шагов](https://github.com/BauRP/exact-screenshot-match/actions/runs/46778126793) (документационный HEAD, код №1186)  
+**Подтверждённая оценка 36 направлений:** **89,90%**. Это оценка готовности программного кода, не телефонная приёмка. Полная таблица: [docs/wave-notes-feature-progress.md](docs/wave-notes-feature-progress.md).
 
 > Этот документ описывает фактическую архитектуру исходников, а не только первоначальный план. Актуальные открытые задачи, историю изменений, риски и точку передачи см. в начале корневого PROGRESS.md. Постоянные правила разработки — AGENTS2.md. Корневой AGENTS.md принадлежит Lovable и не должен переписываться.
 
@@ -416,3 +416,7 @@ For the exact current stop point, prioritized open list, three-question transfer
 ### Разбивка soft line breaks и безопасность передачи 02.12.2026 (до CI)
 
 - splitOversizedWaveParagraph допускает hardBreak как одну позицию textBetween; остальные нетекстовые атомы, Tape и code по-прежнему блокируют разрез. Проверка конечной ширины и положительной высоты DOM. waveTransferDate ограничивает даты JS Date; checkpoint после чтения медиа, cleanup временного Android cache при неуспешном Share. inspectWaveFile возвращает comparisonTail до 512 видимых единиц, returnedNoteComparison использует его только для доказанного различия, не для полного равенства. Форматы хранения и PDF runs неизменны.
+
+### Разделение списков и цитат и сравнение конца текста 02.12.2026 (до CI)
+
+- splitOversizedWaveContainer ограничен верхнеуровневыми bulletList/orderedList/blockquote; измеряет прямых детей, переносит целые узлы, сохраняет marks и вложения, продолжает orderedList.start, восстанавливает логический caret, одна транзакция. Live mode opt-in; ручные/именованные границы и защищённые вложенные блоки не трогает. Полный физический reflow ещё не закрыт. returnedTailDifference выводит ограниченный видимый конец только при доказанном отличии, отдельно от первого различия. Формат архива, хранения, PDF и native ads не менялся.
