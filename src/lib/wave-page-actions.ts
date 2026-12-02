@@ -854,7 +854,7 @@ export function splitOversizedWaveParagraph(editor:Editor,automatic=false):boole
 /** Split a top-level list or quote only between complete direct children.
  * Preserve nested content and numbering; never cut a task, image or fold.
  * All changes and cursor restoration belong to one undoable transaction. */
-export function splitOversizedWaveContainer(editor:Editor,automatic=false):boolean{
+function splitOversizedTopLevelWaveContainer(editor:Editor,automatic=false):boolean{
  if(!editor.isEditable||editor.isDestroyed||editor.view.composing)return false;
  const {state,view}=editor,{doc,selection,schema}=state;
  if(!selection.empty||selection.$from.depth<2)return false;
@@ -920,6 +920,105 @@ export function splitOversizedWaveContainer(editor:Editor,automatic=false):boole
   tr.setSelection(next);
  }
  view.dispatch(tr.scrollIntoView());return true;
+}
+
+/** Nested lists and quote/callout containers can split between complete
+ * children, with only quote/callout ancestors duplicated. Never split a
+ * listItem, task, Fold or other semantic wrapper. */
+function splitNestedMeasuredContainer(editor:Editor,automatic:boolean,refill?:{right:PageRange;boundary:PMNode;sheetTop:number;height:number}):boolean{
+ const {state,view}=editor,{doc,selection,schema}=state;
+ if(!editor.isEditable||editor.isDestroyed||view.composing||!selection.empty||!schema.nodes.wavePageBreak)return false;
+ const wrappers=["blockquote","waveCallout"],kinds=[...wrappers,"bulletList","orderedList"];
+ const rootFrom=refill?refill.right.bodyStart:selection.$from.depth?selection.$from.before(1):-1;
+ if(rootFrom<0)return false;
+ const root=doc.nodeAt(rootFrom),width=view.dom.clientWidth;
+ if(!root||!wrappers.includes(root.type.name)||!Number.isFinite(width)||width<100||width>10000)return false;
+ const rootEl=view.nodeDOM(rootFrom);
+ if(!rootEl||rootEl.nodeType!==1)return false;
+ const bounds=(rootEl as Element).getBoundingClientRect();
+ const height=refill?.height??width*297/210;
+ let sheetTop=refill?.sheetTop??bounds.top;
+ if(!refill&&automatic){
+  const pages=topLevelPageRanges(doc),index=singleSelectedPageIndex(pages,selection);
+  if(index===undefined)return false;
+  const first=view.nodeDOM(pages[index].bodyStart);
+  if(!first||first.nodeType!==1)return false;
+  const rect=(first as Element).getBoundingClientRect();
+  if(rect.width<=0||rect.height<=0)return false;
+  sheetTop=rect.top;
+ }
+ const limit=sheetTop+height;
+ if(!Number.isFinite(limit)||!Number.isFinite(bounds.top)||!Number.isFinite(bounds.bottom)||bounds.bottom<=limit||bounds.top>=limit||bounds.top<sheetTop)return false;
+ const candidates:{node:PMNode;pos:number;depth:number}[]=[];
+ if(refill){
+  let node=root,pos=rootFrom,depth=1;
+  while(wrappers.includes(node.type.name)&&node.firstChild&&depth<8){
+   node=node.firstChild;pos++;depth++;
+   if(!kinds.includes(node.type.name))break;
+   candidates.push({node,pos,depth});
+  }
+ }else{
+  const at=selection.$from;
+  for(let depth=2;depth<=Math.min(at.depth,8);depth++){
+   if(!wrappers.includes(at.node(depth-1).type.name))break;
+   const node=at.node(depth);
+   if(!kinds.includes(node.type.name))break;
+   candidates.push({node,pos:at.before(depth),depth});
+  }
+ }
+ for(const {node,pos,depth} of candidates){
+  if(node.childCount<2||node.childCount>1000)continue;
+  let cut=0,items=0,invalid=false,overflow=false,lastTop=-Infinity;
+  node.forEach((child,offset,index)=>{
+   if(child.type.name==="wavePageBreak"||(["orderedList","bulletList"].includes(node.type.name)&&child.type.name!=="listItem")){invalid=true;return;}
+   const el=view.nodeDOM(pos+1+offset);
+   if(!el||el.nodeType!==1){invalid=true;return;}
+   const rect=(el as Element).getBoundingClientRect();
+   if(!Number.isFinite(rect.top)||!Number.isFinite(rect.bottom)||rect.top<lastTop||rect.top<sheetTop||rect.bottom<rect.top||rect.width<=0||rect.height<=0){invalid=true;return;}
+   lastTop=rect.top;
+   if(rect.bottom>limit)overflow=true;
+   if(!overflow){cut=offset+child.nodeSize;items=index+1;}
+  });
+  if(invalid||!cut||items>=node.childCount||view.state.doc!==doc||editor.state.doc!==doc)continue;
+  const position=pos+1+cut;
+  const typesAfter=Array.from({length:depth},()=>null as {type:typeof node.type;attrs:typeof node.attrs}|null);
+  if(node.type.name==="orderedList"){
+   const start=node.attrs.start;
+   if(!Number.isSafeInteger(start)||!Number.isSafeInteger(start+items))continue;
+   typesAfter[depth-1]={type:node.type,attrs:{...node.attrs,start:start+items}};
+  }
+  try{
+   if(!canSplit(doc,position,depth,typesAfter))continue;
+   const tr=closeHistory(state.tr).split(position,depth,typesAfter);
+   const left=tr.doc.nodeAt(rootFrom);
+   if(!left)continue;
+   let edge=rootFrom+left.nodeSize;
+   const boundary=refill?.boundary??schema.nodes.wavePageBreak.create(automatic?{autoLayout:true}:undefined);
+   if(refill){
+    tr.delete(refill.right.start,refill.right.start+boundary.nodeSize);
+    edge=tr.mapping.maps[tr.mapping.maps.length-1].map(edge,-1);
+   }
+   const at=tr.doc.resolve(edge);
+   if(at.parent!==tr.doc||!tr.doc.canReplaceWith(at.index(),at.index(),boundary.type))continue;
+   tr.insert(edge,boundary);
+   if(automatic||refill){
+    const cursor=tr.mapping.map(selection.from,1);
+    if(!tr.doc.resolve(cursor).parent.inlineContent)continue;
+    tr.setSelection(TextSelection.create(tr.doc,cursor));
+    if(state.storedMarks)tr.setStoredMarks(state.storedMarks);
+   }else{
+    const next=Selection.findFrom(tr.doc.resolve(edge+boundary.nodeSize),1,true);
+    if(!next||!next.$from.parent.inlineContent)continue;
+    tr.setSelection(next);
+   }
+   if(!tr.doc.type.validContent(tr.doc.content))continue;
+   view.dispatch(tr.scrollIntoView());return true;
+  }catch{continue;}
+ }
+ return false;
+}
+export function splitOversizedWaveContainer(editor:Editor,automatic=false):boolean{
+ return splitOversizedTopLevelWaveContainer(editor,automatic)||splitNestedMeasuredContainer(editor,automatic);
 }
 
 /** Refill an automatic page with whole children of the next list/quote.
@@ -1050,7 +1149,7 @@ export function mergeFittingAutoPage(editor:Editor):boolean{
   });
   if(invalid||!count||view.state.doc!==doc)continue;
   if(overflow&&fitEnd<=right.bodyStart){
-   if(refillAutoPageParagraph(editor,right,boundary,min,width*297/210)||refillAutoPageContainer(editor,right,boundary,min,width*297/210))return true;
+   if(refillAutoPageParagraph(editor,right,boundary,min,width*297/210)||refillAutoPageContainer(editor,right,boundary,min,width*297/210)||splitNestedMeasuredContainer(editor,true,{right,boundary,sheetTop:min,height:width*297/210}))return true;
    continue;
   }
   if(overflow&&fitEnd>=right.end)continue;

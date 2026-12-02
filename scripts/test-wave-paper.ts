@@ -3,7 +3,7 @@ import {readFileSync} from "node:fs";
 import {PAPER_MOODS,PAPER_RULES,paperAppearance,paperMoodBackground,validPaperMood,validPaperRule} from "../src/lib/note-paper";
 import {noteCaretColor} from "../src/lib/note-caret-color";
 assert.equal(PAPER_MOODS.length,6);
-assert.equal(PAPER_RULES.length,10);
+assert.equal(PAPER_RULES.length,11);
 assert.ok(validPaperMood("mist"));
 assert.ok(!validPaperMood("malicious"));
 assert.ok(validPaperRule("grid"));

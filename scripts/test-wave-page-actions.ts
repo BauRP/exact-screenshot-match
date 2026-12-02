@@ -877,3 +877,37 @@ assert.equal(nestedRefillState.selection.$from.parentOffset,10);
 assert.equal(nestedRefillState.doc.textContent,nestedRefillDoc.textContent);
 assert.equal(undo(nestedRefillState,tr=>{nestedRefillState=nestedRefillState.apply(tr);}),true);
 assert.ok(nestedRefillState.doc.eq(nestedRefillDoc));
+
+ // A nested numbered list can span pages at whole-item boundaries without
+ // duplicating an item or resetting numbering. Verify both directions and Undo.
+for(const refilling of [false,true]){
+ const list=containerSchema.nodes.orderedList.create({start:7},[li("first"),li("second"),li("third")]);
+ const quote=containerSchema.nodes.waveCallout.create({kind:"tip"},[containerSchema.nodes.blockquote.create(null,[list])]);
+ const original=containerSchema.nodes.doc.create(null,refilling?[cp("intro"),containerSchema.nodes.wavePageBreak.create({autoLayout:true}),quote,containerSchema.nodes.wavePageBreak.create({label:"Manual"}),cp("end")]:[quote]);
+ const root=refilling?topLevelPageRanges(original)[1].bodyStart:0;
+ const start=root+2,top=refilling?120:0;
+ const bounds=new Map<number,{top:number;bottom:number}>();
+ if(refilling)bounds.set(0,{top:0,bottom:100});
+ for(let offset=0;offset<=2;offset++)bounds.set(root+offset,{top,bottom:top+420});
+ list.forEach((child,offset,index)=>bounds.set(start+1+offset,{top:top+index*140,bottom:top+index*140+130}));
+ if(refilling)original.forEach((node,pos)=>{if(node.textContent==="end")bounds.set(pos,{top:650,bottom:680});});
+ let caret=0;
+ original.descendants((node,pos)=>{if(node.type.name==="paragraph"&&node.textContent==="third")caret=pos+2;});
+ let st=EditorState.create({schema:containerSchema,doc:original,selection:TextSelection.create(original,caret),plugins:[history()]});
+ const fake={isEditable:true,isDestroyed:false,get state(){return st;},view:{get state(){return st;},composing:false,dom:{clientWidth:210},nodeDOM(pos:number){const rect=bounds.get(pos);return rect?{nodeType:1,getBoundingClientRect:()=>({...rect,width:210,height:rect.bottom-rect.top})}:null;},dispatch(tr:any){st=st.apply(tr);}}} as any;
+ assert.equal(refilling?mergeFittingAutoPage(fake):splitOversizedWaveContainer(fake,true),true);
+ const first=refilling?1:0,left=st.doc.child(first),right=st.doc.child(first+2);
+ assert.equal(left.attrs.kind,"tip");assert.equal(right.attrs.kind,"tip");
+ const leftList=left.firstChild?.firstChild,rightList=right.firstChild?.firstChild;
+ assert.equal(leftList?.attrs.start,7);
+ assert.equal(leftList?.childCount,refilling?1:2);
+ assert.equal(rightList?.attrs.start,refilling?8:9);
+ assert.equal(rightList?.lastChild?.textContent,"third");
+ assert.equal(st.doc.child(first+1).attrs.autoLayout,true);
+ if(refilling)assert.equal(st.doc.child(first+3).attrs.label,"Manual");
+ assert.equal(st.doc.textContent,original.textContent);
+ assert.equal(st.selection.$from.parent.textContent,"third");
+ assert.equal(st.selection.$from.parentOffset,1);
+ assert.equal(undo(st,tr=>{st=st.apply(tr);}),true);
+ assert.ok(st.doc.eq(original));
+}
