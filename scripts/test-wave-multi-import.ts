@@ -16,11 +16,12 @@ const make=(id:string,title:string):Note=>({
  id,title,body:"<p>"+title+"</p>",createdAt:Date.now(),updatedAt:Date.now(),pinned:false,folderId:"all",kind:"note"
 });
 const original=db.createNote({id:"original",title:"Original",body:"<p>unmodified</p>",folderId:"all"});
-const blob=await makeWaveNotesBundle([make("a","Первая"),make("b","Вторая")]);
+const sources=[make("a","Первая"),make("b","Вторая")];
+const blob=await makeWaveNotesBundle(sources);
 const file=new File([blob],"notes.zip",{type:"application/zip"});
 assert.deepEqual(await inspectWaveNotesBundle(file),{titles:["Первая","Вторая"],originIds:["a","b"],count:2,entries:[
- {title:"Первая",originId:"a",kind:"note",audioCount:0,imageCount:0},
- {title:"Вторая",originId:"b",kind:"note",audioCount:0,imageCount:0},
+ {title:"Первая",originId:"a",kind:"note",audioCount:0,imageCount:0,modifiedAt:sources[0].updatedAt},
+ {title:"Вторая",originId:"b",kind:"note",audioCount:0,imageCount:0,modifiedAt:sources[1].updatedAt},
 ]});
 const before=writes,received=await receiveWaveNotesBundle(file,"work");
 assert.equal(received.length,2);assert.equal(writes,before+1,"One atomic DB write");

@@ -50,14 +50,15 @@ export function replacementBackup(source: Note, id: string): Partial<Note> {
 
 /** Compare only visible, Tape-concealed content. A matching prefix never
  * implies full equality when the incoming preview was truncated. */
-export function returnedNoteComparison(local:Note,incoming:{comparisonText:string;visibleLength:number}):string{
+export function returnedNoteComparison(local:Note,incoming:{comparisonText:string;visibleLength:number;comparisonTail?:string}):string{
  const localText=readableText(local.body||"").trim();
  const received=incoming.comparisonText;
  if(incoming.visibleLength===received.length&&localText===received)
   return "Видимый текст совпадает. Скрытые ответы и вложения могут отличаться.";
  if(localText.length!==incoming.visibleLength)
   return "Видимый текст отличается по длине: на устройстве "+localText.length+", в файле "+incoming.visibleLength+" символов.";
- if(incoming.visibleLength===received.length||!localText.startsWith(received))
+ if(incoming.visibleLength===received.length||!localText.startsWith(received)||
+    (incoming.comparisonTail&& !localText.endsWith(incoming.comparisonTail)))
   return "Видимый текст отличается. Проверьте обе версии перед заменой.";
  return "Видимый текст может отличаться. Проверьте обе версии перед заменой.";
 }

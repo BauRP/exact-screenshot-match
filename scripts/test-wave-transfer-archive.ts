@@ -163,3 +163,16 @@ assert.deepEqual(lineageRows.map(row=>[row.index,row.localVersions,row.archiveVe
 const otherKind={...mediaRows[0],kind:"pdf" as const};
 assert.deepEqual(filterWaveBundleEntries([mediaRows[0],otherKind],[],"","multiple"),[]);
 assert.deepEqual(filterWaveBundleEntries([mediaRows[0]],twoLocal,"","multiple").map(row=>row.index),[0]);
+
+import {waveTransferDate} from "../src/lib/note-transfer";
+assert.equal(waveTransferDate(1),1);
+assert.equal(waveTransferDate(8640000000000000),8640000000000000);
+for(const date of [null,0,-1,Infinity,NaN,8640000000000001,"123"])assert.equal(waveTransferDate(date),null);
+const invalidDatePreview=await inspectWaveFile(make({note:{...base.note,updatedAt:8640000000000001}}));
+assert.equal(invalidDatePreview.modifiedAt,null);
+assert.ok(importer.includes("control?.onHandoff?.();await Share.share({title,url:output.uri});"));
+
+const tailPreview=await inspectWaveFile(make({note:{...base.note,body:"<p>"+"a".repeat(12500)+"TAIL</p>"}}));
+assert.equal(tailPreview.comparisonTail.length,512);
+assert.ok(tailPreview.comparisonTail.endsWith("TAIL"));
+assert.equal((await inspectWaveFile(make({}))).comparisonTail,"");

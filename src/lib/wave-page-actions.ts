@@ -771,15 +771,18 @@ export function splitOversizedWaveParagraph(editor:Editor,automatic=false):boole
  if(!editor.isEditable||editor.isDestroyed||editor.view.composing)return false;
  const {state,view}=editor,{selection,doc}=state;
  if(!selection.empty||selection.$from.depth!==1||selection.$from.parent.type.name!=="paragraph")return false;
- const para=selection.$from.parent,from=selection.$from.before(1),text=para.textContent;
+ const para=selection.$from.parent,from=selection.$from.before(1);
+ // A soft line break occupies one ProseMirror position. Include it in
+ // measured text without converting it to a literal newline in the document.
+ const text=para.textBetween(0,para.content.size,"","\n");
  if(para.content.size!==text.length)return false;
  let protectedContent=false;
- para.forEach(node=>{if(!node.isText||node.marks.some(mark=>mark.type.name==="waveTape"||mark.type.name==="code"||mark.type.spec.code))protectedContent=true;});
+ para.forEach(node=>{if((!node.isText&&node.type.name!=="hardBreak")||node.marks.some(mark=>mark.type.name==="waveTape"||mark.type.name==="code"||mark.type.spec.code))protectedContent=true;});
  if(protectedContent)return false;
  const element=view.nodeDOM(from),width=view.dom.clientWidth;
- if(!element||element.nodeType!==1||width<100||width>10000)return false;
+ if(!element||element.nodeType!==1||!Number.isFinite(width)||width<100||width>10000)return false;
  const rect=(element as Element).getBoundingClientRect(),height=width*297/210;
- if(!Number.isFinite(rect.top)||!Number.isFinite(rect.bottom))return false;
+ if(!Number.isFinite(rect.top)||!Number.isFinite(rect.bottom)||rect.bottom<=rect.top)return false;
  let sheetTop=rect.top;
  if(automatic){
   const ranges=topLevelPageRanges(doc),active=singleSelectedPageIndex(ranges,selection);

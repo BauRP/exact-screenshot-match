@@ -406,3 +406,7 @@ For the exact current stop point, prioritized open list, three-question transfer
 ### Метаданные версий архива и сохранение стиля ввода 02.12.2026 (до CI)
 
 - WaveBundleEntry включает optional modifiedAt; filterWaveBundleEntries возвращает localVersions/archiveVersions по kind и originId, не по названию. Новые фильтры photos/audio/multiple сохраняют исходные индексы; UI показывает даты и количества. Только метаданные, без тела, Tape и байтов вложений. Архивный формат не меняется. splitWavePageByMeasuredHeight в live mode сохраняет storedMarks, measuredParagraphOffset исключает крайние пробелы. returnedVisibleDifference помечает обрезанные контексты, не заявляет полное равенство. Автопагинация сложных блоков не закрыта.
+
+### Разбивка soft line breaks и безопасность передачи 02.12.2026 (до CI)
+
+- splitOversizedWaveParagraph допускает hardBreak как одну позицию textBetween; остальные нетекстовые атомы, Tape и code по-прежнему блокируют разрез. Проверка конечной ширины и положительной высоты DOM. waveTransferDate ограничивает даты JS Date; checkpoint после чтения медиа, cleanup временного Android cache при неуспешном Share. inspectWaveFile возвращает comparisonTail до 512 видимых единиц, returnedNoteComparison использует его только для доказанного различия, не для полного равенства. Форматы хранения и PDF runs неизменны.

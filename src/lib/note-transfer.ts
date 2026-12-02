@@ -124,9 +124,13 @@ function parseManifest(files:Record<string,Uint8Array>):Envelope{
  const normalized=parseStoredNotes(JSON.stringify([n]))[0];
  return {...p,note:normalized} as Envelope;
 }
+/** Only dates representable by JavaScript Date may enter the preview. */
+export function waveTransferDate(value:unknown):number|null{
+ return typeof value==="number"&&Number.isFinite(value)&&value>0&&value<=8640000000000000?value:null;
+}
 /** Preview only: untrusted attachments are not stored and all concealed
  * Tape text is stripped before the user chooses a conflict resolution. */
-export async function inspectWaveFile(file:File,control?:WaveImportControl):Promise<{title:string;originId:string;kind:"note"|"pdf";containsPdf:boolean;audioCount:number;imageCount:number;preview:string;comparisonText:string;visibleLength:number;modifiedAt:number|null;paperStyle:NonNullable<Note["style"]>}>{
+export async function inspectWaveFile(file:File,control?:WaveImportControl):Promise<{title:string;originId:string;kind:"note"|"pdf";containsPdf:boolean;audioCount:number;imageCount:number;preview:string;comparisonText:string;comparisonTail:string;visibleLength:number;modifiedAt:number|null;paperStyle:NonNullable<Note["style"]>}>{
  control?.checkpoint();
  const envelope=parseManifest(await unpack(file,LIMIT,control?.checkpoint));
  control?.checkpoint();
@@ -136,10 +140,10 @@ export async function inspectWaveFile(file:File,control?:WaveImportControl):Prom
  // .wnote remains unchanged and keeps its own concealed Tape data.
  const visible=envelope.note.kind==="pdf"?"":readableText(envelope.note.body||"").trim();
  const preview=visible.slice(0,180).replace(/[\uD800-\uDBFF]$/u,"");
- const modifiedAt=typeof envelope.note.updatedAt==="number"&&Number.isFinite(envelope.note.updatedAt)&&envelope.note.updatedAt>0?envelope.note.updatedAt:null;
+ const modifiedAt=waveTransferDate(envelope.note.updatedAt);
  return {title:envelope.note.title,originId:envelope.originId,kind:envelope.note.kind==="pdf"?"pdf":"note",
   containsPdf:envelope.hasPdf,audioCount:envelope.audioIds.length,imageCount:envelope.imageIds?.length||0,
-  preview,comparisonText:visible.slice(0,12000).replace(/[\uD800-\uDBFF]$/u,""),visibleLength:visible.length,modifiedAt,paperStyle:envelope.note.style??{}};
+  preview,comparisonText:visible.slice(0,12000).replace(/[\uD800-\uDBFF]$/u,""),comparisonTail:visible.length>12000?visible.slice(-512).replace(/^[\uDC00-\uDFFF]/u,""):"",visibleLength:visible.length,modifiedAt,paperStyle:envelope.note.style??{}};
 }
 export type WaveShareControl={checkpoint:()=>void;onProgress?:(done:number,total:number)=>void;onHandoff?:()=>void};
 export async function makeWaveNote(note:Note,control?:WaveShareControl):Promise<Blob>{
@@ -172,7 +176,9 @@ async function buildWaveNote(note:Note,control:WaveShareControl|undefined,budget
   control?.checkpoint();
   if(!blob)throw Error("Не найдена прикреплённая аудиозапись");
   if(blob.size>budget-totalBytes)throw Error("Аудиовложения превышают доступный предел 80 МБ");
-  add("audio/"+id+".blob",new Uint8Array(await blob.arrayBuffer()));
+  const bytes=new Uint8Array(await blob.arrayBuffer());
+  control?.checkpoint();
+  add("audio/"+id+".blob",bytes);
   if(safeAudioMime(blob.type))audioTypes[id]=blob.type;
  }
  for(const id of imageIds){
@@ -181,7 +187,9 @@ async function buildWaveNote(note:Note,control:WaveShareControl|undefined,budget
   control?.checkpoint();
   if(!blob)throw Error("Не найдена прикреплённая фотография");
   if(blob.size>budget-totalBytes)throw Error("Фотографии превышают доступный предел 80 МБ");
-  add("images/"+id+".blob",new Uint8Array(await blob.arrayBuffer()));
+  const bytes=new Uint8Array(await blob.arrayBuffer());
+  control?.checkpoint();
+  add("images/"+id+".blob",bytes);
  }
  if(note.kind==="pdf"){
   control?.checkpoint();
@@ -251,9 +259,8 @@ async function shareWaveBlob(blob:Blob,name:string,title:string,control?:WaveSha
   });
   control?.checkpoint();
   const output=await Filesystem.writeFile({directory:Directory.Cache,path:name,data:encoded});
-  try{control?.checkpoint();control?.onHandoff?.();}
+  try{control?.checkpoint();control?.onHandoff?.();await Share.share({title,url:output.uri});}
   catch(error){await Filesystem.deleteFile({directory:Directory.Cache,path:name}).catch(()=>undefined);throw error;}
-  await Share.share({title,url:output.uri});
   return;
  }
  control?.checkpoint();control?.onHandoff?.();
@@ -290,7 +297,7 @@ async function unpackWaveNotesBundle(file:Blob,control?:WaveImportControl):Promi
 export type WaveBundleEntry={title:string;originId:string;kind:"note"|"pdf";audioCount:number;imageCount:number;modifiedAt?:number|null};
 export async function inspectWaveNotesBundle(file:File,control?:WaveImportControl):Promise<{titles:string[];originIds:string[];count:number;entries:WaveBundleEntry[]}>{
  const all=await unpackWaveNotesBundle(file,control);
- const entries=all.map(({manifest:p}):WaveBundleEntry=>({title:p.note.title,originId:p.originId,kind:p.hasPdf?"pdf":"note",audioCount:p.audioIds.length,imageCount:p.imageIds?.length??0,modifiedAt:Number.isFinite(p.note.updatedAt)&&p.note.updatedAt>0&&p.note.updatedAt<=8640000000000000?p.note.updatedAt:null}));
+ const entries=all.map(({manifest:p}):WaveBundleEntry=>({title:p.note.title,originId:p.originId,kind:p.hasPdf?"pdf":"note",audioCount:p.audioIds.length,imageCount:p.imageIds?.length??0,modifiedAt:waveTransferDate(p.note.updatedAt)}));
  return {titles:entries.map(entry=>entry.title),originIds:entries.map(entry=>entry.originId),count:entries.length,entries};
 }
 export type WaveBundleFilter="all"|"new"|"existing"|"pdf"|"note"|"media"|"plain"|"photos"|"audio"|"multiple";

@@ -59,3 +59,8 @@ assert.ok(truncatedDiff?.local.endsWith("…"));
 assert.ok(truncatedDiff?.received.endsWith("…"));
 assert.ok(truncatedDiff?.local.includes("X"));
 assert.ok(truncatedDiff?.received.includes("Y"));
+
+const longSamePrefix="a".repeat(12500);
+const longLocal={...version("origin",1),body:"<p>"+longSamePrefix+"X</p>"};
+assert.equal(returnedNoteComparison(longLocal,{comparisonText:longSamePrefix.slice(0,12000),comparisonTail:"Y",visibleLength:12501}),"Видимый текст отличается. Проверьте обе версии перед заменой.");
+assert.equal(returnedNoteComparison(longLocal,{comparisonText:longSamePrefix.slice(0,12000),comparisonTail:"X",visibleLength:12501}),"Видимый текст может отличаться. Проверьте обе версии перед заменой.");

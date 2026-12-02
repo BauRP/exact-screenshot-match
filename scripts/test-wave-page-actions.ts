@@ -742,3 +742,15 @@ assert.equal(measuredParagraphOffset("    one",100,n=>n),null);
 assert.equal(measuredParagraphOffset("one    ",100,n=>n),null);
 assert.equal(measuredParagraphOffset("    one two   ",100,n=>n),8);
 assert.equal(measuredParagraphOffset("      ",100,n=>n),null);
+
+const breakSchema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"inline*"},hardBreak:{group:"inline",inline:true,atom:true},wavePageBreak:{group:"block",atom:true,attrs:{label:{default:""},autoLayout:{default:false}}},text:{group:"inline"}},marks:{strong:{}}});
+const marked=breakSchema.marks.strong.create();
+const breakDoc=breakSchema.nodes.doc.create(null,[breakSchema.nodes.paragraph.create(null,[breakSchema.text("first",[marked]),breakSchema.nodes.hardBreak.create(),breakSchema.text("second third",[marked])])]);
+let breakState=EditorState.create({schema:breakSchema,doc:breakDoc,selection:TextSelection.create(breakDoc,breakDoc.content.size-1),plugins:[history()]});
+const breakEditor={isEditable:true,isDestroyed:false,get state(){return breakState;},view:{composing:false,dom:{clientWidth:210},nodeDOM:()=>({nodeType:1,getBoundingClientRect:()=>({top:0,bottom:600,width:210,height:600})}),coordsAtPos:(pos:number)=>({top:pos*40,bottom:pos*40+15}),dispatch(tr:any){breakState=breakState.apply(tr);}}} as any;
+assert.equal(splitOversizedWaveParagraph(breakEditor,true),true);
+assert.equal(breakState.doc.child(0).lastChild?.type.name,"hardBreak");
+assert.equal(breakState.doc.child(2).firstChild?.marks[0]?.type.name,"strong");
+assert.equal(breakState.doc.textContent,breakDoc.textContent);
+assert.equal(undo(breakState,tr=>{breakState=breakState.apply(tr);}),true);
+assert.ok(breakState.doc.eq(breakDoc));
