@@ -39,6 +39,9 @@ export const WaveChecklistItem=Node.create({
    const content=document.createElement("div");content.className="wave-check-content";
    root.append(button,content);
    const paint=()=>{
+    // NodeViews do not automatically receive rendered HTML attributes.
+    // Mirror the saved direction on the live row, including after Undo.
+    root.dir=current.attrs.textDirection==="rtl"?"rtl":"ltr";
     root.dataset.done=current.attrs.done?"true":"false";
     root.dataset.shape=valid(current.attrs.shape)?current.attrs.shape:"square";
     button.setAttribute("aria-pressed",current.attrs.done?"true":"false");

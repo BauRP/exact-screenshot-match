@@ -1667,7 +1667,7 @@ function EditorPage() {
             className="rounded-md border px-2 py-1 text-xs" onMouseDown={event=>event.preventDefault()}
             onClick={()=>{const added=splitWavePageByBlocks(editor,10);toast(added?"Добавлено страниц: "+added:"Нет подходящих блоков для разделения");}}>По 10 блоков</button>
           <button type="button" aria-label="Разделить текущую страницу по высоте листа"
-            title="Разделить по высоте A4 при текущей ширине редактора, сохраняя целые блоки"
+            title="Разделить по высоте A4, включая длинные обычные абзацы. Защищённые блоки остаются целыми."
             className="rounded-md border px-2 py-1 text-xs" onMouseDown={event=>event.preventDefault()}
             onClick={()=>{const result=splitWavePageByMeasuredHeight(editor);
               if(!result){toast("Не удалось измерить страницу. Дождитесь загрузки содержимого.");return;}

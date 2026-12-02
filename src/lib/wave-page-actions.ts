@@ -696,9 +696,37 @@ export function planMeasuredWavePages(blocks:readonly MeasuredWaveBlock[],height
  }
  return {positions,oversized};
 }
-/** Explicit A4-proportion reflow of the active page using actual rendered
- * block bounds at the current editor width. Larger blocks remain intact.
- * Never auto-rewrite a note when typing, rotating or loading attachments. */
+/** Plan repeated word-boundary cuts in a measured ordinary paragraph.
+ * Only the explicit reflow command uses this planner. No selection-dependent
+ * rewriting, and an unmeasurable or protected paragraph stays whole. */
+function planLongParagraphCuts(editor:Editor,block:MeasuredWaveBlock,height:number,budget:number):number[]|null{
+ const node=editor.state.doc.nodeAt(block.pos);
+ if(!node||node.type.name!=="paragraph"||budget<1)return null;
+ const text=node.textBetween(0,node.content.size,"","\n");
+ if(!text||text.length!==node.content.size||text.length>100000)return null;
+ let protectedContent=false;
+ node.forEach(child=>{if((!child.isText&&child.type.name!=="hardBreak")||child.marks.some(mark=>mark.type.name==="waveTape"||mark.type.name==="code"||mark.type.spec.code))protectedContent=true;});
+ if(protectedContent)return null;
+ const at=(offset:number)=>editor.view.coordsAtPos(block.pos+1+offset,1);
+ const result:number[]=[];
+ let offset=0,top=block.top;
+ try{
+  while(block.bottom-top>height){
+   if(result.length>=budget)return null;
+   const first=at(offset),line=Math.max(12,first.bottom-first.top);
+   if(!Number.isFinite(line)||line>=height)return null;
+   const cut=measuredParagraphOffset(text.slice(offset),top+height-line,n=>at(offset+n).top);
+   if(cut===null||cut<=0||offset+cut>=text.length)return null;
+   const next=offset+cut,nextTop=at(next).top;
+   if(!Number.isFinite(nextTop)||nextTop<=top||nextTop>top+height)return null;
+   result.push(block.pos+1+next);offset=next;top=nextTop;
+  }
+  return result.length?result:null;
+ }catch{return null;}
+}
+/** Explicit A4-proportion reflow using rendered block and text bounds.
+ * Oversized ordinary paragraphs can span multiple pages. Protected blocks
+ * stay whole. Live typing keeps the bounded whole-block fallback. */
 export function splitWavePageByMeasuredHeight(editor:Editor,scope:"page"|"document"="page",automatic=false):{added:number;oversized:number}|null{
  if(!editor.isEditable||editor.isDestroyed)return null;
  const {state,view}=editor,{doc,selection,schema}=state;
@@ -721,24 +749,47 @@ export function splitWavePageByMeasuredHeight(editor:Editor,scope:"page"|"docume
   blocksByPage[cursor].push({pos,top:rect.top,bottom:rect.bottom});
  });
  if(invalid||view.state.doc!==doc)return null;
- const plan={positions:[] as number[],oversized:0};
+ const plan={positions:[] as number[],oversized:0},height=width*297/210;
  for(const blocks of blocksByPage){
-  const next=planMeasuredWavePages(blocks,width*297/210);
+  const next=planMeasuredWavePages(blocks,height);
   if(!next||plan.positions.length+next.positions.length>100)return null;
   plan.positions.push(...next.positions);plan.oversized+=next.oversized;
  }
- if(!plan.positions.length)return {added:0,oversized:plan.oversized};
+ const edits=plan.positions.map(pos=>({pos,inside:false}));
+ if(!automatic){
+  for(const blocks of blocksByPage)for(const block of blocks){
+   if(block.bottom-block.top<=height)continue;
+   const cuts=planLongParagraphCuts(editor,block,height,100-edits.length);
+   if(!cuts)continue;
+   for(const pos of cuts)edits.push({pos,inside:true});
+   plan.oversized--;
+  }
+ }
+ if(view.state.doc!==doc||editor.state.doc!==doc)return null;
+ if(!edits.length)return {added:0,oversized:plan.oversized};
  const tr=closeHistory(state.tr);
- for(let i=plan.positions.length-1;i>=0;i--){
-  const pos=plan.positions[i],resolved=tr.doc.resolve(pos);
+ // Work from the end so all measured positions remain valid. The paragraph
+ // split maps existing selections and preserves inline marks and attributes.
+ edits.sort((a,b)=>b.pos-a.pos);
+ for(const {pos,inside} of edits){
+  let edge=pos;
+  if(inside){
+   const at=tr.doc.resolve(pos);
+   if(at.depth!==1||at.parent.type.name!=="paragraph"||!canSplit(tr.doc,pos,1))return null;
+   const start=at.before(1);
+   tr.split(pos,1);
+   const left=tr.doc.nodeAt(start);
+   if(!left)return null;
+   edge=start+left.nodeSize;
+  }
+  const resolved=tr.doc.resolve(edge);
   if(resolved.parent!==tr.doc||!tr.doc.canReplaceWith(resolved.index(),resolved.index(),divider))return null;
-  tr.insert(pos,divider.create(automatic?{autoLayout:true}:undefined));
+  tr.insert(edge,divider.create(automatic?{autoLayout:true}:undefined));
  }
  if(!tr.doc.type.validContent(tr.doc.content))return null;
- // In live mode inserting a boundary must not reset the next typed style.
- if(automatic&&state.storedMarks&&tr.selection.empty)tr.setStoredMarks(state.storedMarks);
+ if(state.storedMarks&&tr.selection.empty)tr.setStoredMarks(state.storedMarks);
  view.dispatch(tr.scrollIntoView());
- return {added:plan.positions.length,oversized:plan.oversized};
+ return {added:edits.length,oversized:plan.oversized};
 }
 
 /** Only actual text insertions trigger optional live page splitting.

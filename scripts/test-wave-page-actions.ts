@@ -933,3 +933,21 @@ for(const refilling of [false,true]){
  assert.equal(undo(st,tr=>{st=st.apply(tr);}),true);
  assert.ok(st.doc.eq(original));
 }
+
+ // Explicit whole-note reflow splits a long ordinary paragraph even when
+ // the caret is on a different named page. All cuts are one Undo action.
+{
+ const longText="word ".repeat(30).trim();
+ const long=cp(longText),original=containerSchema.nodes.doc.create(null,[long,containerSchema.nodes.wavePageBreak.create({label:"Manual"}),cp("end")]);
+ const endPos=long.nodeSize+original.child(1).nodeSize;
+ let st=EditorState.create({schema:containerSchema,doc:original,selection:TextSelection.create(original,endPos+2),plugins:[history()]});
+ const fake={isEditable:true,isDestroyed:false,get state(){return st;},view:{get state(){return st;},composing:false,dom:{clientWidth:210},nodeDOM(pos:number){return pos===0||pos===endPos?{nodeType:1,getBoundingClientRect:()=>pos===0?{top:0,bottom:600,width:210,height:600}:{top:650,bottom:690,width:210,height:40}}:null;},coordsAtPos(pos:number){const top=(pos-1)*4;return {top,bottom:top+15};},dispatch(tr:any){st=st.apply(tr);}}} as any;
+ assert.deepEqual(splitWavePageByMeasuredHeight(fake,"document"),{added:2,oversized:0});
+ assert.equal(st.doc.child(0).textContent+st.doc.child(2).textContent+st.doc.child(4).textContent,longText);
+ assert.equal(st.doc.child(2).firstChild?.marks[0]?.type.name,"strong");
+ assert.equal(st.doc.child(5).attrs.label,"Manual");
+ assert.equal(st.selection.$from.parent.textContent,"end");
+ assert.equal(st.selection.$from.parentOffset,1);
+ assert.equal(undo(st,tr=>{st=st.apply(tr);}),true);
+ assert.ok(st.doc.eq(original));
+}

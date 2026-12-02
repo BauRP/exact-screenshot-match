@@ -289,3 +289,7 @@ assert.equal(dirAttribute.parseHTML(parentDir(null,parentDir("rtl"))),"rtl");
 assert.equal(dirAttribute.parseHTML(parentDir("ltr",parentDir("rtl"))),"ltr");
 assert.equal(dirAttribute.parseHTML(parentDir("invalid",parentDir(null,parentDir(" RTL ")))),"rtl");
 assert.equal(dirAttribute.parseHTML(parentDir(null,parentDir("ltr",parentDir("rtl")))),"ltr");
+
+const checklistViewSource=readFileSync("src/lib/wave-checklist.ts","utf8");
+assert.ok(checklistViewSource.includes('root.dir=current.attrs.textDirection==="rtl"?"rtl":"ltr"'));
+assert.ok(checklistViewSource.includes("current=next;paint();return true;"));
