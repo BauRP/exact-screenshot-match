@@ -165,3 +165,14 @@ assert.equal(caretSamples.length,8);
 assert.ok(caretSamples.every(p=>p.x>=232&&p.x<=288&&p.y>=72&&p.y<=168));
 assert.ok(src.includes("pdfOverlayCaretColor("));
 assert.ok(src.includes("caretColor: editingCaretColor"));
+
+import {sampleSolidPdfBackground} from "../src/lib/pdf-text-mask";
+const mixedCanvas=(colors:number[])=>{
+ let i=0;
+ return {style:{width:"200px",height:"200px"},width:400,height:400,clientWidth:200,clientHeight:200,
+ getContext:()=>({getImageData:()=>{const n=colors[(i++)%colors.length];return {data:[n,n,n,255]};}})} as unknown as HTMLCanvasElement;
+};
+assert.equal(pdfOverlayCaretColor(mixedCanvas([10,35,60,15,25,45,240,255]),caretOverlay,0),"#FFFFFF");
+assert.equal(pdfOverlayCaretColor(mixedCanvas([240,230,225,200,205,250,0,10]),caretOverlay,0),"#000000");
+assert.equal(pdfOverlayCaretColor(mixedCanvas([0,20,40,60,200,220,240,255]),caretOverlay,0),"#000000");
+assert.equal(sampleSolidPdfBackground(mixedCanvas([10,35,60,15,25,45,240,255]),{x:40,y:60,width:40,height:20}),null);

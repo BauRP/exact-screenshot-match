@@ -838,3 +838,23 @@ assert.equal(measuredParagraphOffset("aVeryLongUrlWithoutSpaces",100,n=>n),null)
 assert.equal(measuredParagraphOffset("👨‍👩‍👦",100,n=>n),null);
 assert.equal(measuredParagraphOffset("漢\uFE0F字",100,n=>n),null);
 assert.equal(measuredParagraphOffset("\u1100\u1161\u1102\u1161",100,n=>n),null);
+
+// Long text inside nested quotes and callouts may span a page boundary,
+ // but neither its type, style nor original text is discarded.
+const nestedPara=cp("one two three four five six");
+const nestedQuote=containerSchema.nodes.blockquote.create(null,[nestedPara]);
+const nestedCallout=containerSchema.nodes.waveCallout.create({kind:"tip"},[nestedQuote]);
+const nestedPageDoc=containerSchema.nodes.doc.create(null,[nestedCallout]);
+let nestedPageState=EditorState.create({schema:containerSchema,doc:nestedPageDoc,selection:TextSelection.create(nestedPageDoc,3+18),plugins:[history()]});
+const nestedPageEditor={isEditable:true,isDestroyed:false,get state(){return nestedPageState;},view:{get state(){return nestedPageState;},composing:false,dom:{clientWidth:210},nodeDOM(pos:number){return pos===0||pos===2?{nodeType:1,getBoundingClientRect:()=>({top:0,bottom:600,width:210,height:600})}:null;},coordsAtPos(pos:number){const top=(pos-3)*20;return {top,bottom:top+20};},dispatch(tr:any){nestedPageState=nestedPageState.apply(tr);}}} as any;
+assert.equal(splitOversizedWaveParagraph(nestedPageEditor,true),true);
+assert.equal(nestedPageState.doc.childCount,3);
+assert.equal(nestedPageState.doc.child(1).attrs.autoLayout,true);
+assert.equal(nestedPageState.doc.child(0).attrs.kind,"tip");
+assert.equal(nestedPageState.doc.child(2).attrs.kind,"tip");
+assert.equal(nestedPageState.doc.child(0).firstChild?.type.name,"blockquote");
+assert.equal(nestedPageState.doc.child(2).firstChild?.firstChild?.firstChild?.marks[0]?.type.name,"strong");
+assert.equal(nestedPageState.doc.textContent,nestedPageDoc.textContent);
+assert.equal(nestedPageState.selection.$from.parentOffset,10);
+assert.equal(undo(nestedPageState,tr=>{nestedPageState=nestedPageState.apply(tr);}),true);
+assert.ok(nestedPageState.doc.eq(nestedPageDoc));

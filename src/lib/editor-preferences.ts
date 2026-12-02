@@ -153,6 +153,22 @@ export function matchesToolbarPreset(prefs:Pick<EditorPreferences,"hiddenToolbar
 export function toolbarToolMatches(tool:typeof TOOLBAR_TOOLS[number],query:string):boolean{
  const norm=(value:string)=>value.normalize("NFKC").toLocaleLowerCase().replace(/ё/g,"е").trim();
  const words=norm(query).slice(0,80).split(/\s+/).filter(Boolean);
- const field=norm(tool.label+" "+tool.id);
+ const aliases:Record<EditorTool,string>={
+  audio:"звук запись диктофон аудио voice sound recording дыбыс",
+  drawing:"рисунок кисть карандаш эскиз sketch draw сурет",
+  camera:"фото снимок фотография camera photograph",
+  gallery:"изображение картинка фотографии альбом image gallery",
+  outline:"содержание заголовки структура outline contents",
+  search:"найти поиск find search іздеу",
+  checklist:"задачи чеклист галочки todo tasks checklist",
+  insert:"добавить вставка таблица цитата блок insert",
+  pin:"закрепление булавка pin",
+  paperMood:"фон цвет тема бумага background theme",
+  paperRule:"линейка клетка точки разлиновка grid lines ruling",
+  direction:"rtl ltr арабский иврит направление справа налево",
+  formatting:"шрифт размер стиль формат текст bold italic underline font",
+  pageActions:"страница лист перенос разрыв разделение page break",
+ };
+ const field=norm(tool.label+" "+tool.id+" "+aliases[tool.id]);
  return words.every(word=>field.includes(word));
 }

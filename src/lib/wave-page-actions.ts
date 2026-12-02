@@ -2,6 +2,7 @@ import {Fragment,type Node as PMNode} from "@tiptap/pm/model";
 import type {Editor} from "@tiptap/react";
 import {NodeSelection,TextSelection,Selection} from "@tiptap/pm/state";
 import {closeHistory} from "@tiptap/pm/history";
+import {canSplit} from "@tiptap/pm/transform";
 import {notePageMemory} from "./note-page-memory";
 
 /** A page consists of its divider and all following top-level blocks up to
@@ -778,11 +779,43 @@ export function measuredParagraphOffset(text:string,limitY:number,topAt:(offset:
  }
  return best;
 }
+/** A nested ordinary paragraph may continue inside quote/callout wrappers.
+ * Refuse folds, list items and other semantic containers: duplicating their
+ * wrappers could change a task state, heading or ordered-list meaning. */
+function splitNestedWaveParagraph(editor:Editor,position:number,automatic:boolean):boolean{
+ const {state,view}=editor,{doc,selection,schema}=state;
+ const at=doc.resolve(position),depth=at.depth,divider=schema.nodes.wavePageBreak;
+ if(!divider||depth<2||depth>8||!at.sameParent(selection.$from)||at.parent.type.name!=="paragraph"||
+    at.parentOffset<=0||at.parentOffset>=at.parent.content.size)return false;
+ for(let d=1;d<depth;d++)if(!["blockquote","waveCallout"].includes(at.node(d).type.name))return false;
+ if(!canSplit(doc,position,depth))return false;
+ const start=at.before(1),tr=closeHistory(state.tr).split(position,depth);
+ const left=tr.doc.nodeAt(start);
+ if(!left)return false;
+ const edge=start+left.nodeSize,resolved=tr.doc.resolve(edge);
+ if(resolved.parent!==tr.doc||!tr.doc.canReplaceWith(resolved.index(),resolved.index(),divider))return false;
+ tr.insert(edge,divider.create(automatic?{autoLayout:true}:undefined));
+ if(automatic){
+  const cursor=tr.mapping.map(selection.from,1);
+  if(!tr.doc.resolve(cursor).parent.inlineContent)return false;
+  tr.setSelection(TextSelection.create(tr.doc,cursor));
+  if(state.storedMarks)tr.setStoredMarks(state.storedMarks);
+ }else{
+  const next=Selection.findFrom(tr.doc.resolve(edge+tr.doc.nodeAt(edge)!.nodeSize),1,true);
+  if(!next||!next.$from.parent.inlineContent)return false;
+  tr.setSelection(next);
+ }
+ if(!tr.doc.type.validContent(tr.doc.content))return false;
+ view.dispatch(tr.scrollIntoView());return true;
+}
+
 export function splitOversizedWaveParagraph(editor:Editor,automatic=false):boolean{
  if(!editor.isEditable||editor.isDestroyed||editor.view.composing)return false;
  const {state,view}=editor,{selection,doc}=state;
- if(!selection.empty||selection.$from.depth!==1||selection.$from.parent.type.name!=="paragraph")return false;
- const para=selection.$from.parent,from=selection.$from.before(1);
+ if(!selection.empty||selection.$from.depth<1||selection.$from.depth>8||selection.$from.parent.type.name!=="paragraph")return false;
+ const depth=selection.$from.depth;
+ for(let d=1;d<depth;d++)if(!["blockquote","waveCallout"].includes(selection.$from.node(d).type.name))return false;
+ const para=selection.$from.parent,from=selection.$from.before(depth);
  // A soft line break occupies one ProseMirror position. Include it in
  // measured text without converting it to a literal newline in the document.
  const text=para.textBetween(0,para.content.size,"","\n");
@@ -814,7 +847,7 @@ export function splitOversizedWaveParagraph(editor:Editor,automatic=false):boole
   const first=view.coordsAtPos(from+1),lineHeight=Math.max(12,first.bottom-first.top);
   const offset=measuredParagraphOffset(text,sheetTop+height-lineHeight,n=>view.coordsAtPos(from+1+n,1).top);
   if(offset===null||editor.state.doc!==doc)return false;
-  return splitPageAtCaret(editor,from+1+offset,automatic);
+  return depth===1?splitPageAtCaret(editor,from+1+offset,automatic):splitNestedWaveParagraph(editor,from+1+offset,automatic);
  }catch{return false;}
 }
 

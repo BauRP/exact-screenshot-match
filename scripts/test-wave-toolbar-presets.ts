@@ -42,3 +42,8 @@ assert.deepEqual(TOOLBAR_TOOLS.filter(tool=>toolbarToolMatches(tool,"лист о
 assert.equal(TOOLBAR_TOOLS.filter(tool=>toolbarToolMatches(tool,"")).length,TOOLBAR_TOOLS.length);
 assert.equal(TOOLBAR_TOOLS.filter(tool=>toolbarToolMatches(tool,"unknown")).length,0);
 assert.ok(settings.includes("toolbarToolMatches(tool,toolbarQuery)"));
+
+for(const [query,id] of [["диктофон","audio"],["кисть","drawing"],["клетка","paperRule"],["rtl","direction"],["шрифт","formatting"],["чеклист","checklist"],["фон тема","paperMood"],["page break","pageActions"]] as const){
+ assert.ok(TOOLBAR_TOOLS.some(tool=>tool.id===id&&toolbarToolMatches(tool,query)),query);
+}
+assert.equal(TOOLBAR_TOOLS.filter(tool=>toolbarToolMatches(tool,"диктофон")).length,1);
