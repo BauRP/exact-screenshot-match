@@ -283,3 +283,9 @@ state=EditorState.create({schema,doc:schema.nodes.doc.create(null,[make("paragra
 state=state.apply(state.tr.setSelection(TextSelection.create(state.doc,2)).setStoredMarks([mark]));
 assert.equal(setWaveTextDirection(mock,"rtl"),1);
 assert.deepEqual(state.storedMarks?.map(m=>m.type.name),["strong"]);
+
+const parentDir=(value:string|null,parentElement:any=null)=>({getAttribute:(name:string)=>name==="dir"?value:null,parentElement});
+assert.equal(dirAttribute.parseHTML(parentDir(null,parentDir("rtl"))),"rtl");
+assert.equal(dirAttribute.parseHTML(parentDir("ltr",parentDir("rtl"))),"ltr");
+assert.equal(dirAttribute.parseHTML(parentDir("invalid",parentDir(null,parentDir(" RTL ")))),"rtl");
+assert.equal(dirAttribute.parseHTML(parentDir(null,parentDir("ltr",parentDir("rtl")))),"ltr");

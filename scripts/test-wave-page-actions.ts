@@ -911,3 +911,25 @@ for(const refilling of [false,true]){
  assert.equal(undo(st,tr=>{st=st.apply(tr);}),true);
  assert.ok(st.doc.eq(original));
 }
+
+// Refill a whole fitting paragraph AND the first fitting words of its
+// successor in one edit; preserve the prefix, cursor, marks and manual page.
+{
+ const divider=containerSchema.nodes.wavePageBreak.create({autoLayout:true});
+ const original=containerSchema.nodes.doc.create(null,[cp("intro"),divider,cp("prefix"),cp("one two three four five six"),containerSchema.nodes.wavePageBreak.create({label:"Manual"}),cp("end")]);
+ const prefixPos=topLevelPageRanges(original)[1].bodyStart,paraPos=prefixPos+original.child(2).nodeSize;
+ let st=EditorState.create({schema:containerSchema,doc:original,selection:TextSelection.create(original,paraPos+1+18),plugins:[history()]});
+ const bounds=new Map([[0,{top:0,bottom:70}],[prefixPos,{top:85,bottom:110}],[paraPos,{top:120,bottom:600}]]);
+ const fake={isEditable:true,isDestroyed:false,get state(){return st;},view:{get state(){return st;},composing:false,dom:{clientWidth:210},nodeDOM(pos:number){const rect=bounds.get(pos);return rect?{nodeType:1,getBoundingClientRect:()=>({...rect,width:210,height:rect.bottom-rect.top})}:null;},coordsAtPos(pos:number){const top=120+(pos-paraPos-1)*15;return {top,bottom:top+15};},dispatch(tr:any){st=st.apply(tr);}}} as any;
+ assert.equal(mergeFittingAutoPage(fake),true);
+ assert.ok(st.doc.child(1).eq(original.child(2)));
+ assert.equal(st.doc.child(2).textContent,"one two ");
+ assert.equal(st.doc.child(3).attrs.autoLayout,true);
+ assert.equal(st.doc.child(4).textContent,"three four five six");
+ assert.equal(st.doc.child(4).firstChild?.marks[0]?.type.name,"strong");
+ assert.equal(st.doc.child(5).attrs.label,"Manual");
+ assert.equal(st.doc.textContent,original.textContent);
+ assert.equal(st.selection.$from.parentOffset,10);
+ assert.equal(undo(st,tr=>{st=st.apply(tr);}),true);
+ assert.ok(st.doc.eq(original));
+}

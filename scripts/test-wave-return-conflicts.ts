@@ -11,7 +11,10 @@ for(const marker of ['doImportWave("copy")','doImportWave("replace")','doImportW
  assert.ok(home.includes(marker),marker);
 }
 assert.ok(transfer.includes('kind:envelope.note.kind==="pdf"?"pdf":"note"'));
-assert.ok(native.includes('if(System.currentTimeMillis()-started<300){clean();'));
+assert.ok(native.includes('started=SystemClock.elapsedRealtime();'));
+assert.ok(native.includes('if(SystemClock.elapsedRealtime()-started<300){clean();'));
+assert.ok(native.includes('if(total>MAX_AUDIO_BYTES)throw new IOException'));
+assert.ok(native.includes('if(total!=size)throw new IOException'));
 assert.ok(readFileSync("src/lib/notes-store.ts","utf8").includes("export function acceptReturnedNote"),"Atomic accept function must exist");
 console.log("Safe note-return choices, audio release and version preservation verified");
 

@@ -7,7 +7,16 @@ export const WaveTextDirection=Extension.create({
    textDirection:{
     default:"ltr",
     parseHTML:element=>{
-     const dir=element.getAttribute("dir")?.trim().toLowerCase();
+     // Imported HTML often defines direction on a containing div rather
+     // than every paragraph. Respect the nearest valid explicit ancestor.
+     let dir=element.getAttribute("dir")?.trim().toLowerCase();
+     if(dir!=="rtl"&&dir!=="ltr"&&dir!=="auto"){
+      let parent=element.parentElement;
+      for(let depth=0;parent&&depth<64;depth++,parent=parent.parentElement){
+       const inherited=parent.getAttribute("dir")?.trim().toLowerCase();
+       if(inherited==="rtl"||inherited==="ltr"||inherited==="auto"){dir=inherited;break;}
+      }
+     }
      if(dir==="auto"){
       const visible=element.cloneNode(true) as HTMLElement;
       visible.querySelectorAll("[data-wave-tape]").forEach(node=>node.remove());

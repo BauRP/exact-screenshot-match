@@ -1048,12 +1048,18 @@ function refillAutoPageContainer(editor:Editor,right:PageRange,boundary:PMNode,s
   attrs={...attrs,start:attrs.start+items};
  }
  const first=container.copy(a),rest=container.type.create(attrs,b,container.marks);
- const content=Fragment.fromArray([first,boundary,rest]),index=doc.resolve(right.start).index();
- if(!doc.canReplace(index,index+2,content))return false;
+ const prefix=doc.slice(right.start+boundary.nodeSize,from).content;
+ const content=prefix.append(Fragment.fromArray([first,boundary,rest])),index=doc.resolve(right.start).index();
+ if(!doc.canReplace(index,index+prefix.childCount+2,content))return false;
  const tr=closeHistory(state.tr).replaceWith(right.start,from+container.nodeSize,content);
  if(selection.from>=from+1&&selection.from<from+container.nodeSize-1){
   const offset=selection.from-from-1;
-  const cursor=offset<cut?right.start+1+offset:right.start+first.nodeSize+boundary.nodeSize+1+offset-cut;
+  const firstStart=right.start+prefix.size;
+  const cursor=offset<cut?firstStart+1+offset:firstStart+first.nodeSize+boundary.nodeSize+1+offset-cut;
+  if(!tr.doc.resolve(cursor).parent.inlineContent)return false;
+  tr.setSelection(TextSelection.create(tr.doc,cursor));
+ }else if(selection.from>=right.start+boundary.nodeSize&&selection.from<from){
+  const cursor=selection.from-boundary.nodeSize;
   if(!tr.doc.resolve(cursor).parent.inlineContent)return false;
   tr.setSelection(TextSelection.create(tr.doc,cursor));
  }
@@ -1088,7 +1094,7 @@ function refillAutoPageParagraph(editor:Editor,right:PageRange,boundary:PMNode,s
   const first=view.coordsAtPos(from+1),lineHeight=Math.max(12,first.bottom-first.top);
   const offset=measuredParagraphOffset(text,sheetTop+height-lineHeight,n=>view.coordsAtPos(from+1+n,1).top);
   if(offset===null||view.state.doc!==doc||editor.state.doc!==doc)return false;
-  if(depth>1){
+  if(depth>1||rootFrom!==right.start+boundary.nodeSize){
    const position=from+1+offset;
    if(!canSplit(doc,position,depth))return false;
    const tr=closeHistory(state.tr).split(position,depth);
@@ -1148,9 +1154,12 @@ export function mergeFittingAutoPage(editor:Editor):boolean{
    if(!overflow&&pos>=right.bodyStart)fitEnd=pos+node.nodeSize;
   });
   if(invalid||!count||view.state.doc!==doc)continue;
-  if(overflow&&fitEnd<=right.bodyStart){
-   if(refillAutoPageParagraph(editor,right,boundary,min,width*297/210)||refillAutoPageContainer(editor,right,boundary,min,width*297/210)||splitNestedMeasuredContainer(editor,true,{right,boundary,sheetTop:min,height:width*297/210}))return true;
-   continue;
+  if(overflow&&fitEnd<right.end){
+   // Also use the remaining space after a fitting whole-block prefix.
+   // All helpers move the original divider in one history transaction.
+   const remaining={...right,bodyStart:fitEnd};
+   if(refillAutoPageParagraph(editor,remaining,boundary,min,width*297/210)||refillAutoPageContainer(editor,remaining,boundary,min,width*297/210)||splitNestedMeasuredContainer(editor,true,{right:remaining,boundary,sheetTop:min,height:width*297/210}))return true;
+   if(fitEnd<=right.bodyStart)continue;
   }
   if(overflow&&fitEnd>=right.end)continue;
   const tr=closeHistory(state.tr).delete(right.start,right.start+boundary.nodeSize);
