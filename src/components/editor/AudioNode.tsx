@@ -6,7 +6,7 @@ import {
 } from "@tiptap/react";
 import { useEffect, useRef, useState } from "react";
 import { Pause, Play, Trash2 } from "lucide-react";
-import { boundedAudioPosition,claimAudioPlayback,ownsAudioPlayback,releaseAudioPlayback,validAudioRate,formatAudioTime } from "@/lib/wave-audio-position";
+import { boundedAudioPosition,claimAudioPlayback,ownsAudioPlayback,releaseAudioPlayback,validAudioRate,formatAudioTime,retryAudioPosition } from "@/lib/wave-audio-position";
 import { loadAudioFile } from "@/lib/audio-files";
 
 declare module "@tiptap/core" {
@@ -72,6 +72,7 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
   const analyserRef = useRef<AnalyserNode | null>(null);
   const sourceRef = useRef<MediaElementAudioSourceNode | null>(null);
   const playAttempt=useRef(0);
+  const retryPosition=useRef<{src:string;position:number}|null>(null);
   const [playing, setPlaying] = useState(false);
   const [audioError,setAudioError]=useState("");
   const [reloadToken,setReloadToken]=useState(0);
@@ -82,6 +83,7 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
   useEffect(() => {
     const player=audioRef.current;
     playAttempt.current++;
+    if(retryPosition.current?.src!==src)retryPosition.current=null;
     if(player){releaseAudioPlayback(player);player.pause();}
     setPlaying(false);setDuration(0);setProgress(0);setAudioError("");
     if (!src.startsWith("audiodb:")) {
@@ -311,7 +313,10 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
           </div>
           {audioError&&<div role="alert" className="mt-1 flex items-center gap-2 text-xs text-amber-300">
             <span>{audioError}</span>
-            <button type="button" onClick={()=>setReloadToken(v=>v+1)} className="underline">Повторить</button>
+            <button type="button" onClick={()=>{
+              retryPosition.current={src,position:progress};
+              setReloadToken(v=>v+1);
+            }} className="underline">Повторить</button>
           </div>}
           <div className="mt-1 flex items-center justify-between font-mono text-[10px] uppercase tracking-widest opacity-70">
             <span>Аудио</span>
@@ -340,7 +345,19 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
           ref={audioRef}
           src={playbackSrc||undefined}
           preload="metadata"
-          onLoadedMetadata={(e) => {const next=e.currentTarget.duration;setDuration(Number.isFinite(next)&&next>0?next:0);e.currentTarget.playbackRate=speed;setAudioError("");}}
+          onLoadedMetadata={(e) => {
+            const media=e.currentTarget,next=media.duration;
+            setDuration(Number.isFinite(next)&&next>0?next:0);
+            media.playbackRate=speed;setAudioError("");
+            if(Number.isFinite(next)&&next>0&&playbackSrc){
+              const resume=retryAudioPosition(retryPosition.current,src,next);
+              retryPosition.current=null;
+              if(resume!==null){
+                try{media.currentTime=resume;setProgress(resume);}
+                catch{setAudioError("Не удалось восстановить позицию записи");}
+              }
+            }
+          }}
           onDurationChange={e=>{const next=e.currentTarget.duration;setDuration(Number.isFinite(next)&&next>0?next:0);}}
           onError={event=>{
             playAttempt.current++;releaseAudioPlayback(event.currentTarget);event.currentTarget.pause();

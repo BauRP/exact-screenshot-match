@@ -315,3 +315,15 @@ assert.equal(prepareInkScale([small],0),null);
 assert.equal(prepareInkScale([small],1,0),null);
 assert.equal(prepareInkScale([small],.8,2),null);
 assert.ok(canvas.includes("prepareInkScale(current.current,factor,selectedStroke??undefined)"));
+
+ // A selected annotation rotates about its own centre, with no movement
+ // of unrelated strokes or clipping. Four turns restore the exact geometry.
+const localShape:InkStroke={...line,points:[[100,300],[300,400]]};
+const localTurn=prepareInkTransform([localShape,box],"rotate-cw",[0],true)!;
+assert.deepEqual(localTurn.strokes[0].points,[[250,250],[150,450]]);
+assert.equal(localTurn.strokes[1],box);
+assert.deepEqual(prepareInkTransform(localTurn.strokes,"rotate-ccw",[0],true)!.strokes[0].points,localShape.points);
+assert.deepEqual(prepareInkTransform([localShape],"flip-x",[0],true)!.strokes[0].points,[[300,300],[100,400]]);
+assert.equal(prepareInkTransform([{...line,points:[[0,0],[400,20]]}],"rotate-cw",[0],true),null);
+assert.deepEqual(parseInk(localTurn.encoded),localTurn.strokes);
+assert.ok(canvas.includes("prepareInkTransform(current.current,operation,indices,true)"));

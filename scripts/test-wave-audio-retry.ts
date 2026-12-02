@@ -55,3 +55,13 @@ assert.ok(audio.includes("onClick={()=>seekTo(duration)}"));
 assert.ok(audio.includes("pendingVisibilityFrame=requestAnimationFrame"));
 assert.ok(audio.includes("editor.off(\"transaction\",afterTransaction)"));
 assert.ok(audio.includes("setDuration(Number.isFinite(next)&&next>0?next:0)"));
+
+import {retryAudioPosition} from "../src/lib/wave-audio-position";
+assert.equal(retryAudioPosition({src:"audiodb:one",position:22},"audiodb:one",100),22);
+assert.equal(retryAudioPosition({src:"audiodb:one",position:120},"audiodb:one",100),100);
+assert.equal(retryAudioPosition({src:"audiodb:one",position:22},"audiodb:two",100),null);
+assert.equal(retryAudioPosition({src:"audiodb:one",position:22},"audiodb:one",NaN),null);
+assert.equal(retryAudioPosition({src:"audiodb:one",position:0},"audiodb:one",100),null);
+assert.equal(retryAudioPosition(null,"audiodb:one",100),null);
+assert.ok(audio.includes("retryPosition.current={src,position:progress}"));
+assert.ok(audio.includes("retryAudioPosition(retryPosition.current,src,next)"));

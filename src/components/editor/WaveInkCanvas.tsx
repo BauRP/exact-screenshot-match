@@ -225,7 +225,8 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
    if(!editable||!active||gesture.current!==null||current.current.length===0)return;
    const indices=selectedStroke===null?undefined:[selectedStroke];
    // Check the final 120 KB serialization limit before changing Undo/Redo.
-   const prepared=prepareInkTransform(current.current,operation,indices);
+   const prepared=selectedStroke===null?prepareInkTransform(current.current,operation,indices):
+     prepareInkTransform(current.current,operation,indices,true);
    if(!prepared){setSaveError(true);return;}
    commitEdit(prepared.strokes,selectedStroke,prepared.encoded);
  };

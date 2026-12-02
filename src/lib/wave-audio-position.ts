@@ -36,3 +36,10 @@ export function elapsedRecordingSeconds(start:number,now:number):number{
  if(!Number.isFinite(start)||!Number.isFinite(now)||now<start)return 0;
  return Math.floor((now-start)/1000);
 }
+
+/** Resume a retried attachment only when its identity still matches.
+ * A retry must never seek into a newly selected or replaced recording. */
+export function retryAudioPosition(retry:{src:string;position:number}|null,src:string,duration:number):number|null{
+ if(!retry||retry.src!==src||retry.position<=0)return null;
+ return boundedAudioPosition(retry.position,duration);
+}

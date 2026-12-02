@@ -119,15 +119,35 @@ export function transformInkStrokes(strokes:readonly InkStroke[],op:InkTransform
 /** Prepare and serialize a transform before callers touch live state or Undo/Redo.
  * A null result means the selected stroke(s) or final encoded drawing is invalid. */
 export function prepareInkTransform(
- strokes:readonly InkStroke[],op:InkTransform,selectedIndices?:readonly number[]
+ strokes:readonly InkStroke[],op:InkTransform,selectedIndices?:readonly number[],aroundSelection=false
 ):{strokes:InkStroke[];encoded:string}|null{
- if(!strokes.length)return null;
+ if(!strokes.length||!["flip-x","flip-y","rotate-cw","rotate-ccw"].includes(op))return null;
  const selected=selectedIndices===undefined?null:new Set(selectedIndices);
  if(selected&&(!selected.size||[...selected].some(index=>
    !Number.isInteger(index)||index<0||index>=strokes.length)))return null;
- const next=strokes.map((stroke,index)=>
-   selected===null||selected.has(index)?transformInkStrokes([stroke],op)[0]:stroke
- );
+ // An individual selection should turn in place, not jump to the other
+ // side of the sheet. The established whole-canvas transform is unchanged.
+ let pivot:InkPoint|null=null;
+ if(aroundSelection&&selected){
+  let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+  for(const index of selected)for(const [x,y] of strokes[index].points){
+   if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>1000||y<0||y>1000)return null;
+   minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);
+  }
+  if(!Number.isFinite(minX)||!Number.isFinite(minY))return null;
+  pivot=[(minX+maxX)/2,(minY+maxY)/2];
+ }
+ const next=strokes.map((stroke,index)=>{
+  if(selected&&!selected.has(index))return stroke;
+  if(!pivot)return transformInkStrokes([stroke],op)[0];
+  const [cx,cy]=pivot;
+  return {...stroke,points:stroke.points.map(([x,y]):InkPoint=>
+   op==="flip-x"?[2*cx-x,y]:op==="flip-y"?[x,2*cy-y]:
+   op==="rotate-cw"?[cx-(y-cy),cy+(x-cx)]:[cx+(y-cy),cy-(x-cx)]
+  )};
+ });
+ // Refuse an out-of-bounds rotation atomically; never clip the annotation.
+ if(pivot&&next.some((stroke,index)=>selected!.has(index)&&stroke.points.some(([x,y])=>!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>1000||y<0||y>1000)))return null;
  try{return {strokes:next,encoded:serializeInk(next)};}catch{return null;}
 }
 /** Hit-test a whole line segment; the previous point-only eraser missed long strokes. */
