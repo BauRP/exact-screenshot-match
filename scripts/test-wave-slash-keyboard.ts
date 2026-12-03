@@ -126,3 +126,15 @@ assert.deepEqual(matchingSlashCommands(localizedCommands,"дәйексөз").map
 assert.deepEqual(matchingSlashCommands(localizedCommands,"парақ").map(x=>x.id),["page"]);
 assert.deepEqual(matchingSlashCommands(localizedCommands,"сурет салу").map(x=>x.id),["drawing"]);
 assert.deepEqual(matchingSlashCommands(localizedCommands,"task").map(x=>x.id),["checklist"]);
+
+const allLocalized=[{id:"checklist3",label:"Три задачи"},{id:"checklist5",label:"Пять задач"},{id:"checklist10",label:"Десять задач"},{id:"heading4",label:"Заголовок 4"},{id:"code",label:"Блок кода"}];
+assert.deepEqual(matchingSlashCommands(allLocalized,"бес тапсырма").map(x=>x.id),["checklist5"]);
+assert.deepEqual(matchingSlashCommands(allLocalized,"он тапсырма").map(x=>x.id),["checklist10"]);
+assert.deepEqual(matchingSlashCommands(allLocalized,"төртінші тақырып").map(x=>x.id),["heading4"]);
+assert.deepEqual(matchingSlashCommands(allLocalized,"код блогы").map(x=>x.id),["code"]);
+const foldSlashSchema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},waveFold:{group:"block",content:"block+",attrs:{collapsed:{default:false}}},text:{}}});
+for(const collapsed of [true,false]){
+ const doc=foldSlashSchema.nodes.doc.create(null,[foldSlashSchema.nodes.waveFold.create({collapsed},[foldSlashSchema.nodes.paragraph.create(null,foldSlashSchema.text("/page"))])]);
+ const sel=TextSelection.create(doc,7);
+ assert.deepEqual(slashAtSelection(sel),collapsed?null:{query:"page",length:5});
+}

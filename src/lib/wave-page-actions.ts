@@ -744,9 +744,9 @@ function planLongParagraphCuts(editor:Editor,block:MeasuredWaveBlock,height:numb
 type MeasuredPageEdit={pos:number;depth:number};
 /** Explicit reflow may split a measured container at complete child
  * boundaries, including lists inside a single-child quote/callout chain.
- * No listItem, fold, task or atom is duplicated. A partial plan is refused
- * if an individual child is itself too tall or measurement is unavailable. */
-function planLongContainerCuts(editor:Editor,block:MeasuredWaveBlock,height:number,budget:number):MeasuredPageEdit[]|null{
+ * No listItem, fold, task or atom is duplicated. An oversized indivisible
+ * child stays whole on a separate page while the other children can move. */
+function planLongContainerCuts(editor:Editor,block:MeasuredWaveBlock,height:number,budget:number):{edits:MeasuredPageEdit[];oversized:number}|null{
  const wrappers=["blockquote","waveCallout"],kinds=[...wrappers,"bulletList","orderedList"];
  let node=editor.state.doc.nodeAt(block.pos),pos=block.pos,depth=1;
  if(!node||!kinds.includes(node.type.name)||budget<1)return null;
@@ -773,9 +773,9 @@ function planLongContainerCuts(editor:Editor,block:MeasuredWaveBlock,height:numb
  const overhead=Math.max(0,measured[0].top-block.top)+Math.max(0,block.bottom-measured[measured.length-1].bottom);
  const available=height-overhead;
  const plan=planMeasuredWavePages(measured,available);
- if(!plan||plan.oversized||!plan.positions.length||plan.positions.length>budget)return null;
+ if(!plan||!plan.positions.length||plan.positions.length>budget)return null;
  if(node.type.name==="orderedList"&&(!Number.isSafeInteger(node.attrs.start)||!Number.isSafeInteger(node.attrs.start+node.childCount)))return null;
- return plan.positions.map(pos=>({pos,depth}));
+ return {edits:plan.positions.map(pos=>({pos,depth})),oversized:plan.oversized};
 }
 /** Explicit A4-proportion reflow using rendered block and text bounds.
  * Oversized paragraphs and safe containers can span multiple pages.
@@ -813,10 +813,16 @@ export function splitWavePageByMeasuredHeight(editor:Editor,scope:"page"|"docume
   for(const blocks of blocksByPage)for(const block of blocks){
    if(block.bottom-block.top<=height)continue;
    const cuts=planLongParagraphCuts(editor,block,height,100-edits.length);
-   const inside=cuts??planLongContainerCuts(editor,block,height,100-edits.length);
-   if(!inside)continue;
-   edits.push(...inside);
-   plan.oversized--;
+   if(cuts){
+    edits.push(...cuts);
+    plan.oversized--;
+   }else{
+    const inside=planLongContainerCuts(editor,block,height,100-edits.length);
+    if(!inside)continue;
+    edits.push(...inside.edits);
+    // Count the still-indivisible child blocks, not their old wrapper.
+    plan.oversized+=inside.oversized-1;
+   }
   }
  }
  if(view.state.doc!==doc||editor.state.doc!==doc)return null;

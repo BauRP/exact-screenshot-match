@@ -100,3 +100,11 @@ assert.equal(safeClipboardAlignment("right","ltr"),"right");
 assert.equal(safeClipboardAlignment("start; color:red","rtl"),"");
 assert.equal(safeClipboardAlignment("var(--align)","rtl"),"");
 assert.ok(paste.includes("safeClipboardAlignment(element.style.textAlign,direction)"));
+
+for(const [input,expected] of [
+ ["#1a2b3cff","#1a2b3c"],["#a3ff","#aa33ff"],["rgb(10 20 30)","#0a141e"],
+ ["rgb(10 20 30 / 100%)","#0a141e"],["rgba(10 20 30 / 1.0)","#0a141e"]
+])assert.equal(safeClipboardColor(input),expected,input);
+for(const input of ["#1a2b3cfe","#a3fe","rgb(10 20 30 / 99%)","rgb(10 20 30 / .5)",
+ "rgb(10 20 256)","rgb(10, 20 30)","rgb(10 20 30 / 1);background:url(x)"])
+ assert.equal(safeClipboardColor(input),"",input);

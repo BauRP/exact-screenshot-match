@@ -39,10 +39,16 @@ export function clipboardTreeWithinBudget(root:Pick<Node,"childNodes">):boolean{
 export function safeClipboardColor(value:string):string{
  const input=value.trim().toLowerCase();
  if(/^#[0-9a-f]{6}$/.test(input))return input;
+ // Explicit alpha is accepted only when fully opaque. Preserve the exact
+ // color, never silently flatten translucency onto a different background.
+ if(/^#[0-9a-f]{6}ff$/.test(input))return input.slice(0,7);
+ if(/^#[0-9a-f]{3}f$/.test(input))return "#"+input.slice(1,4).split("").map(ch=>ch+ch).join("");
  if(/^#[0-9a-f]{3}$/.test(input))
   return "#"+input.slice(1).split("").map(ch=>ch+ch).join("");
- const rgb=/^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*(1(?:\.0+)?))?\s*\)$/.exec(input);
- if(!rgb||(!input.startsWith("rgb(")&&!rgb[4]))return "";
+ const legacy=/^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*(1(?:\.0+)?))?\s*\)$/.exec(input);
+ const modern=/^rgba?\(\s*(\d{1,3})\s+(\d{1,3})\s+(\d{1,3})(?:\s*\/\s*(1(?:\.0+)?|100%))?\s*\)$/.exec(input);
+ const rgb=legacy??modern;
+ if(!rgb||(!input.startsWith("rgb(")&&!rgb[4]&&legacy))return "";
  const values=rgb.slice(1,4).map(Number);
  if(values.some(v=>v>255))return "";
  return "#"+values.map(v=>v.toString(16).padStart(2,"0")).join("");

@@ -978,9 +978,22 @@ for(const nested of [false,true]){
  assert.equal(st.selection.$from.parentOffset,1);
  assert.equal(undo(st,tr=>{st=st.apply(tr);}),true);
  assert.ok(st.doc.eq(original));
- // One indivisible item taller than a sheet must remain intact.
- bounds.set(listPos+1,{top:0,bottom:400});
- assert.deepEqual(splitWavePageByMeasuredHeight(fake,"document"),{added:0,oversized:1});
+ // One indivisible item taller than a sheet remains whole, while
+ // the remaining four items are divided into fitting groups.
+ bounds.set(0,{top:0,bottom:960});
+ bounds.set(after,{top:990,bottom:1020});
+ list.forEach((node,offset,index)=>bounds.set(listPos+1+offset,index===0?{top:0,bottom:400}:{top:400+(index-1)*140,bottom:400+index*140}));
+ assert.deepEqual(splitWavePageByMeasuredHeight(fake,"document"),{added:2,oversized:1});
+ const firstBlock=st.doc.child(0);
+ const firstList=nested?firstBlock.firstChild!.firstChild!:firstBlock;
+ assert.equal(firstList.childCount,1);
+ assert.ok(firstList.firstChild!.eq(items[0]));
+ const secondBlock=st.doc.child(2),thirdBlock=st.doc.child(4);
+ assert.equal((nested?secondBlock.firstChild!.firstChild!:secondBlock).attrs.start,8);
+ assert.equal((nested?thirdBlock.firstChild!.firstChild!:thirdBlock).attrs.start,10);
+ assert.equal(st.doc.textContent,original.textContent);
+ assert.equal(st.doc.child(5).attrs.label,"Manual");
+ assert.equal(undo(st,tr=>{st=st.apply(tr);}),true);
  assert.ok(st.doc.eq(original));
 }
 

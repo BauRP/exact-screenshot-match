@@ -13,6 +13,15 @@ export function slashCommandAtCaret(textBefore:string):{query:string;length:numb
 /** Search-only aliases for the already supported app languages. */
 const LOCAL_COMMAND_ALIASES:Readonly<Record<string,readonly string[]>>={
  checklist:["тапсырма","тізім","task"],
+ checklist3:["үш тапсырма","three tasks"],
+ checklist5:["бес тапсырма","five tasks"],
+ checklist10:["он тапсырма","ten tasks"],
+ heading1:["бірінші тақырып","heading 1"],
+ heading3:["үшінші тақырып","heading 3"],
+ heading4:["төртінші тақырып","heading 4"],
+ heading5:["бесінші тақырып","heading 5"],
+ heading6:["алтыншы тақырып","heading 6"],
+ code:["код блогы","бағдарлама","code block"],
  bullets:["маркерлі тізім","bullet list"],
  numbered:["нөмірленген тізім","numbered list"],
  heading:["тақырып","heading"],
@@ -86,6 +95,10 @@ export function slashAtSelection(selection:Selection):{query:string;length:numbe
  if(!(selection instanceof TextSelection)||!selection.empty)return null;
  const caret=selection.$from,parent=caret.parent;
  if(!parent.isTextblock||parent.type.spec.code)return null;
+ for(let depth=1;depth<=caret.depth;depth++){
+  const node=caret.node(depth);
+  if(node.type.name==="waveFold"&&node.attrs.collapsed===true)return null;
+ }
  // A cursor in the middle of an existing word or URL must not turn its
  // prefix into a command. Whitespace or a hard break is a safe boundary.
  if(caret.parentOffset<parent.content.size){
