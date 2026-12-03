@@ -105,11 +105,15 @@ export function safeClipboardBold(value:string):boolean{
  const weight=value.trim().toLowerCase();
  return weight==="bold"||(/^\d{3,4}$/.test(weight)&&Number(weight)>=600&&Number(weight)<=1000);
 }
-function clipboardVisibleText(element:HTMLElement):string{
- if(element.hasAttribute("data-wave-tape"))return "";
- if(!element.querySelector("[data-wave-tape]"))return element.textContent||"";
+/** Match the content actually retained by the sanitizer. Removed scripts,
+ * styles and other forbidden elements must not determine dir=auto. */
+export function clipboardVisibleText(element:HTMLElement):string{
+ if(element.hasAttribute("data-wave-tape")||forbidden.has(element.tagName))return "";
+ const removed=Array.from(forbidden).join(",");
+ if(!element.querySelector("[data-wave-tape],"+removed))return element.textContent||"";
  const copy=element.cloneNode(true) as HTMLElement;
  copy.querySelectorAll("[data-wave-tape]").forEach(node=>node.remove());
+ copy.querySelectorAll(removed).forEach(node=>node.remove());
  return copy.textContent||"";
 }
 export function safeBrowserClipboardHtml(html:string):string{

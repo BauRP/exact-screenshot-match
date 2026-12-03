@@ -43,7 +43,7 @@ const LOCAL_COMMAND_ALIASES:Readonly<Record<string,readonly string[]>>={
  page3:["үш бет","үш парақ","three pages","3 pages"],
  page5:["бес бет","бес парақ","five pages","5 pages"],
 };
-const normalizeTerm=(value:string)=>value.normalize("NFKC").toLocaleLowerCase().replace(/ё/g,"е").replace(/\s+/g," ").trim();
+const normalizeTerm=(value:string)=>value.normalize("NFKC").toLocaleLowerCase().replace(/ё/g,"е").replace(/[\s-]+/g," ").trim();
 export function matchingSlashCommands<T extends SlashCommand>(
  commands:readonly T[], query:string
 ):T[]{

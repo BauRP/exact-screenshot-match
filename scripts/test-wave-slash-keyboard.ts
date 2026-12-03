@@ -149,3 +149,10 @@ assert.equal(nextSlashIndex(4,NaN,1),1);
 assert.equal(nextSlashIndex(4,99,1),0);
 assert.equal(nextSlashIndex(4,-2,-1),3);
 assert.deepEqual(matchingSlashCommands([{id:"heading",label:"Заголовок"},{id:"heading1",label:"Заголовок 1"}],"екінші тақырып").map(x=>x.id),["heading"]);
+
+// Hyphenated searches are equivalent to the space-separated existing commands.
+const hyphenChoices=[{id:"page",label:"Новая страница"},{id:"heading",label:"Заголовок 2"},{id:"code",label:"Блок кода"}];
+assert.deepEqual(matchingSlashCommands(hyphenChoices,"page-break").map(x=>x.id),["page"]);
+assert.deepEqual(matchingSlashCommands(hyphenChoices,"heading-2").map(x=>x.id),["heading"]);
+assert.deepEqual(matchingSlashCommands(hyphenChoices,"блок-кода").map(x=>x.id),["code"]);
+assert.deepEqual(slashCommandAtCaret("/page-break"),{query:"page-break",length:11});

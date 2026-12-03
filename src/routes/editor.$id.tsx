@@ -2127,7 +2127,7 @@ function EditorPage() {
             <div className="glass grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-1.5 rounded-xl p-1.5">
               <ToolbarPopover
                 label={
-                  currentFontFamily?(FONTS.find((f)=>f.value===currentFontFamily)?.label??fontNameFromCss(currentFontFamily)):"Шрифт"
+                  currentFontFamily?(FONTS.find((f)=>f.value===currentFontFamily)?.label??fontNameFromCss(currentFontFamily)??"Шрифт"):"Шрифт"
                 }
                 icon={<Type className="h-4 w-4" />}
               >

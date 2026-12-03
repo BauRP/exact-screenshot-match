@@ -131,3 +131,25 @@ assert.equal(safeClipboardAlignment(inheritedClipboardAlignment("","start"),"ltr
 assert.ok(paste.includes("source.documentElement"));
 assert.ok(paste.includes("source.body.style.direction,htmlDirection"));
 assert.ok(paste.includes("clean(child,bodyDirection,bodyAlign)"));
+
+import {clipboardVisibleText} from "../src/lib/wave-smart-paste";
+import {fontNameFromCss} from "../src/lib/app-fonts";
+// Test direction input extraction with a minimal DOM double.
+const removedNodes=new Set<string>();
+const fragment={
+ tagName:"DIV",hasAttribute:()=>false,textContent:"English secret مرحبا",
+ querySelector:()=>({}),
+ cloneNode:()=>({
+  querySelectorAll:(selector:string)=>selector==="[data-wave-tape]"
+    ?[{remove:()=>removedNodes.add("tape")}]
+    :selector.includes("SCRIPT")&&selector.includes("STYLE")
+      ?[{remove:()=>removedNodes.add("forbidden")}]:[],
+  get textContent(){return removedNodes.has("tape")&&removedNodes.has("forbidden")?"مرحبا":"English secret مرحبا";}
+ })
+} as unknown as HTMLElement;
+assert.equal(clipboardDirection("auto","",null,clipboardVisibleText(fragment)),"rtl");
+assert.equal(fragment.textContent,"English secret مرحبا");
+assert.equal(clipboardVisibleText({tagName:"SCRIPT",hasAttribute:()=>false} as unknown as HTMLElement),"");
+assert.equal(clipboardVisibleText({tagName:"SPAN",hasAttribute:()=>true} as unknown as HTMLElement),"");
+assert.equal(fontNameFromCss("unbundled-example"),undefined);
+assert.ok(editor.includes('fontNameFromCss(currentFontFamily)??"Шрифт"'));
