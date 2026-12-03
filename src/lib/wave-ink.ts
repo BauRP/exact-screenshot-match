@@ -69,6 +69,12 @@ export function isValidInkEncoding(encoded:unknown):boolean{
  return typeof encoded==="string"&&encoded.length<=120000&&
    (/^\s*\[\s*\]\s*$/.test(encoded)||parseInk(encoded).length>0);
 }
+/** A missing legacy attribute means an empty drawing. A present but
+ * invalid value must survive opening/saving unchanged; the canvas refuses
+ * to edit it. HTML serialization escapes the attribute as ordinary text. */
+export function storedInkEncoding(value:unknown):string{
+ return value===null||value===undefined?"[]":String(value);
+}
 export function serializeInk(strokes:InkStroke[]):string{
  if(strokes.length>120)throw Error("Достигнут предел линий в рисунке");
  const text=JSON.stringify(strokes);

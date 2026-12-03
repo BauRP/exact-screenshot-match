@@ -6,7 +6,7 @@ type InkTool="select"|"pen"|"marker"|"line"|"arrow"|"rectangle"|"ellipse"|"erase
 
 /** Per-drawing undo/redo also works for ink layered over a photograph. */
 export function WaveInkCanvas({value,onChange,editable,active=false}:{
- value:string;onChange:(value:string)=>void;editable:boolean;active?:boolean;
+ value:string;onChange:(value:string,expected:string)=>boolean;editable:boolean;active?:boolean;
 }){
  const [strokes,setStrokes]=useState<InkStroke[]>(()=>parseInk(value));
  const sourceValid=useMemo(()=>isValidInkEncoding(value),[value]);
@@ -83,7 +83,11 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
    const previousEmission=lastEmitted.current;
    lastEmitted.current=encoded;
    try{
-     onChange(encoded);
+     if(!onChange(encoded,previousEmission??value)){
+       lastEmitted.current=previousEmission;
+       setSaveError(true);
+       return false;
+     }
      setSaveError(false);
      return true;
    }catch(error){

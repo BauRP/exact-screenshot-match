@@ -6,6 +6,8 @@ import {WaveInkCanvas} from "@/components/editor/WaveInkCanvas";
 import {moveWaveBlock} from "@/lib/wave-block-motion";
 import {imageWidthForDrag,photoWidthPreset,exactPhotoWidth,PHOTO_WIDTH_PRESETS} from "@/lib/wave-image-resize";
 import {copyWaveInk,pasteWaveInk} from "@/lib/wave-ink-transfer";
+import {storedInkEncoding} from "@/lib/wave-ink";
+import {commitLiveWaveInk} from "@/lib/wave-ink-actions";
 import {safeImageDescription,MAX_WAVE_IMAGE_DESCRIPTION} from "@/lib/wave-image-description";
 
 declare module "@tiptap/core" {
@@ -54,8 +56,8 @@ function ImageView({node,updateAttributes,deleteNode,editor,getPos}:NodeViewProp
       <img src={src} alt={String(node.attrs.alt||"Фото в заметке")} draggable={false} className="block h-auto w-full"
         onError={()=>{setError(true);setSrc("");}} />
       <div className={annotating?"absolute inset-0":"pointer-events-none absolute inset-0"}>
-        <WaveInkCanvas value={String(node.attrs.ink||"[]")} editable={editor.isEditable} active={annotating}
-          onChange={ink=>updateAttributes({ink})}/>
+        <WaveInkCanvas key={id} value={storedInkEncoding(node.attrs.ink)} editable={editor.isEditable} active={annotating}
+          onChange={(ink,expected)=>commitLiveWaveInk(editor,getPos,"waveImage",expected,ink,id)}/>
       </div>
       {editor.isEditable&&!annotating&&<div role="button" tabIndex={0} aria-label="Изменить размер фото перетаскиванием"
         className={"absolute bottom-1 z-10 h-7 w-7 touch-none rounded border-2 border-white bg-primary/80 shadow "+(align==="right"?"left-1":"right-1")}
@@ -219,7 +221,7 @@ function ImageView({node,updateAttributes,deleteNode,editor,getPos}:NodeViewProp
       <button type="button" aria-label="Добавить скопированные линии на фото"
         className="rounded-lg border border-border px-3 py-2 text-xs"
         onClick={()=>{const result=pasteWaveInk(node.attrs.ink);
-          if(result){updateAttributes({ink:result});setInkMessage("Линии добавлены");}
+          if(result&&commitLiveWaveInk(editor,getPos,"waveImage",storedInkEncoding(node.attrs.ink),result,id)){setInkMessage("Линии добавлены");}
           else setInkMessage("Нет скопированных линий или превышен предел рисунка");}}>Вставить линии</button>
       {inkMessage&&<span role="status" className="text-xs text-muted-foreground">{inkMessage}</span>}
       <button type="button" onClick={()=>moveWaveBlock(editor,getPos,"up")} aria-label="Поднять фото" className="rounded-lg border px-2 py-2 text-xs">↑</button>
@@ -235,7 +237,7 @@ export const WaveImage=Node.create({
   imageId:{default:"",parseHTML:el=>el.getAttribute("data-image-id")||"",renderHTML:a=>({"data-image-id":a.imageId})},
   align:{default:"center",parseHTML:el=>["left","center","right"].includes(el.getAttribute("data-align")||"")?el.getAttribute("data-align"):"center",renderHTML:a=>({"data-align":a.align})},
   width:{default:320,parseHTML:el=>Math.min(720,Math.max(120,Number(el.getAttribute("data-width"))||320)),renderHTML:a=>({"data-width":a.width})},
-  ink:{default:"[]",parseHTML:el=>el.getAttribute("data-ink")||"[]",renderHTML:a=>({"data-ink":a.ink})},
+  ink:{default:"[]",parseHTML:el=>storedInkEncoding(el.getAttribute("data-ink")),renderHTML:a=>({"data-ink":storedInkEncoding(a.ink)})},
   alt:{default:"Фото в заметке",parseHTML:el=>safeImageDescription(el.getAttribute("data-alt"))||"Фото в заметке",renderHTML:a=>({"data-alt":safeImageDescription(a.alt)||"Фото в заметке"})},
  };},
  parseHTML(){return [{tag:"div[data-wave-image]"}];},

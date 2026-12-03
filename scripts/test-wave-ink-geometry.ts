@@ -205,7 +205,7 @@ for(const token of ["translateInkStrokes(current.current,dx,dy)",
  assert.ok(canvas.includes(token),token);
 const photoSource=readFileSync("src/components/editor/WaveImage.tsx","utf8");
 assert.ok(photoSource.includes("<WaveInkCanvas"),"The same nudge and undo functions are available over photos");
-assert.ok(photoSource.includes("onChange={ink=>updateAttributes({ink})}"));
+assert.ok(photoSource.includes('commitLiveWaveInk(editor,getPos,"waveImage",expected,ink,id)'));
 
 const selectedPlan=prepareInkTransform(originalStrokes,"flip-x",[1]);
 assert.ok(selectedPlan,"A valid single-stroke transformation should be prepared");

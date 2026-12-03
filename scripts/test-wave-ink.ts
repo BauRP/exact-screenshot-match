@@ -9,11 +9,11 @@ const image=readFileSync("src/components/editor/WaveImage.tsx","utf8");
 const editor=readFileSync("src/routes/editor.$id.tsx","utf8");
 const mover=readFileSync("src/lib/wave-block-motion.ts","utf8");
 for(const x of ["serializeInk","parseInk","inkStrokeAt","120000","strokes.length>120"])assert.ok(ink.includes(x),x);
-for(const x of ["onPointerDown={start}","onPointerMove={move}","onPointerUp={stop}","onPointerCancel={cancel}","onLostPointerCapture={cancel}","Ручка","Маркер","Ластик","emit(current.current)","onChange(encoded)","Отменить штрих","Вернуть штрих"])assert.ok(canvas.includes(x),x);
+for(const x of ["onPointerDown={start}","onPointerMove={move}","onPointerUp={stop}","onPointerCancel={cancel}","onLostPointerCapture={cancel}","Ручка","Маркер","Ластик","emit(current.current)","onChange(encoded,previousEmission??value)","Отменить штрих","Вернуть штрих"])assert.ok(canvas.includes(x),x);
 assert.ok(canvas.includes("replace(before.strokes)"),"Interrupted gesture must restore the previous saved drawing");
 assert.ok(canvas.includes("past.current=before.past;future.current=before.future"),"Cancel must preserve Undo/Redo");
-for(const x of ["data-wave-drawing","insertWaveDrawing","WaveInkCanvas","updateAttributes({strokes:encoded})","moveWaveBlock"])assert.ok(drawing.includes(x),x);
-for(const x of ["Рисовать поверх","data-ink","onChange={ink=>updateAttributes({ink})}","moveWaveBlock"])assert.ok(image.includes(x),x);
+for(const x of ["data-wave-drawing","insertWaveDrawing","WaveInkCanvas",'commitLiveWaveInk(editor,getPos,"waveDrawing",expected,encoded)',"moveWaveBlock"])assert.ok(drawing.includes(x),x);
+for(const x of ["Рисовать поверх","data-ink",'commitLiveWaveInk(editor,getPos,"waveImage",expected,ink,id)',"moveWaveBlock"])assert.ok(image.includes(x),x);
 for(const x of ["WaveDrawing,","Добавить рисунок","insertWaveDrawing().run()"])assert.ok(editor.includes(x),x);
 assert.ok(mover.includes('type Node as PMNode')&&mover.includes('type ResolvedPos'),"Block movement must inspect ProseMirror node boundaries");
 assert.ok(mover.includes("state.tr.replaceWith(from,to,replacement)"));
@@ -69,3 +69,42 @@ assert.equal(isValidInkEncoding(safeEncoding.slice(0,-1)+',{"tool":"invalid"}]')
 assert.ok(canvas.includes("if(!sourceValid){setSaveError(true);return false;}"),"Every canvas write must reject damaged source data");
 assert.ok(canvas.includes("if(!editable||!active||!sourceValid||gesture.current!==null"));
 assert.ok(canvas.includes("editable&&active&&sourceValid&&"));
+
+
+import {storedInkEncoding} from "../src/lib/wave-ink";
+import {commitLiveWaveInk} from "../src/lib/wave-ink-actions";
+import {Schema} from "@tiptap/pm/model";
+import {EditorState,NodeSelection} from "@tiptap/pm/state";
+import {history,undo,redo} from "@tiptap/pm/history";
+for(const value of ["", "bad json", " [ ] ",safeEncoding," ".repeat(120001)])assert.equal(storedInkEncoding(value),value);
+assert.equal(storedInkEncoding(null),"[]");assert.equal(storedInkEncoding(undefined),"[]");
+assert.ok(drawing.includes('storedInkEncoding(element.getAttribute("data-wave-ink"))'));
+assert.ok(image.includes('storedInkEncoding(el.getAttribute("data-ink"))'));
+{
+ const schema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},waveDrawing:{group:"block",atom:true,attrs:{strokes:{default:"[]"}}},waveImage:{group:"block",atom:true,attrs:{imageId:{default:""},ink:{default:"[]"},width:{default:320}}},text:{group:"inline"}}});
+ const photo=schema.nodes.waveImage.create({imageId:"photo-A",ink:ink1,width:480});
+ const d=schema.nodes.waveDrawing.create({strokes:ink2});
+ const doc=schema.nodes.doc.create(null,[photo,d]);
+ let state=EditorState.create({schema,doc,selection:NodeSelection.create(doc,0),plugins:[history()]});
+ const fake={isEditable:true,isDestroyed:false,get state(){return state;},view:{dispatch(tr:any){state=state.apply(tr);}}} as any;
+ assert.equal(commitLiveWaveInk(fake,()=>0,"waveImage",ink1,combined!,"photo-A"),true);
+ assert.equal(state.doc.child(0).attrs.ink,combined);assert.equal(state.doc.child(0).attrs.width,480);
+ assert.equal(state.doc.child(0).attrs.imageId,"photo-A");assert.ok(state.doc.child(1).eq(d));
+ assert.ok(state.selection instanceof NodeSelection);
+ const changed=state.doc;
+ assert.equal(commitLiveWaveInk(fake,()=>0,"waveImage",ink1,ink2,"photo-A"),false,"Stale source cannot overwrite newer lines");
+ assert.equal(commitLiveWaveInk(fake,()=>0,"waveImage",combined!,ink2,"photo-B"),false);
+ assert.equal(commitLiveWaveInk(fake,()=>0,"waveDrawing",combined!,ink2),false);
+ assert.equal(commitLiveWaveInk(fake,()=>-1,"waveImage",combined!,ink2,"photo-A"),false);
+ assert.equal(commitLiveWaveInk(fake,()=>{throw Error("detached");},"waveImage",combined!,ink2,"photo-A"),false);
+ assert.equal(commitLiveWaveInk(fake,()=>0,"waveImage",combined!,"bad","photo-A"),false);
+ assert.equal(state.doc,changed);
+ assert.equal(undo(state,tr=>{state=state.apply(tr);}),true);assert.ok(state.doc.eq(doc));
+ assert.equal(redo(state,tr=>{state=state.apply(tr);}),true);assert.ok(state.doc.eq(changed));
+ assert.equal(commitLiveWaveInk(fake,()=>photo.nodeSize,"waveDrawing",ink2,ink1),true);
+ assert.equal(state.doc.child(1).attrs.strokes,ink1);
+ const damaged=schema.nodes.doc.create(null,[schema.nodes.waveDrawing.create({strokes:"bad"})]);
+ state=EditorState.create({schema,doc:damaged});
+ assert.equal(commitLiveWaveInk(fake,()=>0,"waveDrawing","bad",ink1),false);
+ assert.ok(state.doc.eq(damaged));
+}
