@@ -87,8 +87,10 @@ export function readEditorPreferences():EditorPreferences{
  if(typeof window==="undefined")return copyEditorPreferences(DEFAULT);
  // Merge pending local fields into a fresh shared snapshot when available.
  try{
-  const raw=JSON.parse(window.localStorage.getItem(KEY)||"null");
+  const stored=window.localStorage.getItem(KEY);
   preferencesReadable=true;
+  let raw:any=null;
+  try{raw=JSON.parse(stored||"null");}catch{/* A malformed preference is recoverable on the next save. */}
   const next:EditorPreferences={
    spellcheck:typeof raw?.spellcheck==="boolean"?raw.spellcheck:true,
    spellcheckLanguage:validSpellcheckLanguage(raw?.spellcheckLanguage),

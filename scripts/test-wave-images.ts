@@ -82,3 +82,9 @@ assert.ok(node.includes("descriptionStart.current=null;\n              event.cur
   assert.equal(writes,collapsed?0:1);
  }
 }
+
+// Image descriptions are visible plain text; bidi overrides must not spoof
+// their displayed order. Ordinary RTL letters and emoji joiners are preserved.
+assert.equal(safeImageDescription("Фото\u202eabc\u202c"),"Фотоabc");
+assert.equal(safeImageDescription("שלום مرحبا"),"שלום مرحبا");
+assert.equal(safeImageDescription("👩‍💻"),"👩‍💻");

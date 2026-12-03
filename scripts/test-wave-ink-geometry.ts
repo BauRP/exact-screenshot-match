@@ -440,3 +440,12 @@ const stationary:InkStroke={tool:"pen",color:"#161b22",width:4,points:[[500,500]
 assert.equal(prepareInkTransform([stationary],"flip-x"),null);
 assert.equal(prepareInkTransform([stationary],"rotate-cw",[0],true),null);
 assert.deepEqual(stationary.points,[[500,500]]);
+
+// A fractional point created by an in-place rotation stays at its own center.
+const fractionalDot:InkStroke={tool:"pen",color:"#161b22",width:4,points:[[100.5,200.5]]};
+assert.equal(prepareInkScale([fractionalDot],2),null);
+assert.equal(prepareInkGroupScale([fractionalDot],[0],.5),null);
+const fractionalLine:InkStroke={...fractionalDot,points:[[100.5,200.5],[200.5,300.5]]};
+const fractionalScaled=prepareInkScale([fractionalLine],.5)!;
+assert.deepEqual(fractionalScaled.strokes[0].points,[[125.5,225.5],[175.5,275.5]]);
+assert.deepEqual(prepareInkScale(fractionalScaled.strokes,2)!.strokes[0].points,fractionalLine.points);

@@ -332,7 +332,11 @@ export function prepareInkScale(strokes:readonly InkStroke[],factor:number,selec
  const next=strokes.map((stroke,index)=>{
   if(selectedIndex!==undefined&&index!==selectedIndex)return stroke;
   const points=stroke.points.map(([x,y]):InkPoint=>{
-   const nx=Math.round(cx+(x-cx)*factor),ny=Math.round(cy+(y-cy)*factor);
+   // Keep integer-coordinate scaling compatible with existing drawings,
+   // but do not quantize fractional coordinates created by rotation.
+   const sx=cx+(x-cx)*factor,sy=cy+(y-cy)*factor;
+   const nx=Number.isInteger(x)?Math.round(sx):sx;
+   const ny=Number.isInteger(y)?Math.round(sy):sy;
    if(nx!==x||ny!==y)changed=true;
    return [nx,ny];
   });

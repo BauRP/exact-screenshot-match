@@ -120,3 +120,15 @@ assert.ok(settings.includes("changePref({livePageSplit:v})"));
   assert.equal(current.caseSensitive,true);
  }finally{if(previous)Object.defineProperty(globalThis,"window",previous);else Reflect.deleteProperty(globalThis,"window");}
 }
+
+// Malformed JSON is readable storage, not a permanent storage outage.
+{
+ const previous=Object.getOwnPropertyDescriptor(globalThis,"window");
+ let stored="{broken";
+ Object.defineProperty(globalThis,"window",{configurable:true,value:{localStorage:{getItem:()=>stored,setItem:(_key:string,value:string)=>{stored=value;}},dispatchEvent:()=>true}});
+ try{
+  saveEditorPreferences({spellcheckLanguage:"kk",hiddenToolbar:["camera"]});
+  assert.equal(JSON.parse(stored).spellcheckLanguage,"kk");
+  assert.deepEqual(JSON.parse(stored).hiddenToolbar,["camera"]);
+ }finally{if(previous)Object.defineProperty(globalThis,"window",previous);else Reflect.deleteProperty(globalThis,"window");}
+}
