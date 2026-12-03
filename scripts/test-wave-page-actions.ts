@@ -1076,3 +1076,40 @@ for(const nested of [false,true]){
  assert.equal(undo(st,tr=>{st=st.apply(tr);}),true);
  assert.ok(st.doc.eq(original));
 }
+
+ // Live reflow of a tall nested list, with the caret in another block.
+{
+ const items=Array.from({length:4},(_,i)=>containerSchema.nodes.listItem.create(null,[cp("item "+i)]));
+ const list=containerSchema.nodes.orderedList.create({start:12},items);
+ const quote=containerSchema.nodes.waveCallout.create({kind:"warning"},[list]);
+ const intro=cp("intro"),tail=cp("tail"),manual=containerSchema.nodes.wavePageBreak.create({label:"Manual"});
+ const original=containerSchema.nodes.doc.create(null,[intro,quote,tail,manual,cp("outside")]);
+ const quotePos=intro.nodeSize,listPos=quotePos+1,tailPos=quotePos+quote.nodeSize;
+ let st=EditorState.create({schema:containerSchema,doc:original,selection:TextSelection.create(original,tailPos+2),plugins:[history()]});
+ const bounds=new Map([[0,{top:0,bottom:25}],[quotePos,{top:30,bottom:880}],[listPos,{top:40,bottom:870}],[tailPos,{top:890,bottom:915}]]);
+ const itemBounds=[{top:40,bottom:450},{top:450,bottom:590},{top:590,bottom:730},{top:730,bottom:870}];
+ list.forEach((_node,offset,index)=>bounds.set(listPos+1+offset,itemBounds[index]));
+ const fake={isEditable:true,isDestroyed:false,get state(){return st;},view:{get state(){return st;},composing:false,dom:{clientWidth:210},nodeDOM(pos:number){const rect=bounds.get(pos);return rect?{nodeType:1,getBoundingClientRect:()=>({...rect,width:210,height:rect.bottom-rect.top})}:null;},dispatch(tr:any){st=st.apply(tr);}}} as any;
+ assert.equal(splitWavePageByMeasuredHeight(fake,"document",true),null);
+ // The available inner sheet is 277px. Each 140px item fits by itself;
+ // the 410px item stays intact on its own page.
+ assert.deepEqual(splitWavePageByMeasuredHeight(fake,"page",true),{added:5,oversized:1});
+ assert.equal(st.doc.child(0).textContent,"intro");
+ for(let i=0;i<4;i++){
+  const part=st.doc.child(2+i*2);
+  assert.equal(part.attrs.kind,"warning");
+  assert.equal(part.firstChild!.attrs.start,12+i);
+  assert.equal(part.firstChild!.childCount,1);
+  assert.ok(part.firstChild!.firstChild!.eq(items[i]));
+ }
+ for(const i of [1,3,5,7,9])assert.equal(st.doc.child(i).attrs.autoLayout,true);
+ assert.equal(st.doc.child(10).textContent,"tail");
+ assert.equal(st.doc.child(11).attrs.label,"Manual");
+ assert.equal(st.doc.child(11).attrs.autoLayout,false);
+ assert.equal(st.doc.child(12).textContent,"outside");
+ assert.equal(st.selection.$from.parent.textContent,"tail");
+ assert.equal(st.selection.$from.parentOffset,1);
+ assert.equal(st.doc.textContent,original.textContent);
+ assert.equal(undo(st,tr=>{st=st.apply(tr);}),true);
+ assert.ok(st.doc.eq(original));
+}

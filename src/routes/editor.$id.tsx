@@ -290,7 +290,7 @@ function EditorPage() {
   // Last selection inside the editor. On Android WebViews tapping a toolbar
   // button blurs the editor and can collapse/move the selection, so every
   // formatting command restores exactly this range before applying a mark.
-  const selectionRef = useRef<{ from: number; to: number } | null>(null);
+  const selectionRef = useRef<{ from: number; to: number; doc: PMNode } | null>(null);
 
   const editor = useEditor({
     extensions: [
@@ -423,7 +423,7 @@ function EditorPage() {
     },
     onSelectionUpdate: ({ editor }) => {
       const { from, to } = editor.state.selection;
-      selectionRef.current = { from, to };
+      selectionRef.current = { from, to, doc: editor.state.doc };
       // The palette belongs to the caret's actual paragraph. Do not keep
       // a stale slash query when the user taps elsewhere or selects text.
       const currentSelection=editor.state.selection;
@@ -487,8 +487,20 @@ function EditorPage() {
            editor.state.doc===original||!editor.state.selection.empty||
            slashAtSelection(editor.state.selection))return;
         if(deletion)mergeFittingAutoPage(editor);
-        else if(!splitOversizedWaveParagraph(editor,true)){
-          if(!splitOversizedWaveContainer(editor,true))splitWavePageByMeasuredHeight(editor,"page",true);
+        else {
+          // A block taller than a whole sheet may require several cuts.
+          // Apply them together instead of waiting for more keystrokes.
+          const {$from}=editor.state.selection,view=editor.view,width=view.dom.clientWidth;
+          const active=$from.depth>0?view.nodeDOM($from.before(1)):null;
+          if(active?.nodeType===1&&Number.isFinite(width)&&width>=100&&width<=10000){
+            const bounds=(active as Element).getBoundingClientRect();
+            if(Number.isFinite(bounds.height)&&bounds.height>width*297/210&&
+               splitWavePageByMeasuredHeight(editor,"page",true)?.added)return;
+          }
+          // Preserve the existing partial-sheet fitting behaviour.
+          if(!splitOversizedWaveParagraph(editor,true)){
+            if(!splitOversizedWaveContainer(editor,true))splitWavePageByMeasuredHeight(editor,"page",true);
+          }
         }
       },350);
     };
@@ -866,7 +878,8 @@ function EditorPage() {
     const saved = selectionRef.current;
     const size = editor.state.doc.content.size;
     const chain = editor.chain().focus(undefined, { scrollIntoView: false });
-    if (saved && saved.to <= size) {
+    // Never restore numeric positions belonging to an older document.
+    if (saved && saved.doc === editor.state.doc && saved.from >= 0 && saved.to <= size) {
       const sel = editor.state.selection;
       // Collapsed cursor already in place: keep the pending (stored) marks so
       // Bold/Italic/Underline/Strike stack as independent toggles.

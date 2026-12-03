@@ -20,3 +20,6 @@ assert.ok(checklist.includes("insertUncheckedChecklistAfter(this.editor)"),"Shor
 assert.ok(actions.includes("tr.setSelection(TextSelection.create(tr.doc,at+1))"),
  "The validated command still places the cursor in the newly inserted task");
 console.log("Compact selected actions and Android list continuation wiring verified");
+
+assert.ok(editor.includes("saved.doc === editor.state.doc"),"Toolbar ranges must belong to the current document");
+assert.ok(editor.includes("selectionRef.current = { from, to, doc: editor.state.doc }"));

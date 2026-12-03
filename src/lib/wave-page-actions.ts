@@ -792,14 +792,15 @@ function planLongContainerCuts(editor:Editor,block:MeasuredWaveBlock,height:numb
  }
  return {edits,oversized};
 }
-/** Explicit A4-proportion reflow using rendered block and text bounds.
+/** A4-proportion reflow using rendered block and text bounds.
  * Oversized paragraphs and safe containers can span multiple pages.
- * Protected blocks stay whole. Live typing keeps the bounded fallback. */
+ * Protected blocks stay whole. Live reflow is limited to the active page. */
 export function splitWavePageByMeasuredHeight(editor:Editor,scope:"page"|"document"="page",automatic=false):{added:number;oversized:number}|null{
  if(!editor.isEditable||editor.isDestroyed)return null;
  const {state,view}=editor,{doc,selection,schema}=state;
  const pages=topLevelPageRanges(doc),index=singleSelectedPageIndex(pages,selection),divider=schema.nodes.wavePageBreak;
- if((scope==="page"&&index===undefined)||!divider||view.composing||(scope!=="page"&&scope!=="document"))return null;
+ if((scope==="page"&&index===undefined)||!divider||view.composing||(scope!=="page"&&scope!=="document")||
+    (automatic&&(scope!=="page"||!selection.empty)))return null;
  const width=view.dom.clientWidth;
  if(!Number.isFinite(width)||width<100||width>10000)return null;
  const chosen=scope==="document"?pages:[pages[index!]];
@@ -824,20 +825,19 @@ export function splitWavePageByMeasuredHeight(editor:Editor,scope:"page"|"docume
   plan.positions.push(...next.positions);plan.oversized+=next.oversized;
  }
  const edits:MeasuredPageEdit[]=plan.positions.map(pos=>({pos,depth:0}));
- if(!automatic){
-  for(const blocks of blocksByPage)for(const block of blocks){
-   if(block.bottom-block.top<=height)continue;
-   const cuts=planLongParagraphCuts(editor,block,height,100-edits.length);
-   if(cuts){
-    edits.push(...cuts);
-    plan.oversized--;
-   }else{
-    const inside=planLongContainerCuts(editor,block,height,100-edits.length);
-    if(!inside)continue;
-    edits.push(...inside.edits);
-    // Count the still-indivisible child blocks, not their old wrapper.
-    plan.oversized+=inside.oversized-1;
-   }
+ // Use the same bounded inner planner for live overflow. Tall blocks
+ // elsewhere on the active page must not depend on caret placement.
+ for(const blocks of blocksByPage)for(const block of blocks){
+  if(block.bottom-block.top<=height)continue;
+  const cuts=planLongParagraphCuts(editor,block,height,100-edits.length);
+  if(cuts){
+   edits.push(...cuts);
+   plan.oversized--;
+  }else{
+   const inside=planLongContainerCuts(editor,block,height,100-edits.length);
+   if(!inside)continue;
+   edits.push(...inside.edits);
+   plan.oversized+=inside.oversized-1;
   }
  }
  if(view.state.doc!==doc||editor.state.doc!==doc)return null;
