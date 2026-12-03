@@ -69,3 +69,14 @@ const transferSource=readFileSync("src/lib/note-transfer.ts","utf8");
 assert.ok(transferSource.includes("buildWaveNote(notes[i],control,remaining)"));
 assert.ok(transferSource.includes("remainingWaveBundleBytes(remaining,expandedBytes)"));
 assert.ok(transferSource.includes("if(blob.size>budget-totalBytes)"));
+
+import {withWaveShareCache} from "../src/lib/note-transfer";
+const originalShareFailure=new Error("partial cache write");
+let cacheCleanup=0,cacheHandoff=0;
+await assert.rejects(withWaveShareCache(async()=>{throw originalShareFailure;},async()=>{cacheHandoff++;},async()=>{cacheCleanup++;}),error=>error===originalShareFailure);
+assert.equal(cacheCleanup,1);assert.equal(cacheHandoff,0);
+await assert.rejects(withWaveShareCache(async()=>({uri:"cache://temporary"}),async()=>{cacheHandoff++;throw originalShareFailure;},async()=>{cacheCleanup++;throw Error("cleanup failed");}),error=>error===originalShareFailure);
+assert.equal(cacheCleanup,2);assert.equal(cacheHandoff,1);
+await withWaveShareCache(async()=>({uri:"cache://temporary"}),async output=>{assert.equal(output.uri,"cache://temporary");cacheHandoff++;},async()=>{cacheCleanup++;});
+assert.equal(cacheCleanup,2,"Successful handoff keeps the temporary file available to its recipient");
+assert.equal(cacheHandoff,2);

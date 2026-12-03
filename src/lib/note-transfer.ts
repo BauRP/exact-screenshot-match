@@ -249,6 +249,13 @@ export async function shareWaveNote(note:Note,control?:WaveShareControl):Promise
  control?.onProgress?.(1,1);
  return shareWaveBlob(blob,"WaveNotes-"+Date.now()+"-"+crypto.randomUUID()+".wnote","Заметка Wave Notes",control);
 }
+/** Keep the exported file available after a successful Android handoff.
+ * On failure (including a partial write) remove only this temporary file,
+ * and preserve the original error even if cleanup itself fails. */
+export async function withWaveShareCache<T>(write:()=>Promise<T>,handoff:(value:T)=>Promise<void>,cleanup:()=>Promise<unknown>):Promise<void>{
+ try{const output=await write();await handoff(output);}
+ catch(error){try{await cleanup();}catch{/* original failure wins */}throw error;}
+}
 async function shareWaveBlob(blob:Blob,name:string,title:string,control?:WaveShareControl):Promise<void>{
  control?.checkpoint();
  const {Capacitor}=await import("@capacitor/core");
@@ -260,9 +267,11 @@ async function shareWaveBlob(blob:Blob,name:string,title:string,control?:WaveSha
    reader.readAsDataURL(blob);
   });
   control?.checkpoint();
-  const output=await Filesystem.writeFile({directory:Directory.Cache,path:name,data:encoded});
-  try{control?.checkpoint();control?.onHandoff?.();await Share.share({title,url:output.uri});}
-  catch(error){await Filesystem.deleteFile({directory:Directory.Cache,path:name}).catch(()=>undefined);throw error;}
+  await withWaveShareCache(
+   ()=>Filesystem.writeFile({directory:Directory.Cache,path:name,data:encoded}),
+   async output=>{control?.checkpoint();control?.onHandoff?.();await Share.share({title,url:output.uri});},
+   ()=>Filesystem.deleteFile({directory:Directory.Cache,path:name})
+  );
   return;
  }
  control?.checkpoint();control?.onHandoff?.();
