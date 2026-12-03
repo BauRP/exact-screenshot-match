@@ -67,7 +67,7 @@ export function parseInk(encoded:unknown):InkStroke[]{
  * silently replace a damaged drawing or photo annotation with new strokes. */
 export function isValidInkEncoding(encoded:unknown):boolean{
  return typeof encoded==="string"&&encoded.length<=120000&&
-   (/^\s*\[\s*\]\s*$/.test(encoded)||parseInk(encoded).length>0);
+   (/^[\x20\t\r\n]*\[[\x20\t\r\n]*\][\x20\t\r\n]*$/.test(encoded)||parseInk(encoded).length>0);
 }
 /** A missing legacy attribute means an empty drawing. A present but
  * invalid value must survive opening/saving unchanged; the canvas refuses

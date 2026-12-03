@@ -132,3 +132,19 @@ assert.ok(settings.includes("changePref({livePageSplit:v})"));
   assert.deepEqual(JSON.parse(stored).hiddenToolbar,["camera"]);
  }finally{if(previous)Object.defineProperty(globalThis,"window",previous);else Reflect.deleteProperty(globalThis,"window");}
 }
+
+// Invalid boolean and unknown keys must not become pending overrides.
+{
+ const previous=Object.getOwnPropertyDescriptor(globalThis,"window");
+ let fail=true,stored=JSON.stringify({spellcheck:true,spellcheckLanguage:"ru"});
+ Object.defineProperty(globalThis,"window",{configurable:true,value:{localStorage:{getItem:()=>stored,setItem:(_key:string,value:string)=>{if(fail)throw Error("blocked");stored=value;}},dispatchEvent:()=>true}});
+ try{
+  saveEditorPreferences({spellcheck:"invalid",hiddenToolbar:["audio"],unexpected:1} as any);
+  stored=JSON.stringify({spellcheck:false,spellcheckLanguage:"kk"});
+  fail=false;saveEditorPreferences({});
+  const current=readEditorPreferences();
+  assert.equal(current.spellcheck,false);assert.equal(current.spellcheckLanguage,"kk");
+  assert.deepEqual(current.hiddenToolbar,["audio"]);
+  assert.equal(Object.prototype.hasOwnProperty.call(current,"unexpected"),false);
+ }finally{if(previous)Object.defineProperty(globalThis,"window",previous);else Reflect.deleteProperty(globalThis,"window");}
+}

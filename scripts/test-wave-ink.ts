@@ -124,3 +124,11 @@ assert.ok(canvas.includes("value!==synchronizedValue.current&&value!==lastEmitte
   assert.equal(writes,collapsed?0:2);
  }
 }
+
+// Only JSON whitespace is valid around an empty drawing. Corrupted ink
+// with non-JSON whitespace must not be silently replaced by pasted strokes.
+for(const damaged of ["\u00a0[]","[\uFEFF]","[]\u2028"]){
+ assert.equal(isValidInkEncoding(damaged),false);
+ assert.equal(pasteWaveInk(damaged),null);
+}
+assert.equal(isValidInkEncoding(" \t[\r\n] "),true);

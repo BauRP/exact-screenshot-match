@@ -106,6 +106,7 @@ export function readEditorPreferences():EditorPreferences{
  }catch{preferencesReadable=false;return copyEditorPreferences(volatilePreferences??lastReadablePreferences??DEFAULT);}
 }
 export function saveEditorPreferences(patch:Partial<EditorPreferences>):EditorPreferences{
+ patch={...patch};
  const base=readEditorPreferences();
  const next:EditorPreferences={
   spellcheck:typeof patch.spellcheck==="boolean"?patch.spellcheck:base.spellcheck,
@@ -120,9 +121,13 @@ export function saveEditorPreferences(patch:Partial<EditorPreferences>):EditorPr
   // Retain the current in-memory preferences when persistence is blocked.
   volatilePreferences=copyEditorPreferences(next);
   lastReadablePreferences=copyEditorPreferences(next);
-  for(const key of Object.keys(patch) as (keyof EditorPreferences)[]){
-   if(patch[key]!==undefined)Object.assign(pendingPreferences,{[key]:copyEditorPreferences(next)[key]});
-  }
+  const owns=(key:keyof EditorPreferences)=>Object.prototype.hasOwnProperty.call(patch,key);
+  if(owns("spellcheck")&&typeof patch.spellcheck==="boolean")pendingPreferences.spellcheck=next.spellcheck;
+  if(owns("caseSensitive")&&typeof patch.caseSensitive==="boolean")pendingPreferences.caseSensitive=next.caseSensitive;
+  if(owns("livePageSplit")&&typeof patch.livePageSplit==="boolean")pendingPreferences.livePageSplit=next.livePageSplit;
+  if(owns("spellcheckLanguage")&&patch.spellcheckLanguage!==undefined)pendingPreferences.spellcheckLanguage=next.spellcheckLanguage;
+  if(owns("hiddenToolbar")&&patch.hiddenToolbar!==undefined)pendingPreferences.hiddenToolbar=[...next.hiddenToolbar];
+  if(owns("toolbarOrder")&&patch.toolbarOrder!==undefined)pendingPreferences.toolbarOrder=[...next.toolbarOrder];
   try{if(preferencesReadable){window.localStorage.setItem(KEY,JSON.stringify(next));volatilePreferences=undefined;pendingPreferences={};}}catch{/* Local display preference only. */}
   window.dispatchEvent(new Event(EDITOR_PREFS_CHANGED));
  }
