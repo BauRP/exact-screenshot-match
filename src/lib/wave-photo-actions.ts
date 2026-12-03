@@ -22,15 +22,15 @@ export function commitLivePhotoAttributes(editor:Editor,getPos:()=>number|undefi
  const live=state.doc.nodeAt(pos);
  if(!live||live.type!==expected.type||live.attrs.imageId!==expected.attrs.imageId)return false;
  let key:"width"|"align"|"alt",value:number|string;
- if(Object.keys(patch).length!==1)return false;
- if("width" in patch){
+ if(!patch||typeof patch!=="object"||Array.isArray(patch)||Object.keys(patch).length!==1)return false;
+ if(Object.prototype.hasOwnProperty.call(patch,"width")&&"width" in patch){
   if(!Number.isSafeInteger(patch.width)||patch.width<120||patch.width>720||
      live.attrs.align!==expected.attrs.align)return false;
   key="width";value=patch.width;
- }else if("align" in patch){
+ }else if(Object.prototype.hasOwnProperty.call(patch,"align")&&"align" in patch){
   if(!["left","center","right"].includes(patch.align))return false;
   key="align";value=patch.align;
- }else if("alt" in patch){
+ }else if(Object.prototype.hasOwnProperty.call(patch,"alt")&&"alt" in patch){
   if(typeof patch.alt!=="string")return false;
   key="alt";value=safeImageDescription(patch.alt)||"Фото в заметке";
  }else return false;

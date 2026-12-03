@@ -126,11 +126,19 @@ function keepTaskTypingMarks(state:EditorState,tr:Transaction):void{
 /** Split the selected task at the actual caret, preserving both halves'
  * inline marks and text. The continuation is always unchecked. This function
  * is also exposed as a touch-friendly action for keyboards without Enter. */
+function continuationInsideCollapsedFold(state:EditorState):boolean{
+ const {$from,$to}=state.selection;
+ for(const pos of [$from,$to])for(let d=1;d<=pos.depth;d++){
+  const node=pos.node(d);
+  if(node.type.name==="waveFold"&&node.attrs.collapsed===true)return true;
+ }
+ return false;
+}
 export function continueSelectedChecklistItem(editor:Editor):boolean{
  if(!editor.isEditable||editor.isDestroyed)return false;
  const {state}=editor;
  const {from,to,$from,$to}=state.selection;
- if(editor.view.composing||$from.parent.type.name!=="waveChecklistItem"||
+ if(editor.view.composing||continuationInsideCollapsedFold(state)||$from.parent.type.name!=="waveChecklistItem"||
     $to.parent.type.name!=="waveChecklistItem"||
     $from.before()!==$to.before())return false;
  const tr=state.tr;
@@ -422,6 +430,7 @@ export function convertSelectedChecklistBlocks(
 export function continueSelectedListItem(editor:Editor):boolean{
  if(!editor.isEditable||editor.isDestroyed||editor.view.composing||!editor.state.selection.empty)return false;
  const {state}=editor,{$from}=state.selection,paragraph=$from.parent;
+ if(continuationInsideCollapsedFold(state))return false;
  if(paragraph.type.name==="waveChecklistItem")return continueSelectedChecklistItem(editor);
  if(!(state.selection instanceof TextSelection)||paragraph.type.name!=="paragraph"||$from.depth<3)return false;
  const item=$from.node($from.depth-1),list=$from.node($from.depth-2);
@@ -447,7 +456,7 @@ export function insertEmptyListItems(editor:Editor,count:number,side:"before"|"a
  if(!editor.isEditable||editor.isDestroyed||!Number.isSafeInteger(count)||count<1||count>10||
     (side!=="before"&&side!=="after"))return false;
  const {state}=editor,selection=state.selection;
- if(!(selection instanceof TextSelection)||!selection.empty)return false;
+ if(editor.view.composing||continuationInsideCollapsedFold(state)||!(selection instanceof TextSelection)||!selection.empty)return false;
  const {$from}=selection,paragraph=$from.parent;
  if(paragraph.type.name!=="paragraph"||$from.depth<3)return false;
  const itemDepth=$from.depth-1,listDepth=itemDepth-1;

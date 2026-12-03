@@ -334,3 +334,19 @@ import {continueSelectedListItem} from "../src/lib/wave-checklist-actions";
  assert.deepEqual(state.storedMarks?.map(mark=>mark.type.name),["strong"]);
  assert.equal(state.doc.check(),undefined);
 }
+
+// Late Enter events and toolbar list insertion cannot modify a closed section.
+{
+ const foldedSchema=new Schema({nodes:{doc:{content:"block+"},waveFold:{group:"block",content:"block+",attrs:{collapsed:{default:false}}},paragraph:{group:"block",content:"text*"},waveChecklistItem:{group:"block",content:"text*",attrs:{done:{default:false}}},bulletList:{group:"block",content:"listItem+"},listItem:{content:"paragraph block*"},text:{}}});
+ const task=foldedSchema.nodes.waveChecklistItem.create(null,foldedSchema.text("task"));
+ const para=foldedSchema.nodes.paragraph.create(null,foldedSchema.text("item"));
+ const list=foldedSchema.nodes.bulletList.create(null,[foldedSchema.nodes.listItem.create(null,para)]);
+ const doc=foldedSchema.nodes.doc.create(null,[foldedSchema.nodes.waveFold.create({collapsed:true},[task,list])]);
+ let st=EditorState.create({schema:foldedSchema,doc,selection:TextSelection.create(doc,3)});
+ const fake={isEditable:true,isDestroyed:false,get state(){return st;},view:{composing:false,dispatch(tr:any){st=st.apply(tr);}}} as any;
+ assert.equal(continueSelectedChecklistItem(fake),false);
+ let listCaret=0;doc.descendants((n,p)=>{if(n.type.name==="paragraph")listCaret=p+2;});
+ st=st.apply(st.tr.setSelection(TextSelection.create(doc,listCaret)));
+ assert.equal(continueSelectedListItem(fake),false);
+ assert.equal(st.doc,doc);
+}

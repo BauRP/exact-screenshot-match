@@ -88,3 +88,11 @@ assert.ok(node.includes("descriptionStart.current=null;\n              event.cur
 assert.equal(safeImageDescription("Фото\u202eabc\u202c"),"Фотоabc");
 assert.equal(safeImageDescription("שלום مرحبا"),"שלום مرحبا");
 assert.equal(safeImageDescription("👩‍💻"),"👩‍💻");
+
+{
+ const schema=new Schema({nodes:{doc:{content:"block+"},waveImage:{group:"block",atom:true,attrs:{imageId:{default:"A"},width:{default:320},align:{default:"center"}}},text:{}}});
+ const photo=schema.nodes.waveImage.create(),doc=schema.nodes.doc.create(null,[photo]);
+ const st=EditorState.create({schema,doc});
+ const fake={isEditable:true,isDestroyed:false,state:st,view:{dispatch(){throw Error("invalid patch dispatched");}}} as any;
+ for(const patch of [null,undefined,[],Object.assign(Object.create({width:480}),{unexpected:true})])assert.equal(commitLivePhotoAttributes(fake,()=>0,photo,patch as any),false);
+}
