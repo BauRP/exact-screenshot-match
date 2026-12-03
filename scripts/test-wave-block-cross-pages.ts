@@ -11,7 +11,12 @@ const schema=new Schema({nodes:{
  tableCell:{content:"paragraph+"},
  wavePageBreak:{group:"block",atom:true},
  waveImage:{group:"block",atom:true,attrs:{imageId:{default:""}}},
- waveFold:{group:"block",content:"block+"},
+ waveFold:{group:"block",content:"block+",attrs:{collapsed:{default:false}}},
+ bulletList:{group:"block",content:"listItem+"},
+ orderedList:{group:"block",content:"listItem+",attrs:{start:{default:1}}},
+ listItem:{content:"paragraph block*"},
+ blockquote:{group:"block",content:"block+"},
+ waveCallout:{group:"block",content:"block+",attrs:{kind:{default:"tip"}}},
  text:{group:"inline"}
 },marks:{strong:{}}});
 const p=(value:string)=>schema.nodes.paragraph.create(null,schema.text(value,[schema.marks.strong.create()]));
@@ -203,3 +208,44 @@ const sharedBefore=duplicateSectionState.doc.toJSON();
 assert.equal(duplicateContainingWaveSection(duplicateSectionEditor),false);
 assert.equal(moveContainingWaveSection(duplicateSectionEditor,"down"),false);
 assert.deepEqual(duplicateSectionState.doc.toJSON(),sharedBefore);
+
+import {copyWaveBlocksToPage,moveWaveBlocksToPage,moveWaveBlocksToPageEdge} from "../src/lib/wave-block-motion";
+import {history,undo} from "@tiptap/pm/history";
+for(const kind of ["orderedList","bulletList","blockquote","waveCallout"]){
+ const body=kind.endsWith("List")?[schema.nodes.listItem.create(null,[p("alpha")]),schema.nodes.listItem.create(null,[p("beta")])]:[p("alpha"),picture,p("beta")];
+ const rich=schema.nodes[kind].create(kind==="orderedList"?{start:7}:null,body);
+ const original=schema.nodes.doc.create(null,[p("before"),rich,p("after"),divider(),p("target")]);
+ state=EditorState.create({schema,doc:original,plugins:[history()]});
+ select("alpha");
+ assert.equal(moveSelectedWaveBlock(editor,"down"),false);
+ assert.equal(moveWaveBlocksToPageEdge(editor,"start"),true);
+ assert.ok(state.doc.firstChild!.eq(rich));
+ assert.equal(state.selection.$from.parent.textContent,"alpha");
+ assert.equal(undo(state,tr=>{state=state.apply(tr);}),true);
+ assert.ok(state.doc.eq(original));
+ select("alpha");
+ assert.equal(copyWaveBlocksToPage(editor,2,"start"),true);
+ assert.ok(state.doc.child(4).eq(rich));
+ assert.equal(state.selection.$from.parent.textContent,"alpha");
+ assert.equal(undo(state,tr=>{state=state.apply(tr);}),true);
+ select("beta");
+ assert.equal(moveWaveBlocksToPage(editor,2),true);
+ assert.ok(state.doc.lastChild!.eq(rich));
+ assert.equal(state.selection.$from.parent.textContent,"beta");
+ assert.equal(undo(state,tr=>{state=state.apply(tr);}),true);
+ assert.ok(state.doc.eq(original));
+ select("alpha");
+ assert.equal(moveWaveBlocksToAdjacentPage(editor,"next"),true);
+ assert.ok(state.doc.child(3).eq(rich));
+ assert.equal(undo(state,tr=>{state=state.apply(tr);}),true);
+ assert.ok(state.doc.eq(original));
+}
+const hiddenSection=schema.nodes.waveFold.create({collapsed:true},[p("hidden"),p("other")]);
+state=EditorState.create({schema,doc:schema.nodes.doc.create(null,[hiddenSection,divider(),p("target")])});
+select("hidden");
+const hiddenBefore=state.doc;
+assert.equal(moveSelectedWaveBlock(editor,"down"),false);
+assert.equal(duplicateSelectedWaveBlock(editor),false);
+assert.equal(moveWaveBlocksToAdjacentPage(editor,"next"),false);
+assert.equal(copyWaveBlocksToPage(editor,2),false);
+assert.ok(state.doc.eq(hiddenBefore));

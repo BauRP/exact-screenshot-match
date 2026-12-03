@@ -54,3 +54,17 @@ for(const invalid of [0,original.length,NaN,1.5])assert.deepEqual(moveToolbarToo
 assert.deepEqual(moveToolbarToolToPosition(original,"pageActions",1),original);
 assert.ok(settings.includes("moveToolbarToolToPosition(latest.toolbarOrder,id,position)"));
 assert.ok(editor.includes("moveToolbarToolToPosition(latest.toolbarOrder,toolbarMoveTarget,position)"));
+
+import {readEditorPreferences,saveEditorPreferences} from "../src/lib/editor-preferences";
+const oldWindowPref=Object.getOwnPropertyDescriptor(globalThis,"window");
+let notified=0;
+Object.defineProperty(globalThis,"window",{configurable:true,value:{localStorage:{getItem:()=>null,setItem:()=>{throw Error("quota");}},dispatchEvent:()=>{notified++;return true;}}});
+assert.equal(saveEditorPreferences({spellcheck:false}).spellcheck,false);
+assert.equal(readEditorPreferences().spellcheck,false);
+assert.deepEqual(saveEditorPreferences({hiddenToolbar:["audio"]}).hiddenToolbar,["audio"]);
+assert.equal(readEditorPreferences().spellcheck,false);
+assert.deepEqual(readEditorPreferences().hiddenToolbar,["audio"]);
+assert.equal(notified,2);
+Object.defineProperty(globalThis,"window",{configurable:true,value:{localStorage:{getItem:()=>null,setItem:()=>{}},dispatchEvent:()=>true}});
+saveEditorPreferences({spellcheck:true,hiddenToolbar:[]});
+if(oldWindowPref)Object.defineProperty(globalThis,"window",oldWindowPref);else Reflect.deleteProperty(globalThis,"window");

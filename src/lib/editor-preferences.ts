@@ -39,6 +39,7 @@ export type EditorPreferences={
  toolbarOrder:EditorTool[];
 };
 const KEY="wave.editor.preferences.v1";
+let volatilePreferences:EditorPreferences|undefined;
 export const EDITOR_PREFS_CHANGED="wave-editor-preferences-changed";
 const ALL=new Set<string>(TOOLBAR_TOOLS.map(tool=>tool.id));
 const DEFAULT:EditorPreferences={spellcheck:true,spellcheckLanguage:"auto",caseSensitive:false,livePageSplit:false,hiddenToolbar:[],toolbarOrder:TOOLBAR_TOOLS.map(tool=>tool.id)};
@@ -77,6 +78,7 @@ export function readEditorPreferences():EditorPreferences{
  if(typeof window==="undefined")return {...DEFAULT,hiddenToolbar:[],toolbarOrder:validToolbarOrder(null)};
  try{
   const raw=JSON.parse(window.localStorage.getItem(KEY)||"null");
+  if(volatilePreferences)return {...volatilePreferences,hiddenToolbar:[...volatilePreferences.hiddenToolbar],toolbarOrder:[...volatilePreferences.toolbarOrder]};
   return {
    spellcheck:typeof raw?.spellcheck==="boolean"?raw.spellcheck:true,
    spellcheckLanguage:validSpellcheckLanguage(raw?.spellcheckLanguage),
@@ -85,7 +87,7 @@ export function readEditorPreferences():EditorPreferences{
    hiddenToolbar:validHiddenToolbar(raw?.hiddenToolbar),
    toolbarOrder:validToolbarOrder(raw?.toolbarOrder),
   };
- }catch{return {...DEFAULT,hiddenToolbar:[],toolbarOrder:validToolbarOrder(null)};}
+ }catch{return volatilePreferences??{...DEFAULT,hiddenToolbar:[],toolbarOrder:validToolbarOrder(null)};}
 }
 export function saveEditorPreferences(patch:Partial<EditorPreferences>):EditorPreferences{
  const base=readEditorPreferences();
@@ -98,7 +100,10 @@ export function saveEditorPreferences(patch:Partial<EditorPreferences>):EditorPr
   toolbarOrder:patch.toolbarOrder===undefined?base.toolbarOrder:validToolbarOrder(patch.toolbarOrder),
  };
  if(typeof window!=="undefined"){
-  window.localStorage.setItem(KEY,JSON.stringify(next));
+  // Private browsing or full storage must not crash a toolbar action.
+  // Retain the current in-memory preferences when persistence is blocked.
+  volatilePreferences=next;
+  try{window.localStorage.setItem(KEY,JSON.stringify(next));volatilePreferences=undefined;}catch{/* Local display preference only. */}
   window.dispatchEvent(new Event(EDITOR_PREFS_CHANGED));
  }
  return next;

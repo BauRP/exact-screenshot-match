@@ -40,6 +40,7 @@ export function moveWaveBlock(
   if (position < 0 || position >= doc.content.size) return false;
 
   const resolved = doc.resolve(position);
+  if(insideCollapsedFold(resolved))return false;
   const parent = resolved.parent;
   const index = resolved.index();
   const siblingOffset = resolved.parentOffset;
@@ -78,7 +79,15 @@ export function moveWaveBlock(
 /** A caret inside a table, list or callout is not an implicit command to
  * move or duplicate its whole enclosing block. WaveFold is the only safe
  * intermediate container for direct sibling block operations. */
+function insideCollapsedFold($pos:ResolvedPos):boolean{
+ for(let depth=1;depth<=$pos.depth;depth++){
+  const node=$pos.node(depth);
+  if(node.type.name==="waveFold"&&node.attrs.collapsed===true)return true;
+ }
+ return false;
+}
 function insideUnsupportedContainer($pos:ResolvedPos):boolean{
+ if(insideCollapsedFold($pos))return true;
  for(let depth=1;depth<$pos.depth;depth++){
   if($pos.node(depth).type.name!=="waveFold")return true;
  }
@@ -315,6 +324,7 @@ export function duplicateSelectedWaveBlock(editor:Editor):boolean{
  * Equal immutable nodes at different positions are not the same container. */
 function selectedCallout(editor:Editor):{node:PMNode;pos:number}|undefined{
  const {selection}=editor.state,{$from,$to}=selection;
+ if(insideCollapsedFold($from)||insideCollapsedFold($to))return undefined;
  if(selection instanceof NodeSelection&&selection.node.type.name==="waveCallout")
   return {node:selection.node,pos:selection.from};
  for(let depth=$from.depth;depth>0;depth--){
@@ -398,32 +408,41 @@ function removePageTransferSource(state:Editor["state"],from:number,to:number,pr
  return state.tr.replaceWith(from,to,p.create());
 }
 
+/** Page commands explicitly move/copy complete logical blocks. A caret or
+ * selection inside a single list/quote/callout may transfer that whole
+ * container, but never a table cell, hidden section or mixed selection.
+ * Ordinary up/down and duplicate retain their narrower sibling semantics. */
+function pageTransferRange(editor:Editor):{from:number;to:number}|undefined{
+ const {doc,selection}=editor.state,{$from,$to}=selection;
+ if(insideCollapsedFold($from)||insideCollapsedFold($to))return undefined;
+ const group=selectedWaveSiblingRange(editor);
+ if(group&&group.depth===0&&group.end-group.start>1)return {from:group.from,to:group.to};
+ const pos=selectedWaveBlockPos(editor);
+ if(pos!==undefined){
+  const resolved=doc.resolve(pos);
+  if(resolved.depth===0&&resolved.index()<doc.childCount)return {from:pos,to:pos+doc.child(resolved.index()).nodeSize};
+ }
+ if($from.depth<1||$to.depth<1||$from.node(1)!==$to.node(1)||$from.start(1)!==$to.start(1))return undefined;
+ const root=$from.node(1);
+ if(!["waveFold","orderedList","bulletList","blockquote","waveCallout"].includes(root.type.name))return undefined;
+ // Do not treat a cell selection or a caret deep in an unsupported
+ // nested structure as consent to move a larger enclosing block.
+ const allowed=new Set(["waveFold","orderedList","bulletList","listItem","blockquote","waveCallout"]);
+ for(const endpoint of [$from,$to])for(let depth=1;depth<endpoint.depth;depth++)
+  if(!allowed.has(endpoint.node(depth).type.name))return undefined;
+ const from=$from.before(1);
+ return {from,to:from+root.nodeSize};
+}
+
 /** Transfer a top-level text/media block, or a selection of adjacent blocks,
  * between EXISTING logical pages. Never carry or delete page dividers.
  * One ProseMirror transaction keeps the entire transfer undoable. */
 export function moveWaveBlocksToAdjacentPage(editor:Editor,direction:"previous"|"next"):boolean{
  if(!editor.isEditable||editor.isDestroyed)return false;
  const {state,view}=editor,{doc}=state;
- const group=selectedWaveSiblingRange(editor);
- let from:number,to:number;
- if(group&&group.depth===0&&group.end-group.start>1){
-  from=group.from;to=group.to;
- }else{
-  let pos=selectedWaveBlockPos(editor);
-  if(pos===undefined)return false;
-  let resolved=doc.resolve(pos);
-  if(resolved.depth!==0){
-   // A caret inside a folded section must transfer the whole top-level
-   // section, never just one nested paragraph or its media. A selection
-   // crossing top-level siblings remains ineligible for this fallback.
-   const {$from,$to}=state.selection;
-   if($from.depth<1||$to.depth<1||$from.node(1)!==$to.node(1)||$from.start(1)!==$to.start(1))return false;
-   pos=$from.before(1);
-   resolved=doc.resolve(pos);
-  }
-  if(resolved.depth!==0||resolved.index()>=doc.childCount)return false;
-  from=pos;to=pos+doc.child(resolved.index()).nodeSize;
- }
+ const range=pageTransferRange(editor);
+ if(!range)return false;
+ const {from,to}=range;
  if(from>=to)return false;
  const content=doc.content.cut(from,to);
  if(!content.childCount||content.content.some(node=>node.type.name==="wavePageBreak"))return false;
@@ -455,22 +474,9 @@ export function copyWaveBlocksToPage(editor:Editor,targetPage:number,edge:"start
  const {state,view}=editor,{doc,selection}=state,pages=topLevelPageRanges(doc);
  const target=targetPage-1;
  if(target<0||target>=pages.length)return false;
- const group=selectedWaveSiblingRange(editor);
- let from:number,to:number;
- if(group&&group.depth===0&&group.end-group.start>1){
-  from=group.from;to=group.to;
- }else{
-  let pos=selectedWaveBlockPos(editor);
-  if(pos===undefined)return false;
-  let resolved=doc.resolve(pos);
-  if(resolved.depth!==0){
-   const {$from,$to}=selection;
-   if($from.depth<1||$to.depth<1||$from.node(1)!==$to.node(1)||$from.start(1)!==$to.start(1))return false;
-   pos=$from.before(1);resolved=doc.resolve(pos);
-  }
-  if(resolved.depth!==0||resolved.index()>=doc.childCount)return false;
-  from=pos;to=pos+doc.child(resolved.index()).nodeSize;
- }
+ const range=pageTransferRange(editor);
+ if(!range)return false;
+ const {from,to}=range;
  if(from>=to)return false;
  const content=doc.content.cut(from,to);
  if(!content.childCount||content.content.some(node=>node.type.name==="wavePageBreak"))return false;
@@ -499,23 +505,9 @@ export function moveWaveBlocksToPage(editor:Editor,targetPage:number,edge:"start
  const {state,view}=editor,{doc}=state,pages=topLevelPageRanges(doc);
  const target=targetPage-1;
  if(target<0||target>=pages.length)return false;
- const group=selectedWaveSiblingRange(editor);
- let from:number,to:number;
- if(group&&group.depth===0&&group.end-group.start>1){
-  from=group.from;to=group.to;
- }else{
-  let pos=selectedWaveBlockPos(editor);
-  if(pos===undefined)return false;
-  let resolved=doc.resolve(pos);
-  if(resolved.depth!==0){
-   const {$from,$to}=state.selection;
-   if($from.depth<1||$to.depth<1||$from.node(1)!==$to.node(1)||$from.start(1)!==$to.start(1))return false;
-   pos=$from.before(1);
-   resolved=doc.resolve(pos);
-  }
-  if(resolved.depth!==0||resolved.index()>=doc.childCount)return false;
-  from=pos;to=pos+doc.child(resolved.index()).nodeSize;
- }
+ const range=pageTransferRange(editor);
+ if(!range)return false;
+ const {from,to}=range;
  if(from>=to)return false;
  const content=doc.content.cut(from,to);
  if(!content.childCount||content.content.some(node=>node.type.name==="wavePageBreak"))return false;
@@ -540,23 +532,9 @@ export function moveWaveBlocksToPage(editor:Editor,targetPage:number,edge:"start
 export function moveWaveBlocksToPageEdge(editor:Editor,edge:"start"|"end"):boolean{
  if(!editor.isEditable||editor.isDestroyed)return false;
  const {state,view}=editor,{doc}=state;
- const selected=selectedWaveSiblingRange(editor);
- let from:number,to:number;
- if(selected&&selected.depth===0&&selected.end-selected.start>1){
-  from=selected.from;to=selected.to;
- }else{
-  let pos=selectedWaveBlockPos(editor);
-  if(pos===undefined)return false;
-  let resolved=doc.resolve(pos);
-  if(resolved.depth!==0){
-   const {$from,$to}=state.selection;
-   if($from.depth<1||$to.depth<1||$from.node(1)!==$to.node(1)||$from.start(1)!==$to.start(1))return false;
-   pos=$from.before(1);
-   resolved=doc.resolve(pos);
-  }
-  if(resolved.depth!==0||resolved.index()>=doc.childCount)return false;
-  from=pos;to=pos+doc.child(resolved.index()).nodeSize;
- }
+ const range=pageTransferRange(editor);
+ if(!range)return false;
+ const {from,to}=range;
  if(from>=to)return false;
  const fragment=doc.content.cut(from,to);
  if(!fragment.childCount||fragment.content.some(node=>node.type.name==="wavePageBreak"))return false;
