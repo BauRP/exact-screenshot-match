@@ -160,3 +160,27 @@ import {folderPageForNote} from "../src/lib/folder-note-pages";
   assert.equal(writes,3);
  }finally{storage.setItem=originalSet;}
 }
+
+// Recover pending page choices without replacing another window's newer entries.
+{
+ const storage=window.localStorage,write=storage.setItem,read=storage.getItem;
+ let blocked=true;
+ storage.setItem=(key:string,value:string)=>{if(blocked)throw Error("blocked");write.call(storage,key,value);};
+ try{
+  values.set(FOLDER_PAGE_MEMORY_KEY,JSON.stringify([["old\u0000manual\u000012",2]]));
+  rememberFolderPage("local","manual",12,4);
+  forgetFolderPage("old");
+  values.set(FOLDER_PAGE_MEMORY_KEY,JSON.stringify([["old\u0000manual\u000012",3],["remote\u0000manual\u000012",7]]));
+  blocked=false;
+  rememberFolderPage("local","manual",12,5);
+  assert.equal(readRememberedFolderPage("remote","manual",12),7);
+  assert.equal(readRememberedFolderPage("old","manual",12),1);
+  storage.getItem=()=>{throw Error("unreadable");};
+  rememberFolderPage("local","manual",12,6);
+  storage.getItem=read;
+  assert.equal(readRememberedFolderPage("local","manual",12),6);
+  assert.equal(readRememberedFolderPage("remote","manual",12),7);
+  rememberFolderPage("local","manual",12,6);
+  assert.equal(readRememberedFolderPage("local","manual",12),6);
+ }finally{storage.getItem=read;storage.setItem=write;}
+}

@@ -40,6 +40,8 @@ export type EditorPreferences={
 };
 const KEY="wave.editor.preferences.v1";
 let volatilePreferences:EditorPreferences|undefined;
+let pendingPreferences:Partial<EditorPreferences>={};
+let preferencesReadable=false;
 // Retain the last successfully read or saved layout if storage becomes
 // temporarily inaccessible, even before the first failed write.
 let lastReadablePreferences:EditorPreferences|undefined;
@@ -83,10 +85,10 @@ function copyEditorPreferences(value:EditorPreferences):EditorPreferences{
 }
 export function readEditorPreferences():EditorPreferences{
  if(typeof window==="undefined")return copyEditorPreferences(DEFAULT);
- // The in-memory fallback is authoritative until a later save succeeds.
- if(volatilePreferences)return copyEditorPreferences(volatilePreferences);
+ // Merge pending local fields into a fresh shared snapshot when available.
  try{
   const raw=JSON.parse(window.localStorage.getItem(KEY)||"null");
+  preferencesReadable=true;
   const next:EditorPreferences={
    spellcheck:typeof raw?.spellcheck==="boolean"?raw.spellcheck:true,
    spellcheckLanguage:validSpellcheckLanguage(raw?.spellcheckLanguage),
@@ -95,9 +97,11 @@ export function readEditorPreferences():EditorPreferences{
    hiddenToolbar:validHiddenToolbar(raw?.hiddenToolbar),
    toolbarOrder:validToolbarOrder(raw?.toolbarOrder),
   };
-  lastReadablePreferences=copyEditorPreferences(next);
-  return next;
- }catch{return copyEditorPreferences(lastReadablePreferences??DEFAULT);}
+  const merged=copyEditorPreferences({...next,...pendingPreferences});
+  lastReadablePreferences=copyEditorPreferences(merged);
+  if(volatilePreferences)volatilePreferences=copyEditorPreferences(merged);
+  return merged;
+ }catch{preferencesReadable=false;return copyEditorPreferences(volatilePreferences??lastReadablePreferences??DEFAULT);}
 }
 export function saveEditorPreferences(patch:Partial<EditorPreferences>):EditorPreferences{
  const base=readEditorPreferences();
@@ -114,7 +118,10 @@ export function saveEditorPreferences(patch:Partial<EditorPreferences>):EditorPr
   // Retain the current in-memory preferences when persistence is blocked.
   volatilePreferences=copyEditorPreferences(next);
   lastReadablePreferences=copyEditorPreferences(next);
-  try{window.localStorage.setItem(KEY,JSON.stringify(next));volatilePreferences=undefined;}catch{/* Local display preference only. */}
+  for(const key of Object.keys(patch) as (keyof EditorPreferences)[]){
+   if(patch[key]!==undefined)Object.assign(pendingPreferences,{[key]:copyEditorPreferences(next)[key]});
+  }
+  try{if(preferencesReadable){window.localStorage.setItem(KEY,JSON.stringify(next));volatilePreferences=undefined;pendingPreferences={};}}catch{/* Local display preference only. */}
   window.dispatchEvent(new Event(EDITOR_PREFS_CHANGED));
  }
  return next;

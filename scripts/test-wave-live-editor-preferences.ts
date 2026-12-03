@@ -102,3 +102,21 @@ assert.ok(settings.includes("changePref({livePageSplit:v})"));
   assert.equal(readEditorPreferences().toolbarOrder[0],"gallery");
  }finally{if(previous)Object.defineProperty(globalThis,"window",previous);else Reflect.deleteProperty(globalThis,"window");}
 }
+
+// A failed local toolbar write must not erase another window's spelling changes.
+{
+ const previous=Object.getOwnPropertyDescriptor(globalThis,"window");
+ let fail=true,stored=JSON.stringify({spellcheck:true,spellcheckLanguage:"ru",hiddenToolbar:[]});
+ Object.defineProperty(globalThis,"window",{configurable:true,value:{localStorage:{getItem:()=>stored,setItem:(_key:string,value:string)=>{if(fail)throw Error("blocked");stored=value;}},dispatchEvent:()=>true}});
+ try{
+  saveEditorPreferences({hiddenToolbar:["audio"]});
+  stored=JSON.stringify({spellcheck:false,spellcheckLanguage:"kk",hiddenToolbar:[]});
+  fail=false;
+  saveEditorPreferences({caseSensitive:true});
+  const current=readEditorPreferences();
+  assert.deepEqual(current.hiddenToolbar,["audio"]);
+  assert.equal(current.spellcheck,false);
+  assert.equal(current.spellcheckLanguage,"kk");
+  assert.equal(current.caseSensitive,true);
+ }finally{if(previous)Object.defineProperty(globalThis,"window",previous);else Reflect.deleteProperty(globalThis,"window");}
+}
