@@ -56,3 +56,16 @@ assert.equal(duplicateLastInkStroke(Array(120).fill(originalStrokes[0])),null);
 const atCorner=duplicateLastInkStroke([{...originalStrokes[0],points:[[995,995],[1000,1000]]}]);
 assert.deepEqual(atCorner?.[1].points,[[983,983],[988,988]]);
 assert.ok(canvas.includes('onClick={repeatLastStroke}'),"New button is shared by drawings and photo overlays");
+
+
+import {isValidInkEncoding} from "../src/lib/wave-ink";
+assert.equal(isValidInkEncoding("[]"),true);
+assert.equal(isValidInkEncoding(" [ ] "),true);
+for(const damaged of ["", "broken", "null", "{}", '[{"tool":"invalid"}]', " ".repeat(120001)+"[]",null,undefined])assert.equal(isValidInkEncoding(damaged),false);
+const safeStroke={tool:"pen" as const,color:"#161b22",width:4,points:[[10,20],[30,40]] as [number,number][]};
+const safeEncoding=serializeInk([safeStroke]);
+assert.equal(isValidInkEncoding(safeEncoding),true);
+assert.equal(isValidInkEncoding(safeEncoding.slice(0,-1)+',{"tool":"invalid"}]'),false);
+assert.ok(canvas.includes("if(!sourceValid){setSaveError(true);return false;}"),"Every canvas write must reject damaged source data");
+assert.ok(canvas.includes("if(!editable||!active||!sourceValid||gesture.current!==null"));
+assert.ok(canvas.includes("editable&&active&&sourceValid&&"));

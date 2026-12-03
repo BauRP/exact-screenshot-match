@@ -1,6 +1,6 @@
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useMemo,useRef,useState} from "react";
 import type {PointerEvent as ReactPointerEvent} from "react";
-import {appendInkPoint,arrowInkPoints,ellipseInkPoints,inkStrokeAt,inkStrokeIndicesAlong,parseInk,serializeInk,prepareInkTransform,prepareInkStyle,prepareInkLayerMove,prepareInkScale,type InkLayerMove,prepareInkGroupTranslation,moveInkGroupAt,prepareInkGroupLayerMove,prepareInkGroupScale,prepareInkGroupDuplicate,prepareInkGroupRemoval,prepareInkGroupStyle,moveInkStrokeAt,translateInkStrokes,duplicateInkStrokeAt,type InkTransform,type InkPoint,type InkStroke} from "@/lib/wave-ink";
+import {appendInkPoint,arrowInkPoints,ellipseInkPoints,inkStrokeAt,inkStrokeIndicesAlong,parseInk,serializeInk,isValidInkEncoding,prepareInkTransform,prepareInkStyle,prepareInkLayerMove,prepareInkScale,type InkLayerMove,prepareInkGroupTranslation,moveInkGroupAt,prepareInkGroupLayerMove,prepareInkGroupScale,prepareInkGroupDuplicate,prepareInkGroupRemoval,prepareInkGroupStyle,moveInkStrokeAt,translateInkStrokes,duplicateInkStrokeAt,type InkTransform,type InkPoint,type InkStroke} from "@/lib/wave-ink";
 import {copyWaveInk,pasteWaveInk} from "@/lib/wave-ink-transfer";
 type InkTool="select"|"pen"|"marker"|"line"|"arrow"|"rectangle"|"ellipse"|"eraser";
 
@@ -9,6 +9,7 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
  value:string;onChange:(value:string)=>void;editable:boolean;active?:boolean;
 }){
  const [strokes,setStrokes]=useState<InkStroke[]>(()=>parseInk(value));
+ const sourceValid=useMemo(()=>isValidInkEncoding(value),[value]);
  const [saveError,setSaveError]=useState(false);
  const [clipboardMessage,setClipboardMessage]=useState("");
  const [selectedStroke,setSelectedStroke]=useState<number|null>(null);
@@ -71,6 +72,7 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
    future.current=[];gestureChanged.current=true;setHistoryVersion(v=>v+1);
  };
  const publish=(list:InkStroke[],preparedEncoding?:string):boolean=>{
+   if(!sourceValid){setSaveError(true);return false;}
    let encoded=preparedEncoding;
    try{encoded??=serializeInk(list);}
    catch(error){
@@ -117,7 +119,7 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
    replace(current.current.filter((_,i)=>!removed.has(i)));
  };
  const start=(e:ReactPointerEvent<SVGSVGElement>)=>{
-  if(!editable||!active||gesture.current!==null||
+  if(!editable||!active||!sourceValid||gesture.current!==null||
      (current.current.length>=120&&tool!=="eraser"&&tool!=="select"))return;
   if(e.pointerType==="mouse"&&e.button!==0)return;
   if(tool==="select"){
@@ -399,11 +401,14 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
    replace(next);setSelectedStroke(null);setSelectedGroup(null);setHistoryVersion(v=>v+1);
  };
  return <div className="relative h-full w-full">
-   {saveError&&<div role="alert" className="absolute left-2 right-2 top-2 z-10 rounded-lg bg-destructive px-3 py-2 text-xs text-destructive-foreground">
+   {!sourceValid&&<div role="alert" className="absolute left-2 right-2 top-2 z-10 rounded-lg bg-destructive px-3 py-2 text-xs text-destructive-foreground">
+     Данные рисунка повреждены. Редактирование отключено, исходные данные сохранены.
+   </div>}
+   {saveError&&sourceValid&&<div role="alert" className="absolute left-2 right-2 top-2 z-10 rounded-lg bg-destructive px-3 py-2 text-xs text-destructive-foreground">
      Изменение не сохранено. Исходный рисунок и история отмены сохранены.
    </div>}
    <svg ref={canvasRef} role="img" aria-label="Рисунок" viewBox="0 0 1000 1000" preserveAspectRatio="none"
-     className={`absolute inset-0 h-full w-full ${editable&&active?"touch-none cursor-crosshair":"pointer-events-none"}`}
+     className={`absolute inset-0 h-full w-full ${editable&&active&&sourceValid?"touch-none cursor-crosshair":"pointer-events-none"}`}
      onPointerDown={start} onPointerMove={move} onPointerUp={stop}
      onPointerCancel={cancel} onLostPointerCapture={cancel}>
      {strokes.map((stroke,i)=><g key={i}>
@@ -417,7 +422,7 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
            strokeWidth={stroke.width+9} strokeLinecap="round" strokeLinejoin="round" strokeDasharray="8 6" opacity={0.8}/>)}
      </g>)}
    </svg>
-   {editable&&active&&<div className="absolute bottom-2 left-2 right-2 flex flex-wrap items-center gap-1 rounded-xl border border-border bg-card/95 p-2 shadow-lg">
+   {editable&&active&&sourceValid&&<div className="absolute bottom-2 left-2 right-2 flex flex-wrap items-center gap-1 rounded-xl border border-border bg-card/95 p-2 shadow-lg">
      {(["select","pen","marker","line","arrow","rectangle","ellipse","eraser"] as const).map(item=><button key={item} type="button" aria-pressed={tool===item}
        className={`rounded-lg px-2 py-1 text-xs ${tool===item?"bg-primary text-primary-foreground":"bg-secondary"}`}
        onClick={()=>chooseInkTool(item)}>{item==="select"?"Выбрать":item==="pen"?"Ручка":item==="marker"?"Маркер":item==="line"?"Прямая":item==="arrow"?"Стрелка":item==="rectangle"?"Прямоугольник":item==="ellipse"?"Овал":"Ластик"}</button>)}

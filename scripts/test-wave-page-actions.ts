@@ -1185,3 +1185,25 @@ assert.equal(measuredParagraphOffset("a \u0301b c",2,n=>n),null);
  assert.equal(st.doc.textContent,original.textContent);
  assert.equal(undo(st,tr=>{st=st.apply(tr);}),true);assert.ok(st.doc.eq(original));
 }
+
+
+// A single protected run taller than a sheet must not cancel safe cuts
+// before/after that run. The oversized page is counted, not claimed to fit.
+{
+ const protectedSchema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},wavePageBreak:{group:"block",atom:true,attrs:{label:{default:""},autoLayout:{default:false}}},text:{group:"inline"}},marks:{waveTape:{},strong:{}}});
+ const tape=protectedSchema.marks.waveTape.create(),strong=protectedSchema.marks.strong.create();
+ const concealed="secret ".repeat(40);
+ const para=protectedSchema.nodes.paragraph.create(null,[protectedSchema.text("lead "),protectedSchema.text(concealed,[tape,strong]),protectedSchema.text("tail words end")]);
+ const original=protectedSchema.nodes.doc.create(null,[para]);
+ let st=EditorState.create({schema:protectedSchema,doc:original,selection:TextSelection.create(original,para.nodeSize-1),plugins:[history()]});
+ const bottom=para.content.size*20;
+ const fake={isEditable:true,isDestroyed:false,get state(){return st;},view:{get state(){return st;},composing:false,dom:{clientWidth:210},nodeDOM(pos:number){return pos===0?{nodeType:1,getBoundingClientRect:()=>({top:0,bottom,width:210,height:bottom})}:null;},coordsAtPos(pos:number){const top=(pos-1)*20;return {top,bottom:top+15};},dispatch(tr:any){st=st.apply(tr);}}} as any;
+ assert.deepEqual(splitWavePageByMeasuredHeight(fake,"page",true),{added:2,oversized:1});
+ assert.equal(st.doc.child(0).textContent,"lead ");
+ assert.ok(st.doc.child(2).content.eq(para.content.cut(5,5+concealed.length)));
+ assert.equal(st.doc.child(4).textContent,"tail words end");
+ assert.equal(st.doc.child(1).attrs.autoLayout,true);assert.equal(st.doc.child(3).attrs.autoLayout,true);
+ assert.equal(st.selection.$from.parentOffset,14);
+ assert.equal(st.doc.textContent,original.textContent);
+ assert.equal(undo(st,tr=>{st=st.apply(tr);}),true);assert.ok(st.doc.eq(original));
+}

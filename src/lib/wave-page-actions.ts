@@ -703,10 +703,10 @@ export function planMeasuredWavePages(blocks:readonly MeasuredWaveBlock[],height
  }
  return {positions,oversized};
 }
-/** Plan repeated word-boundary cuts in a measured ordinary paragraph.
- * Only the explicit reflow command uses this planner. No selection-dependent
- * rewriting, and an unmeasurable or protected paragraph stays whole. */
-function planLongParagraphCuts(editor:Editor,block:MeasuredWaveBlock,height:number,budget:number,initialDepth=1):MeasuredPageEdit[]|null{
+/** Plan repeated safe word-boundary cuts. Oversized indivisible runs may
+ * occupy a taller page without preventing other portions from continuing.
+ * No selection-dependent rewriting or splitting protected inline runs. */
+function planLongParagraphCuts(editor:Editor,block:MeasuredWaveBlock,height:number,budget:number,initialDepth=1):{edits:MeasuredPageEdit[];oversized:number}|null{
  let node=editor.state.doc.nodeAt(block.pos),pos=block.pos,depth=initialDepth;
  // Only single-child quote/callout chains can be continued without
  // duplicating semantic items or independently positioned siblings.
@@ -732,19 +732,41 @@ function planLongParagraphCuts(editor:Editor,block:MeasuredWaveBlock,height:numb
  if(!allowed)return null;
  const at=(offset:number)=>editor.view.coordsAtPos(pos+1+offset,1);
  const result:MeasuredPageEdit[]=[];
- let offset=0,top=measuredTop;
+ const offsets=measuredParagraphBoundaries(text,allowed);
+ let offset=0,top=measuredTop,oversized=0,begin=0;
  try{
   while(measuredBottom-top>available){
    if(result.length>=budget)return null;
    const first=at(offset),line=Math.max(12,first.bottom-first.top);
-   if(!Number.isFinite(line)||line>=available)return null;
-   const cut=measuredParagraphOffset(text.slice(offset),top+available-line,n=>at(offset+n).top,n=>allowed(offset+n));
-   if(cut===null||cut<=0||offset+cut>=text.length)return null;
-   const next=offset+cut,nextTop=at(next).top;
-   if(!Number.isFinite(nextTop)||nextTop<=top||nextTop>top+available)return null;
-   result.push({pos:pos+1+next,depth});offset=next;top=nextTop;
+   if(!Number.isFinite(line))return null;
+   while(begin<offsets.length&&offsets[begin]<=offset)begin++;
+   // The last safe fitting boundary is normally a word on the last line.
+   let lo=begin,hi=offsets.length-1,best=-1;
+   const limit=top+available-line;
+   while(lo<=hi){
+    const mid=(lo+hi)>>1,y=at(offsets[mid]).top;
+    if(!Number.isFinite(y)||y<top)return null;
+    if(y<=limit){best=mid;lo=mid+1;}else hi=mid-1;
+   }
+   let chosen=best,nextTop=chosen>=begin?at(offsets[chosen]).top:top;
+   if(chosen<begin||nextTop<=top){
+    // A protected run/long word cannot fit. Find the first safe boundary
+    // strictly beyond this sheet, not an arbitrary character inside it.
+    lo=begin;hi=offsets.length-1;chosen=-1;
+    while(lo<=hi){
+     const mid=(lo+hi)>>1,y=at(offsets[mid]).top;
+     if(!Number.isFinite(y)||y<top)return null;
+     if(y>top+available){chosen=mid;hi=mid-1;}else lo=mid+1;
+    }
+    if(chosen<0){oversized++;break;}
+    nextTop=at(offsets[chosen]).top;
+    oversized++;
+   }
+   const next=offsets[chosen];
+   if(!Number.isFinite(nextTop)||nextTop<=top||next<=offset||next>=text.length)return null;
+   result.push({pos:pos+1+next,depth});offset=next;top=nextTop;begin=chosen+1;
   }
-  return result.length?result:null;
+  return result.length?{edits:result,oversized}:null;
  }catch{return null;}
 }
 type MeasuredPageEdit={pos:number;depth:number};
@@ -791,7 +813,7 @@ function planLongContainerCuts(editor:Editor,block:MeasuredWaveBlock,height:numb
   for(const child of measured){
    if(child.bottom-child.top<=available)continue;
    const inner=planLongParagraphCuts(editor,child,available,budget-edits.length,depth+1);
-   if(inner){edits.push(...inner);oversized--;continue;}
+   if(inner){edits.push(...inner.edits);oversized+=inner.oversized-1;continue;}
    const nested=planLongContainerCuts(editor,child,available,budget-edits.length,depth+1);
    if(nested){edits.push(...nested.edits);oversized+=nested.oversized-1;}
   }
@@ -837,8 +859,8 @@ export function splitWavePageByMeasuredHeight(editor:Editor,scope:"page"|"docume
   if(block.bottom-block.top<=height)continue;
   const cuts=planLongParagraphCuts(editor,block,height,100-edits.length);
   if(cuts){
-   edits.push(...cuts);
-   plan.oversized--;
+   edits.push(...cuts.edits);
+   plan.oversized+=cuts.oversized-1;
   }else{
    const inside=planLongContainerCuts(editor,block,height,100-edits.length);
    if(!inside)continue;
@@ -920,12 +942,12 @@ export function measuredParagraphBoundaryFilter(para:PMNode,explicit=false):((of
  };
 }
 
-/** Find a word boundary on the last fitting line. Measure only bounded
- * ordinary text; never split inside a word, atom, concealed answer or code. */
-export function measuredParagraphOffset(text:string,limitY:number,topAt:(offset:number)=>number,allowed:(offset:number)=>boolean=()=>true):number|null{
- if(!text||text.length>100000||!Number.isFinite(limitY))return null;
+/** Collect safe boundaries once for multi-page planning; do not rescan
+ * the remaining text after every cut. */
+function measuredParagraphBoundaries(text:string,allowed:(offset:number)=>boolean):number[]{
+ if(!text||text.length>100000)return [];
  const firstText=text.search(/\S/u),lastText=text.trimEnd().length;
- if(firstText<0)return null;
+ if(firstText<0)return [];
  const boundaries=new Set<number>();
  for(const match of text.matchAll(/\s+/gu)){
   const offset=(match.index??0)+match[0].length;
@@ -945,7 +967,12 @@ export function measuredParagraphOffset(text:string,limitY:number,topAt:(offset:
   if(position>firstText&&position<lastText&&cjk.test(previous)&&cjk.test(character)&&letter.test(previous)&&letter.test(character))boundaries.add(position);
   position+=character.length;previous=character;
  }
- const offsets=[...boundaries].filter(allowed).sort((a,b)=>a-b);
+ return [...boundaries].filter(allowed).sort((a,b)=>a-b);
+}
+/** Find a safe word boundary on the last fitting line. */
+export function measuredParagraphOffset(text:string,limitY:number,topAt:(offset:number)=>number,allowed:(offset:number)=>boolean=()=>true):number|null{
+ if(!Number.isFinite(limitY))return null;
+ const offsets=measuredParagraphBoundaries(text,allowed);
  let low=0,high=offsets.length-1,best:number|null=null;
  while(low<=high){
   const mid=(low+high)>>1,y=topAt(offsets[mid]);

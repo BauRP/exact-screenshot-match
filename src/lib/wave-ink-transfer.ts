@@ -1,4 +1,4 @@
-import {parseInk,serializeInk} from "./wave-ink";
+import {parseInk,serializeInk,isValidInkEncoding} from "./wave-ink";
 
 /** Copy vector strokes only, kept in this JavaScript session, never shared
  * with Android clipboard, storage or another application. */
@@ -23,9 +23,7 @@ export function pasteWaveInk(encoded:unknown):string|null{
  if(!copy.length)return null;
  const existing=parseInk(encoded);
  // Invalid nonempty ink must not be silently replaced by the clipboard.
- if(!existing.length&&encoded!==undefined&&encoded!==null){
-  if(typeof encoded!=="string"||!/^\s*\[\s*\]\s*$/.test(encoded))return null;
- }
+ if(encoded!==undefined&&encoded!==null&&!isValidInkEncoding(encoded))return null;
  if(existing.length+copy.length>120)return null;
  try{return serializeInk([...existing,...copy]);}
  catch{return null;}

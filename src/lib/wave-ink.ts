@@ -63,6 +63,12 @@ export function parseInk(encoded:unknown):InkStroke[]{
  }
  return result;
 }
+/** Distinguish a valid empty drawing from an unreadable payload. Never
+ * silently replace a damaged drawing or photo annotation with new strokes. */
+export function isValidInkEncoding(encoded:unknown):boolean{
+ return typeof encoded==="string"&&encoded.length<=120000&&
+   (/^\s*\[\s*\]\s*$/.test(encoded)||parseInk(encoded).length>0);
+}
 export function serializeInk(strokes:InkStroke[]):string{
  if(strokes.length>120)throw Error("Достигнут предел линий в рисунке");
  const text=JSON.stringify(strokes);
