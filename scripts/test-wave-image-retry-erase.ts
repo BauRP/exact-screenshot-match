@@ -88,3 +88,8 @@ assert.ok(image.includes("parentElement?.getBoundingClientRect().width"));
 
 assert.ok(range.includes("commitPhoto({width:gesture.width},gesture.expected)"));
 assert.ok(!dragging.includes("commitPhoto("));assert.ok(!stopping.includes("commitPhoto("));assert.ok(!cancelRange.includes("commitPhoto("));
+
+assert.ok(image.includes("onFocus={()=>{exactWidthStart.current=node;}}"));
+assert.ok(image.includes("commitPhoto({width:next},expected)"),"Exact width must use the focused node, not a later render");
+assert.ok(image.includes("if(!expected||next===null"));
+assert.ok(image.includes("exactWidthStart.current=null;event.currentTarget.value=String(width)"));

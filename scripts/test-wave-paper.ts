@@ -131,3 +131,17 @@ for(const [rule,period] of [["lined",28],["linedFine",20],["linedWide",36],["mar
  assert.ok(css.includes("rgba(66,84,112,.15) "+period+"px)"),rule+" exact line period");
  assert.ok(!css.includes("transparent "+(period+1)+"px)"),rule+" no accumulated extra pixel");
 }
+
+import {editedPickerHex,colorPickerPoint} from "../src/lib/note-appearance";
+assert.equal(editedPickerHex("#FF0000",false),null);
+assert.equal(editedPickerHex(" ff00aa ",true),"#FF00AA");
+assert.equal(editedPickerHex("#12345",true),null);
+const rect={left:10,top:20,width:100,height:50};
+assert.deepEqual(colorPickerPoint(60,45,rect),[.5,.5]);
+assert.deepEqual(colorPickerPoint(-10,100,rect),[0,1]);
+assert.equal(colorPickerPoint(10,20,{...rect,width:0}),null);
+assert.equal(colorPickerPoint(NaN,20,rect),null);
+const colorGrid=readFileSync("src/components/ColorGrid.tsx","utf8");
+assert.ok(colorGrid.includes("editedPickerHex(raw,hexDirty.current)"));
+assert.ok(colorGrid.includes("onLostPointerCapture:"));
+assert.ok(!colorGrid.includes('addEventListener("pointermove"'));

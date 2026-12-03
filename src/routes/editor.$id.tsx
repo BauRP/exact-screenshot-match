@@ -1450,7 +1450,7 @@ function EditorPage() {
               {PAPER_MOODS.map(mood=><button type="button" key={mood.id}
                 aria-pressed={paperMood===mood.id} onClick={()=>handlePaperMood(mood.id)}
                 className={`flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-secondary ${paperMood===mood.id?"text-primary":""}`}>
-                <span className="h-6 w-6 shrink-0 rounded-md border border-border" style={{backgroundColor:paperMoodBackground(mood.id,paperMood==="solid"?canvasBg:solidBackgroundRef.current),...paperAppearance(mood.id,paperRule,paperMoodBackground(mood.id,paperMood==="solid"?canvasBg:solidBackgroundRef.current))}}/>
+                <span className="h-6 w-6 shrink-0 rounded-md border border-border" style={{backgroundColor:paperMoodBackground(mood.id,paperMood==="solid"?canvasBg:solidBackgroundRef.current),...paperAppearance(mood.id,paperRule,paperMoodBackground(mood.id,paperMood==="solid"?canvasBg:solidBackgroundRef.current),paperBackdrop)}}/>
                 {mood.name}
               </button>)}
             </PopoverContent>

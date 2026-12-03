@@ -7,3 +7,18 @@ export function editorBackground(isNew:boolean,saved?:string){
 export function editorInk(isNew:boolean,saved?:string){
  return saved??(isNew?NEW_NOTE_INK:"#FFFFFF");
 }
+
+/** A custom hex field applies only a valid, intentionally edited value.
+ * Opening/closing the field or pressing Enter followed by blur must not
+ * write the old colour into the document again. */
+export function editedPickerHex(raw:string,dirty:boolean):string|null{
+ if(!dirty)return null;
+ const value=raw.trim().replace(/^#?/,"#").toUpperCase();
+ return /^#[0-9A-F]{6}$/.test(value)?value:null;
+}
+/** A hidden/removed picker may have a zero-size rectangle. Never send
+ * NaN CSS or an invalid saved colour to the editor on a late pointer. */
+export function colorPickerPoint(x:number,y:number,rect:Pick<DOMRect,"left"|"top"|"width"|"height">):[number,number]|null{
+ if(![x,y,rect.left,rect.top,rect.width,rect.height].every(Number.isFinite)||rect.width<=0||rect.height<=0)return null;
+ return [Math.min(1,Math.max(0,(x-rect.left)/rect.width)),Math.min(1,Math.max(0,(y-rect.top)/rect.height))];
+}

@@ -66,7 +66,25 @@ export function noteCaretColor(bg:string,backdrop="#FFFFFF"):"#000000"|"#FFFFFF"
  if(!color)return "#FFFFFF";
  const under=parsePaperColor(backdrop)??[255,255,255,1];
  const rgb=color.slice(0,3).map((v,i)=>v*color[3]+(under[i]*under[3]+255*(1-under[3]))*(1-color[3]));
+ return relativeLuminance(rgb)>Math.sqrt(.0525)-.05?"#000000":"#FFFFFF";
+}
+function relativeLuminance(rgb:readonly number[]):number{
  const c=rgb.map(v=>{const x=v/255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;});
- const brightness=.2126*c[0]+.7152*c[1]+.0722*c[2];
- return brightness>Math.sqrt(.0525)-.05?"#000000":"#FFFFFF";
+ return .2126*c[0]+.7152*c[1]+.0722*c[2];
+}
+/** Compare actual sRGB contrast, not a linear average of encoded bytes.
+ * Keep the existing card palette whenever it meets 4.5:1; use the
+ * matching black/white fallback for marginal custom backgrounds. */
+export function noteCardColors(background:string):{ink:string;muted:string}{
+ const bg=parsePaperColor(background);
+ if(!bg||bg[3]!==1)return {ink:"#FFFFFF",muted:"#FFFFFF"};
+ const l=relativeLuminance(bg.slice(0,3));
+ const contrast=(hex:string)=>{
+  const other=relativeLuminance(parsePaperColor(hex)!.slice(0,3));
+  return (Math.max(l,other)+.05)/(Math.min(l,other)+.05);
+ };
+ const fallback=noteCaretColor(background);
+ const light=fallback==="#000000";
+ const ink=light?"#18181B":"#FFFFFF",muted=light?"#3F3F46":"#E5E7EB";
+ return {ink:contrast(ink)>=4.5?ink:fallback,muted:contrast(muted)>=4.5?muted:fallback};
 }

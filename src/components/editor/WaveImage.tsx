@@ -24,6 +24,7 @@ function ImageView({node,deleteNode,editor,getPos}:NodeViewProps){
  const currentDescription=safeImageDescription(node.attrs.alt)||"Фото в заметке";
  const [descriptionDraft,setDescriptionDraft]=useState(()=>currentDescription);
  const descriptionStart=useRef<PMNode|null>(null);
+ const exactWidthStart=useRef<PMNode|null>(null);
  const commitPhoto=(patch:PhotoPatch,expected:PMNode=node)=>{
   const ok=commitLivePhotoAttributes(editor,getPos,expected,patch);
   if(!ok)setInkMessage("Фотография изменилась. Повторите действие.");
@@ -165,20 +166,24 @@ function ImageView({node,deleteNode,editor,getPos}:NodeViewProps){
         <input key={id+":"+width} defaultValue={String(width)} inputMode="numeric" maxLength={3}
           aria-label="Точная ширина фотографии в пикселях" title="120–720 пикселей"
           disabled={annotating||previewWidth!==null||sliderPreview!==null}
+          onFocus={()=>{exactWidthStart.current=node;}}
           className="w-16 rounded-md border border-border bg-background px-1 py-1 text-center text-xs"
           onKeyDown={event=>{
             event.stopPropagation();
             if(event.nativeEvent.isComposing||event.keyCode===229)return;
             if(event.key==="Enter"){event.preventDefault();event.currentTarget.blur();}
-            if(event.key==="Escape"){event.preventDefault();event.currentTarget.value=String(width);event.currentTarget.blur();}
+            if(event.key==="Escape"){event.preventDefault();exactWidthStart.current=null;event.currentTarget.value=String(width);event.currentTarget.blur();}
           }}
           onBlur={event=>{
-            const next=exactPhotoWidth(event.currentTarget.value);
-            if(next===null||!editor.isEditable||editor.isDestroyed||annotating||resizeStart.current||sliderGesture.current){
+            const next=exactPhotoWidth(event.currentTarget.value),expected=exactWidthStart.current;
+            exactWidthStart.current=null;
+            if(!expected||next===null||!editor.isEditable||editor.isDestroyed||annotating||resizeStart.current||sliderGesture.current){
+              event.currentTarget.value=String(width);return;
+            }
+            if(next!==width&&!commitPhoto({width:next},expected)){
               event.currentTarget.value=String(width);return;
             }
             event.currentTarget.value=String(next);
-            if(next!==width)commitPhoto({width:next});
           }}/> px
       </label>
       <div className="flex flex-wrap gap-1" aria-label="Готовые размеры фотографии">
@@ -202,6 +207,7 @@ function ImageView({node,deleteNode,editor,getPos}:NodeViewProps){
             if(event.key==="Enter"){event.preventDefault();event.currentTarget.blur();}
             if(event.key==="Escape"){
               event.preventDefault();
+              descriptionStart.current=null;
               event.currentTarget.value=currentDescription;
               setDescriptionDraft(currentDescription);
               event.currentTarget.blur();

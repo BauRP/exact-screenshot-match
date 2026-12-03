@@ -65,3 +65,8 @@ import {history,undo,redo} from "@tiptap/pm/history";
  assert.equal(commitLivePhotoAttributes(fake,()=>0,aligned,{alt:"wrong photo"}),false);
  assert.equal(state.doc,replaced);
 }
+
+assert.equal(safeImageDescription("a".repeat(158)+"😀"),"a".repeat(158)+"😀");
+assert.equal(safeImageDescription("a".repeat(159)+"😀"),"a".repeat(159));
+assert.equal(safeImageDescription("a\uD800b"),"a\uFFFDb");
+assert.ok(node.includes("descriptionStart.current=null;\n              event.currentTarget.value=currentDescription;"));
