@@ -1048,3 +1048,31 @@ for(const nested of [false,true]){
  assert.equal(undo(st,tr=>{st=st.apply(tr);}),true);
  assert.ok(st.doc.eq(original));
 }
+
+ // A nested ordered list among other callout children must continue with
+ // its original numbers instead of being treated as one indivisible block.
+{
+ const items=Array.from({length:5},(_,i)=>containerSchema.nodes.listItem.create(null,[cp("item "+i)]));
+ const list=containerSchema.nodes.orderedList.create({start:7},items);
+ const root=containerSchema.nodes.waveCallout.create({kind:"tip"},[cp("before"),list,cp("after")]);
+ const original=containerSchema.nodes.doc.create(null,[root,containerSchema.nodes.wavePageBreak.create({label:"Manual"}),cp("end")]);
+ const listPos=1+root.child(0).nodeSize,afterPos=listPos+list.nodeSize,tail=root.nodeSize+original.child(1).nodeSize;
+ let st=EditorState.create({schema:containerSchema,doc:original,selection:TextSelection.create(original,tail+2),plugins:[history()]});
+ const bounds=new Map([[0,{top:0,bottom:820}],[1,{top:10,bottom:40}],[listPos,{top:50,bottom:770}],[afterPos,{top:780,bottom:810}],[tail,{top:840,bottom:870}]]);
+ list.forEach((_node,offset,index)=>bounds.set(listPos+1+offset,{top:60+index*140,bottom:200+index*140}));
+ const fake={isEditable:true,isDestroyed:false,get state(){return st;},view:{get state(){return st;},composing:false,dom:{clientWidth:210},nodeDOM(pos:number){const rect=bounds.get(pos);return rect?{nodeType:1,getBoundingClientRect:()=>({...rect,width:210,height:rect.bottom-rect.top})}:null;},dispatch(tr:any){st=st.apply(tr);}}} as any;
+ // Available inner height: 297 - 20 - 20 = 257, each 140px item stays whole.
+ assert.deepEqual(splitWavePageByMeasuredHeight(fake,"document"),{added:6,oversized:0});
+ for(let i=0;i<5;i++){
+  const part=st.doc.child(2+i*2);
+  assert.equal(part.attrs.kind,"tip");
+  assert.equal(part.firstChild!.attrs.start,7+i);
+  assert.ok(part.firstChild!.firstChild!.eq(items[i]));
+ }
+ assert.equal(st.doc.child(0).textContent,"before");
+ assert.equal(st.doc.child(12).textContent,"after");
+ assert.equal(st.doc.child(13).attrs.label,"Manual");
+ assert.equal(st.selection.$from.parent.textContent,"end");
+ assert.equal(undo(st,tr=>{st=st.apply(tr);}),true);
+ assert.ok(st.doc.eq(original));
+}

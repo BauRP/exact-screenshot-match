@@ -3,6 +3,7 @@ import {topLevelPageRanges} from "./wave-page-actions";
 import {selectedFoldSection} from "./wave-section-batch";
 import {NodeSelection,TextSelection,Selection,type Transaction} from "@tiptap/pm/state";
 import type { Editor } from "@tiptap/react";
+import {closeHistory} from "@tiptap/pm/history";
 
 /** Keep the caret/selection inside relocated nodes, not on the block that
  * later occupies the old position. Unrelated NodeView selections are ignored. */
@@ -632,4 +633,76 @@ export function transferWaveBlocksToNewPage(editor:Editor,mode:"move"|"copy"):bo
  retainMovedSelection(tr,selection,from,to,at);
  view.dispatch(tr.scrollIntoView());
  return true;
+}
+
+/** An explicit pointer handle snapshots the selection and immutable document.
+ * A stale gesture must never move a different block after an edit or Undo. */
+export type WaveBlockDragSource={doc:PMNode;selection:Selection;parent:PMNode;parentStart:number;depth:number;start:number;end:number;from:number;to:number;first:number;last:number};
+export function captureWaveBlockDrag(editor:Editor):WaveBlockDragSource|null{
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing)return null;
+ const range=movableWaveRange(editor);
+ if(!range)return null;
+ const {doc,selection}=editor.state,$at=doc.resolve(range.from);
+ if(!["doc","waveFold"].includes(range.parent.type.name)||insideCollapsedFold($at))return null;
+ const {parent,start,end}=range;
+ let first=0,last=parent.childCount;
+ for(let index=0;index<parent.childCount;index++){
+  if(parent.child(index).type.name!=="wavePageBreak")continue;
+  if(index>=start&&index<end)return null;
+  if(index<start)first=index+1;
+  else {last=index;break;}
+ }
+ if(end-start>=last-first)return null;
+ return {...range,doc,selection,parentStart:$at.start(),depth:$at.depth,first,last};
+}
+function liveDragSource(editor:Editor,source:WaveBlockDragSource):boolean{
+ return editor.isEditable&&!editor.isDestroyed&&!editor.view.composing&&
+  editor.state.doc===source.doc&&editor.state.selection.eq(source.selection);
+}
+/** Slot is a boundary in the original parent, including the final slot.
+ * Cross-page and cross-section drops are deliberately not implicit. */
+export function validWaveBlockDrop(source:WaveBlockDragSource,slot:number):boolean{
+ return Number.isSafeInteger(slot)&&slot>=source.first&&slot<=source.last&&(slot<source.start||slot>source.end);
+}
+export function moveDraggedWaveBlocks(editor:Editor,source:WaveBlockDragSource,slot:number):boolean{
+ if(!liveDragSource(editor,source)||!validWaveBlockDrop(source,slot))return false;
+ const fresh=captureWaveBlockDrag(editor);
+ if(!fresh||fresh.from!==source.from||fresh.to!==source.to||fresh.parent!==source.parent||fresh.first!==source.first||fresh.last!==source.last)return false;
+ const {state,view}=editor,{parent,start,end,parentStart,from,to}=source;
+ const moving=parent.content.cut(waveChildOffset(parent,start),waveChildOffset(parent,end));
+ const left=slot<start?slot:start,right=slot<start?end:slot;
+ const between=slot<start?parent.content.cut(waveChildOffset(parent,slot),waveChildOffset(parent,start)):
+  parent.content.cut(waveChildOffset(parent,end),waveChildOffset(parent,slot));
+ const replacement=slot<start?moving.append(between):between.append(moving);
+ if(!parent.canReplace(left,right,replacement))return false;
+ const begin=parentStart+waveChildOffset(parent,left),finish=parentStart+waveChildOffset(parent,right);
+ const tr=closeHistory(state.tr).replaceWith(begin,finish,replacement);
+ retainMovedSelection(tr,state.selection,from,to,slot<start?begin:begin+between.size);
+ if(state.storedMarks&&tr.selection.empty)tr.setStoredMarks(state.storedMarks);
+ if(!tr.doc.type.validContent(tr.doc.content))return false;
+ view.dispatch(tr.scrollIntoView());return true;
+}
+export type WaveBlockDropTarget={slot:number;left:number;top:number;width:number};
+/** Hit-test a single direct sibling using the editor's actual DOM mapping,
+ * not a guessed text offset. The returned line is viewport-relative. */
+export function waveBlockDropTarget(editor:Editor,source:WaveBlockDragSource,x:number,y:number):WaveBlockDropTarget|null{
+ if(!liveDragSource(editor,source)||!Number.isFinite(x)||!Number.isFinite(y))return null;
+ try{
+  const view=editor.view,outer=view.dom.getBoundingClientRect();
+  if(x<outer.left||x>outer.right||y<outer.top||y>outer.bottom)return null;
+  const hit=view.posAtCoords({left:x,top:y});
+  if(!hit)return null;
+  const at=source.doc.resolve(hit.pos);
+  if(at.depth<source.depth||at.start(source.depth)!==source.parentStart||at.node(source.depth)!==source.parent)return null;
+  let index=at.index(source.depth);
+  if(index===source.parent.childCount)index--;
+  if(index<source.first||index>=source.last)return null;
+  const node=view.nodeDOM(source.parentStart+waveChildOffset(source.parent,index));
+  if(!node||node.nodeType!==1)return null;
+  const rect=(node as Element).getBoundingClientRect();
+  if(![rect.left,rect.top,rect.bottom,rect.width].every(Number.isFinite)||rect.width<=0||rect.bottom<=rect.top)return null;
+  const after=y>=(rect.top+rect.bottom)/2,slot=index+(after?1:0);
+  if(!validWaveBlockDrop(source,slot))return null;
+  return {slot,left:rect.left,top:after?rect.bottom:rect.top,width:rect.width};
+ }catch{return null;}
 }

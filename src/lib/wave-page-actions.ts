@@ -746,10 +746,10 @@ type MeasuredPageEdit={pos:number;depth:number};
  * boundaries, including lists inside a single-child quote/callout chain.
  * No listItem, fold, task or atom is duplicated. An oversized indivisible
  * child stays whole on a separate page while the other children can move. */
-function planLongContainerCuts(editor:Editor,block:MeasuredWaveBlock,height:number,budget:number):{edits:MeasuredPageEdit[];oversized:number}|null{
+function planLongContainerCuts(editor:Editor,block:MeasuredWaveBlock,height:number,budget:number,initialDepth=1):{edits:MeasuredPageEdit[];oversized:number}|null{
  const wrappers=["blockquote","waveCallout"],kinds=[...wrappers,"bulletList","orderedList"];
- let node=editor.state.doc.nodeAt(block.pos),pos=block.pos,depth=1;
- if(!node||!kinds.includes(node.type.name)||budget<1)return null;
+ let node=editor.state.doc.nodeAt(block.pos),pos=block.pos,depth=initialDepth;
+ if(!node||!kinds.includes(node.type.name)||budget<1||depth>8)return null;
  while(node.childCount===1&&wrappers.includes(node.type.name)&&depth<8){
   const child:PMNode|null=node.firstChild;
   if(!child||!kinds.includes(child.type.name))break;
@@ -785,7 +785,9 @@ function planLongContainerCuts(editor:Editor,block:MeasuredWaveBlock,height:numb
   for(const child of measured){
    if(child.bottom-child.top<=available)continue;
    const inner=planLongParagraphCuts(editor,child,available,budget-edits.length,depth+1);
-   if(inner){edits.push(...inner);oversized--;}
+   if(inner){edits.push(...inner);oversized--;continue;}
+   const nested=planLongContainerCuts(editor,child,available,budget-edits.length,depth+1);
+   if(nested){edits.push(...nested.edits);oversized+=nested.oversized-1;}
   }
  }
  return {edits,oversized};

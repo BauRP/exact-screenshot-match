@@ -72,6 +72,7 @@ import { AutoLinkExtras } from "@/lib/editor-extensions";
 import { AudioNote } from "@/components/editor/AudioNode";
 import { WaveImage } from "@/components/editor/WaveImage";
 import { WaveDrawing } from "@/components/editor/WaveDrawing";
+import {WaveBlockDrag} from "@/components/editor/WaveBlockDrag";
 import {WavePageBreak} from "@/lib/wave-page-break";
 import {WaveTextDirection,setWaveTextDirection} from "@/lib/wave-text-direction";
 import {collectNoteOutline,filterNoteOutline,outlineOnPage,currentOutlinePosition,type OutlineFilter,notePagePositions,noteCurrentPage,renameCurrentPage,normalizePageLabel,pageDisplayNames,findNamedPages} from "@/lib/note-outline";
@@ -1783,6 +1784,7 @@ function EditorPage() {
             title="Переместить блок или выделенную группу вверх" onClick={()=>moveSelectedWaveBlock(editor,"up")}>↑</button>
           <button type="button" aria-label="Опустить блок или группу" className="rounded-md border px-2 py-1 text-xs"
             title="Переместить блок или выделенную группу вниз" onClick={()=>moveSelectedWaveBlock(editor,"down")}>↓</button>
+          <WaveBlockDrag editor={editor}/>
           <button type="button" aria-label="Переместить выбранный блок или группу в начало страницы"
             title="Переместить блоки в начало текущей страницы, сохранив текст и вложения"
             onMouseDown={event=>event.preventDefault()}
