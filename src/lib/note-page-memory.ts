@@ -17,29 +17,48 @@ function storage():PageStorage|undefined{
 }
 export class NotePageMemory{
  private entries=new Map<string,RememberedNotePage>();
+ // Track failed changes by ID, not a stale copy of the entire shared store.
+ // A subsequent successful read may contain changes from another window.
+ private pending=new Map<string,RememberedNotePage|null>();
+ private pendingClear=false;
+ private readAvailable=false;
  constructor(private readonly getStorage:()=>PageStorage|undefined=storage){}
  private read():Map<string,RememberedNotePage>{
   try{
    const raw=this.getStorage()?.getItem(NOTE_PAGE_MEMORY_KEY);
+   this.readAvailable=raw!==undefined;
    if(raw===undefined)return new Map(this.entries);
    const next=new Map<string,RememberedNotePage>();
    if(raw&&raw.length<=65536){
-    const rows:unknown=JSON.parse(raw);
+    let rows:unknown;
+    try{rows=JSON.parse(raw);}catch{rows=[];}
     if(Array.isArray(rows))for(const row of rows.slice(-MAX)){
      if(!Array.isArray(row)||row.length!==2||!validId(row[0])||!validPage(row[1]))continue;
      const {updatedAt,page,pageCount,caret}=row[1];
-     next.set(row[0],{updatedAt,page,pageCount,caret});
+     next.delete(row[0]);next.set(row[0],{updatedAt,page,pageCount,caret});
     }
    }
-   return next;
-  }catch{return new Map(this.entries);}
+   if(this.pendingClear)next.clear();
+   for(const [id,value] of this.pending){
+    next.delete(id);
+    if(value)next.set(id,value);
+   }
+   while(next.size>MAX)next.delete(next.keys().next().value!);
+   this.entries=next;
+   return new Map(next);
+  }catch{this.readAvailable=false;return new Map(this.entries);}
  }
  private write(entries:Map<string,RememberedNotePage>):void{
   this.entries=entries;
+  // A readable disk is needed to merge other windows' preferences.
+  // Only an explicit full reset may replace an unreadable store.
+  if(!this.readAvailable&&!this.pendingClear)return;
   try{
    const target=this.getStorage();
-   if(!entries.size)target?.removeItem(NOTE_PAGE_MEMORY_KEY);
-   else target?.setItem(NOTE_PAGE_MEMORY_KEY,JSON.stringify([...entries]));
+   if(!target)return;
+   if(!entries.size)target.removeItem(NOTE_PAGE_MEMORY_KEY);
+   else target.setItem(NOTE_PAGE_MEMORY_KEY,JSON.stringify([...entries]));
+   this.pending.clear();this.pendingClear=false;
   }catch{/* Navigation preferences never affect durable content. */}
  }
  remember(id:string,updatedAt:number,page:number,pageCount:number,caret?:number):void{
@@ -49,16 +68,25 @@ export class NotePageMemory{
   next.delete(id);
   if(next.size>=MAX)next.delete(next.keys().next().value!);
   next.set(id,value);
+  this.pending.delete(id);this.pending.set(id,value);
+  // Keep pending deletions until persistence succeeds. Evicted page
+  // memories must not reappear from the stale disk snapshot.
+  for(const [key,pending] of this.pending)if(pending&&!next.has(key))this.pending.set(key,null);
   this.write(next);
  }
  recall(id:string,updatedAt:number,pageCount:number):RememberedNotePage|undefined{
   // A read of the shared store observes deletion/clear from another window.
   const found=this.read().get(id);
-  return found&&found.updatedAt===updatedAt&&found.pageCount===pageCount?found:undefined;
+  return found&&found.updatedAt===updatedAt&&found.pageCount===pageCount?{...found}:undefined;
  }
  forget(ids?:readonly string[]):void{
   const next=ids?this.read():new Map<string,RememberedNotePage>();
-  if(ids)for(const id of ids)next.delete(id);
+  if(ids){
+   for(const id of ids){
+    if(!validId(id))continue;
+    next.delete(id);this.pending.delete(id);this.pending.set(id,null);
+   }
+  }else{this.pendingClear=true;this.pending.clear();}
   this.write(next);
  }
 }

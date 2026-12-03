@@ -593,6 +593,40 @@ pageStore.setItem(NOTE_PAGE_MEMORY_KEY,"{broken");
 assert.equal(new NotePageMemory(()=>pageStore).recall("other-note",1,1),undefined);
 firstSession.forget();
 assert.equal(pageStore.getItem(NOTE_PAGE_MEMORY_KEY),null);
+{
+ const values=new Map<string,string>();let readBlocked=false,writeBlocked=false;
+ const store={getItem:(k:string)=>{if(readBlocked)throw Error("read");return values.get(k)??null;},
+  setItem:(k:string,v:string)=>{if(writeBlocked)throw Error("write");values.set(k,v);},
+  removeItem:(k:string)=>{if(writeBlocked)throw Error("delete");values.delete(k);}};
+ const a=new NotePageMemory(()=>store),b=new NotePageMemory(()=>store);
+ a.remember("page-a",1,0,5,2);
+ assert.equal(b.recall("page-a",1,5)?.page,0);
+ readBlocked=true;
+ assert.equal(b.recall("page-a",1,5)?.caret,2);
+ a.remember("page-a",1,2,5,10);
+ assert.equal(a.recall("page-a",1,5)?.page,2);
+ readBlocked=false;
+ assert.equal(b.recall("page-a",1,5)?.page,0,"Unreadable store was not overwritten");
+ writeBlocked=true;
+ a.remember("page-a",1,3,5,15);
+ const latest=a.recall("page-a",1,5)!;
+ assert.equal(latest.page,3);latest.page=0;
+ assert.equal(a.recall("page-a",1,5)?.page,3);
+ writeBlocked=false;b.remember("page-b",2,1,3);
+ a.remember("page-c",3,0,1);
+ assert.equal(b.recall("page-a",1,5)?.page,3);
+ assert.equal(b.recall("page-b",2,3)?.page,1);
+ writeBlocked=true;a.forget(["page-a"]);
+ assert.equal(a.recall("page-a",1,5),undefined);
+ writeBlocked=false;a.remember("page-d",4,0,1);
+ assert.equal(b.recall("page-a",1,5),undefined);
+ assert.equal(b.recall("page-b",2,3)?.page,1);
+ writeBlocked=true;a.forget();
+ assert.equal(a.recall("page-b",2,3),undefined);
+ writeBlocked=false;a.remember("page-e",5,0,1);
+ assert.equal(b.recall("page-b",2,3),undefined);
+ assert.equal(b.recall("page-e",5,1)?.page,0);
+}
 const unavailablePageMemory=new NotePageMemory(()=>{throw Error("Storage denied");});
 unavailablePageMemory.remember("temporary",1,0,1,2);
 assert.equal(unavailablePageMemory.recall("temporary",1,1)?.caret,2);

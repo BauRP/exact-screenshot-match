@@ -27,7 +27,8 @@ function readFolderPageMemory():Map<string,number>{
    const parts=row[0].split("\u0000");
    if(parts.length!==3||folderPageKey(parts[0],parts[1],Number(parts[2]) as FolderNotePageSize)!==row[0]||
       !FOLDER_NOTE_PAGE_SIZES.includes(Number(parts[2]) as FolderNotePageSize))continue;
-   result.set(row[0],row[1]);
+   // Last occurrence wins both value and LRU ordering.
+   result.delete(row[0]);result.set(row[0],row[1]);
   }
   rememberedPages.clear();
   for(const [key,value] of result)rememberedPages.set(key,value);

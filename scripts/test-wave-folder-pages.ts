@@ -89,6 +89,10 @@ forgetFolderPage("persistent-folder");
 assert.equal(readRememberedFolderPage("persistent-folder","manual",24),1);
 values.set(FOLDER_PAGE_MEMORY_KEY,JSON.stringify([["broken",4],["bad\u0000manual\u000012",999999]]));
 assert.equal(readRememberedFolderPage("bad","manual",12),1);
+values.set(FOLDER_PAGE_MEMORY_KEY,JSON.stringify([["dup\u0000manual\u000012",2],["other\u0000manual\u000012",3],["dup\u0000manual\u000012",4]]));
+assert.equal(readRememberedFolderPage("dup","manual",12),4);
+rememberFolderPage("new","manual",12,5);
+assert.deepEqual(JSON.parse(values.get(FOLDER_PAGE_MEMORY_KEY)!).map((row:any)=>row[0].split("\u0000")[0]),["other","dup","new"]);
 assert.ok(ui.includes("forgetFolderPage(folder.id)"));
 
 import {clampRememberedFolderPage} from "../src/lib/folder-note-pages";

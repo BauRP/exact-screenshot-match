@@ -23,7 +23,7 @@ export function topLevelPageRanges(doc:PMNode):PageRange[]{
  * undo entries. A page containing only media or an empty divider is valid.
  * Selection.findFrom avoids illegal TextSelection at top-level boundaries. */
 export function navigateWavePage(editor:Editor,index:number,edge:"start"|"end"="start",focus=true):boolean{
- if(editor.isDestroyed||!Number.isSafeInteger(index))return false;
+ if(editor.isDestroyed||!Number.isSafeInteger(index)||(edge!=="start"&&edge!=="end"))return false;
  const {state,view}=editor,{doc}=state;
  const page=topLevelPageRanges(doc)[index];
  if(!page)return false;
@@ -642,7 +642,10 @@ export function restoreRememberedNotePage(editor:Editor,id:string,updatedAt:numb
   if(page&&pos>=page.bodyStart&&pos<page.end&&pos<=doc.content.size){
    const resolved=doc.resolve(pos);
    // Never reactivate a range, a concealed answer or a folded-away caret.
-   let visible=resolved.parent.isTextblock&&!resolved.marks().some(mark=>mark.type.name==="waveTape");
+   // Tape is non-inclusive: marks() at the first character can be empty.
+   // The next text fragment still belongs to the concealed answer.
+   let visible=resolved.parent.isTextblock&&!resolved.marks().some(mark=>mark.type.name==="waveTape")&&
+    !resolved.nodeAfter?.marks.some(mark=>mark.type.name==="waveTape");
    for(let depth=1;visible&&depth<=resolved.depth;depth++){
     const ancestor=resolved.node(depth);
     if(ancestor.type.name==="waveFold"&&ancestor.attrs.collapsed===true)visible=false;

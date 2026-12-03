@@ -88,6 +88,9 @@ export function folderNavigationRows(
 export function parentFolderMoves(folders:readonly Folder[],notes:readonly {id:string;folderId?:string}[]):{id:string;before:string;after:string}[]|undefined{
  const byId=new Map(folders.map(folder=>[folder.id,folder]));
  const seen=new Set<string>(),moves:{id:string;before:string;after:string}[]=[];
+ // Multiple selected notes in the same/deep branch share ancestry.
+ // Memoize only fully validated paths, never a partially checked cycle.
+ const validAncestors=new Set<string>(["all"]);
  for(const note of notes){
   if(seen.has(note.id))return undefined;
   seen.add(note.id);
@@ -101,13 +104,14 @@ export function parentFolderMoves(folders:readonly Folder[],notes:readonly {id:s
   // corrupted tree a cycle above the immediate parent is still unsafe.
   const chain=new Set<string>([before]);
   let cursor=after;
-  while(cursor!=="all"){
+  while(!validAncestors.has(cursor)){
    if(chain.has(cursor))return undefined;
    chain.add(cursor);
    const ancestor=byId.get(cursor);
    if(!ancestor)return undefined;
    cursor=folderParent(ancestor);
   }
+  for(const id of chain)validAncestors.add(id);
   moves.push({id:note.id,before,after});
  }
  return moves;
@@ -207,7 +211,7 @@ export function collapseFolderBranch(folders:readonly Folder[],collapsed:Readonl
  * state is changed, and a collapsed/filtered descendant is never focused. */
 export function drawerFolderFocusTarget(rows:readonly Pick<FolderNavigationRow,"folder">[],id:string,key:"ArrowUp"|"ArrowDown"|"Home"|"End"):string|null{
  const index=rows.findIndex(row=>row.folder.id===id);
- if(index<0||!rows.length)return null;
+ if(index<0||!rows.length||!["ArrowUp","ArrowDown","Home","End"].includes(key))return null;
  const next=key==="Home"?0:key==="End"?rows.length-1:key==="ArrowUp"?Math.max(0,index-1):Math.min(rows.length-1,index+1);
  return rows[next].folder.id;
 }

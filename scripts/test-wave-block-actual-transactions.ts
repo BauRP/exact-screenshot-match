@@ -320,3 +320,16 @@ import {history,undo,redo} from "@tiptap/pm/history";
  assert.equal(dispatches,0);
  assert.equal(state.doc,doc);
 }
+
+{
+ const schema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},blockquote:{group:"block",content:"block+"},waveCallout:{group:"block",content:"block+",attrs:{kind:{default:"important"}}},waveFold:{group:"block",content:"block+",attrs:{collapsed:{default:false}}},text:{}}});
+ const p=(text:string)=>schema.nodes.paragraph.create(null,schema.text(text));
+ const callout=schema.nodes.waveCallout.create({kind:"tip"},[p("inside")]);
+ const quote=schema.nodes.blockquote.create(null,[p("before"),callout,p("after")]);
+ const doc=schema.nodes.doc.create(null,[quote,p("outside")]);
+ let state=EditorState.create({schema,doc,selection:NodeSelection.create(doc,0)});
+ let writes=0;
+ const fake={isEditable:true,isDestroyed:false,get state(){return state;},view:{dispatch(tr:any){writes++;state=state.apply(tr);}}} as any;
+ assert.equal(wrapSelectedWaveBlocks(fake,"callout","warning"),false);
+ assert.equal(writes,0);assert.equal(state.doc,doc);
+}

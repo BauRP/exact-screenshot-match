@@ -152,6 +152,7 @@ import {drawerFolderFocusTarget} from "../src/lib/folder-navigation";
  assert.equal(drawerFolderFocusTarget(visible,"d","ArrowDown"),"d");
  assert.equal(drawerFolderFocusTarget(visible,"b","ArrowUp"),null);
  assert.equal(drawerFolderFocusTarget([],"a","Home"),null);
+ assert.equal(drawerFolderFocusTarget(visible,"a","invalid" as any),null);
  assert.ok(home.includes("drawerFolderFocusTarget(drawerRows,folder.id,key)"));
  assert.ok(home.includes('button.scrollIntoView({block:"nearest",inline:"nearest"})'));
 }
@@ -177,4 +178,12 @@ assert.deepEqual(folderNavigationRows(folders,new Set(),"Работа／Прое
   saveDrawerCollapsed(new Set(["a","b"]));
   assert.deepEqual([...readDrawerCollapsed()],["a","b"]);
  }finally{if(previous)Object.defineProperty(globalThis,"window",previous);else Reflect.deleteProperty(globalThis,"window");}
+}
+
+{
+ const deep:Folder[]=[{id:"all",name:"All"},...Array.from({length:1000},(_,i)=>({id:"f"+i,name:"F"+i,parentId:i?"f"+(i-1):"all"}))];
+ const notes=Array.from({length:2000},(_,i)=>({id:"n"+i,folderId:"f999"}));
+ const moves=parentFolderMoves(deep,notes)!;
+ assert.equal(moves.length,2000);assert.ok(moves.every(m=>m.before==="f999"&&m.after==="f998"));
+ assert.equal(parentFolderMoves([...deep,{id:"loop",name:"Loop",parentId:"loop2"},{id:"loop2",name:"Loop 2",parentId:"loop"}],[...notes,{id:"bad",folderId:"loop"}]),undefined);
 }

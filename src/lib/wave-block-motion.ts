@@ -281,7 +281,17 @@ export function wrapSelectedWaveBlocks(editor:Editor,kind:"fold"|"callout",callo
  const {state,view}=editor,{parent,from,to,start,end}=range;
  const moving=parent.content.cut(waveChildOffset(parent,start),waveChildOffset(parent,end));
  if(!moving.childCount||moving.content.some(node=>node.type.name==="wavePageBreak"))return false;
- if(kind==="callout"&&moving.content.some(node=>maxWaveFoldLevels(node)>0||node.type.name==="waveCallout"))return false;
+ if(kind==="callout"){
+  let protectedChild=false;
+  // A quote can itself contain an information box. Apply the existing
+  // no-nested-callout rule throughout the selected subtree, not just
+  // its direct children; preserve the already formatted inner box.
+  moving.descendants(node=>{
+   if(node.type.name==="waveFold"||node.type.name==="waveCallout")protectedChild=true;
+   return !protectedChild;
+  });
+  if(protectedChild)return false;
+ }
  const type=state.schema.nodes[kind==="fold"?"waveFold":"waveCallout"];
  if(!type||!type.validContent(moving))return false;
  const $pos=state.doc.resolve(from);
