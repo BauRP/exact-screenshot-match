@@ -121,3 +121,13 @@ assert.ok(paperAppearance("solid","marginRight","#ffffff").backgroundImage?.incl
 assert.ok(paperAppearance("solid","marginRight","#111827").backgroundImage?.includes("251,113,133"));
 assert.ok(paperAppearance("solid","margin","#ffffff").backgroundImage?.includes("linear-gradient(to right,"));
 assert.equal(paperAppearance("mist","marginRight").backgroundSize,"auto,auto,auto");
+
+for(const input of ["rgb(0,,0,0)","rgb(0,0,0 / 1)","rgb(0 0 0 1)","hsl(0,,0%,0%)","hsl(0 0% 0% 1)","rgba(0,0,0,)","rgb(0 0 0//1)"])
+ assert.equal(validNotePaperColor(input),false,input);
+for(const input of ["rgba(0, 0, 0, .5)","rgb(0 0 0 / 50%)","hsl(0 0% 0% / .5)","hsla(0,0%,0%,.5)"])
+ assert.equal(validNotePaperColor(input),true,input);
+for(const [rule,period] of [["lined",28],["linedFine",20],["linedWide",36],["margin",28],["marginRight",28]] as const){
+ const css=paperAppearance("solid",rule,"#ffffff").backgroundImage??"";
+ assert.ok(css.includes("rgba(66,84,112,.15) "+period+"px)"),rule+" exact line period");
+ assert.ok(!css.includes("transparent "+(period+1)+"px)"),rule+" no accumulated extra pixel");
+}

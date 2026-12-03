@@ -2,6 +2,23 @@
  * Composite translucent colors over a known opaque backdrop (white by
  * default). CSS shorthand, percentage channels and modern rgb are accepted. */
 type RGBA=[number,number,number,number];
+/** CSS has two distinct functional syntaxes: comma-separated legacy
+ * channels, or space-separated channels with optional slash alpha.
+ * Reject mixed or missing separators so saved appearance and actual CSS agree. */
+function paperColorParts(value:string):string[]|undefined{
+ if(value.includes(",")){
+  if(value.includes("/"))return undefined;
+  const parts=value.split(",").map(part=>part.trim());
+  return (parts.length===3||parts.length===4)&&parts.every(part=>part&&!/\s/.test(part))?parts:undefined;
+ }
+ const sections=value.trim().split("/");
+ if(sections.length>2)return undefined;
+ const channels=sections[0].trim().split(/\s+/);
+ if(channels.length!==3||channels.some(part=>!part))return undefined;
+ if(sections.length===1)return channels;
+ const alpha=sections[1].trim();
+ return alpha&&!/\s/.test(alpha)?[...channels,alpha]:undefined;
+}
 function parsePaperColor(value:string):RGBA|undefined{
  const input=value.trim().toLowerCase();
  if(input==="transparent")return [0,0,0,0];
@@ -14,8 +31,8 @@ function parsePaperColor(value:string):RGBA|undefined{
  }
  const hsl=/^hsla?\((.*)\)$/.exec(input);
  if(hsl){
-  const parts=hsl[1].trim().split(/[\s,\/]+/);
-  if(parts.length!==3&&parts.length!==4)return undefined;
+  const parts=paperColorParts(hsl[1]);
+  if(!parts)return undefined;
   const hue=/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))(deg|turn|rad|grad)?$/.exec(parts[0]);
   const percent=(s:string)=>/^(?:\d+(?:\.\d*)?|\.\d+)%$/.test(s)?Number(s.slice(0,-1))/100:NaN;
   const s=percent(parts[1]),l=percent(parts[2]);
@@ -29,8 +46,8 @@ function parsePaperColor(value:string):RGBA|undefined{
  }
  const rgb=/^rgba?\((.*)\)$/.exec(input);
  if(!rgb)return undefined;
- const raw=rgb[1].trim().split(/[\s,\/]+/);
- if(raw.length!==3&&raw.length!==4)return undefined;
+ const raw=paperColorParts(rgb[1]);
+ if(!raw)return undefined;
  const channel=(part:string,max:number)=>{
   if(!/^(?:\d+(?:\.\d*)?|\.\d+)%?$/.test(part))return NaN;
   return part.endsWith("%")?Number(part.slice(0,-1))*max/100:Number(part);

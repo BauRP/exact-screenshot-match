@@ -33,12 +33,14 @@ export function paperAppearance(mood:PaperMood,rule:PaperRule,background?:string
  const dot=dark?"rgba(226,232,240,.34)":"rgba(66,84,112,.22)";
  const marginInk=dark?"rgba(251,113,133,.56)":"rgba(216,79,90,.3)";
  const margin=`linear-gradient(to ${rule==="marginRight"?"left":"right"},transparent 0,transparent 35px,${marginInk} 35px,${marginInk} 37px,transparent 37px)`;
+ // One exact period per row (28/20/36 CSS px), rather than accumulating
+ // an extra pixel on every line. Grid spacing and notebook margins stay unchanged.
+ const ruled=(step:number)=>`repeating-linear-gradient(to bottom,transparent 0,transparent ${step-1}px,${line} ${step-1}px,${line} ${step}px)`;
  const overlay=rule==="margin"||rule==="marginRight"
-  ? margin+`,repeating-linear-gradient(to bottom,transparent 0,transparent 27px,${line} 28px,transparent 29px)`
-  :rule==="lined"
-  ? `repeating-linear-gradient(to bottom,transparent 0,transparent 27px,${line} 28px,transparent 29px)`
-  :rule==="linedFine"?`repeating-linear-gradient(to bottom,transparent 0,transparent 19px,${line} 20px,transparent 21px)`
-  :rule==="linedWide"?`repeating-linear-gradient(to bottom,transparent 0,transparent 35px,${line} 36px,transparent 37px)`
+  ? margin+","+ruled(28)
+  :rule==="lined"?ruled(28)
+  :rule==="linedFine"?ruled(20)
+  :rule==="linedWide"?ruled(36)
   :rule==="grid"||rule==="gridFine"||rule==="gridWide"
   ? `linear-gradient(to right,${line} 1px,transparent 1px),linear-gradient(to bottom,${line} 1px,transparent 1px)`
   :rule==="dots"||rule==="dotsFine"?`radial-gradient(${dot} 1px,transparent 1.3px)`:"";

@@ -72,3 +72,15 @@ assert.ok(native.includes("started=SystemClock.elapsedRealtime()"));
 assert.ok(native.includes("SystemClock.elapsedRealtime()-started<300"));
 assert.ok(native.includes("if(total>MAX_AUDIO_BYTES)"));
 assert.ok(native.includes("if(total!=size)"));
+
+{
+ const webStop=editor.slice(editor.indexOf("rec.onstop=async()=>"),editor.indexOf("rec.onerror=()=>"));
+ assert.ok(webStop.includes("if(imageSessionRef.current)setRecording(false)"),"Unexpected recorder stop resets the visible recording state");
+ assert.ok(webStop.indexOf("stream.getTracks().forEach(t=>t.stop())")<webStop.indexOf("await attachAudio(blob)"),"Release microphone before attachment storage");
+ assert.ok(webStop.includes("chunks.length=0;"));
+ assert.ok(webStop.includes("rec.ondataavailable=null;rec.onerror=null;rec.onstop=null"));
+ assert.ok(!editor.includes("chunksRef"),"Recording buffers must not stay in the editor between recordings");
+ const webError=editor.slice(editor.indexOf("rec.onerror=()=>"),editor.indexOf("rec.start();recorderRef.current=rec"));
+ assert.ok(webError.includes("chunks.length=0"));
+ assert.ok(webError.includes('toast.error("Запись прервана. Не удалось сохранить аудио.")'));
+}

@@ -168,7 +168,6 @@ function EditorPage() {
   const [startingAudio,setStartingAudio]=useState(false);
   const startingAudioRef=useRef(false);
   const discardingRef=useRef(false);
-  const chunksRef = useRef<Blob[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
   // Recording is not committed to the note until the binary is safely stored.
   const recordingWriteRef = useRef<Promise<void> | null>(null);
@@ -978,14 +977,32 @@ function EditorPage() {
       const rec=new MediaRecorder(stream);
       recordingWriteRef.current=new Promise<void>((resolve,reject)=>{settleRecordingRef.current={resolve,reject};});
       void recordingWriteRef.current.catch(()=>undefined);
-      chunksRef.current=[];
-      rec.ondataavailable=ev=>{if(ev.data.size)chunksRef.current.push(ev.data);};
+      // Buffers belong to this recorder only, not to the editor lifetime.
+      const chunks:Blob[]=[];
+      rec.ondataavailable=ev=>{if(ev.data.size)chunks.push(ev.data);};
       rec.onstop=async()=>{
-        try {await attachAudio(new Blob(chunksRef.current,{type:rec.mimeType||"audio/webm"}));settleRecordingRef.current?.resolve();}
-        catch(err){settleRecordingRef.current?.reject(err);if(imageSessionRef.current)alert("Не удалось сохранить аудио");}
-        finally{recordingWriteRef.current=null;settleRecordingRef.current=null;stream.getTracks().forEach(t=>t.stop());streamRef.current=null;recorderRef.current=null;}
+        // Android/browser can end the stream independently of the Stop button.
+        // Release the microphone before awaiting a potentially slow disk write.
+        rec.ondataavailable=null;rec.onerror=null;rec.onstop=null;
+        if(imageSessionRef.current)setRecording(false);
+        stream.getTracks().forEach(t=>t.stop());
+        if(streamRef.current===stream)streamRef.current=null;
+        if(recorderRef.current===rec)recorderRef.current=null;
+        try{
+          const blob=new Blob(chunks,{type:rec.mimeType||"audio/webm"});
+          chunks.length=0;
+          await attachAudio(blob);settleRecordingRef.current?.resolve();
+        }catch(err){settleRecordingRef.current?.reject(err);if(imageSessionRef.current)alert("Не удалось сохранить аудио");}
+        finally{chunks.length=0;recordingWriteRef.current=null;settleRecordingRef.current=null;}
       };
-      rec.onerror=()=>{rec.onstop=null;recorderRef.current=null;settleRecordingRef.current?.reject(new Error("Ошибка аудиозаписи"));recordingWriteRef.current=null;settleRecordingRef.current=null;stream.getTracks().forEach(t=>t.stop());streamRef.current=null;setRecording(false);};
+      rec.onerror=()=>{
+        rec.onstop=null;recorderRef.current=null;
+        rec.ondataavailable=null;rec.onerror=null;chunks.length=0;
+        settleRecordingRef.current?.reject(new Error("Ошибка аудиозаписи"));
+        recordingWriteRef.current=null;settleRecordingRef.current=null;
+        stream.getTracks().forEach(t=>t.stop());streamRef.current=null;
+        if(imageSessionRef.current){setRecording(false);toast.error("Запись прервана. Не удалось сохранить аудио.");}
+      };
       rec.start();recorderRef.current=rec;recordingStartedAt.current=performance.now();setRecording(true);
     }catch(err){
       acquired?.getTracks().forEach(track=>track.stop());
