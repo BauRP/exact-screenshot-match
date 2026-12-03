@@ -437,7 +437,18 @@ function EditorPage() {
       if (attrs.color) setCurrentColor(attrs.color);
       scheduleTick();
     },
-    onTransaction: () => scheduleTick(),
+    onTransaction: ({editor,transaction}) => {
+      // Mark-only transactions keep positions intact. Refresh the cached
+      // snapshot so successive formatting actions on one range still work.
+      const saved=selectionRef.current,selection=editor.state.selection;
+      if(transaction.docChanged&&saved&&saved.doc===transaction.before&&
+         saved.from===selection.from&&saved.to===selection.to){
+        let positional=false;
+        for(const map of transaction.mapping.maps)map.forEach(()=>{positional=true;});
+        if(!positional)selectionRef.current={...saved,doc:editor.state.doc};
+      }
+      scheduleTick();
+    },
   });
 
 
@@ -874,9 +885,13 @@ function EditorPage() {
    * fragment; a collapsed cursor sets a stored mark for the next typed text.
    */
   const scoped = () => {
-    if (!editor) return null;
+    if (!editor||editor.isDestroyed||!editor.isEditable) return null;
     const saved = selectionRef.current;
     const size = editor.state.doc.content.size;
+    if(saved&&(saved.doc!==editor.state.doc||saved.from<0||saved.to>size||saved.from>saved.to)){
+      toast("Выделение изменилось. Выделите текст ещё раз");
+      return null;
+    }
     const chain = editor.chain().focus(undefined, { scrollIntoView: false });
     // Never restore numeric positions belonging to an older document.
     if (saved && saved.doc === editor.state.doc && saved.from >= 0 && saved.to <= size) {
@@ -898,8 +913,7 @@ function EditorPage() {
   };
 
   const applyFontSize = (s: number) => {
-    scoped()?.setFontSize(`${s}px`).run();
-    setCurrentFontSize(s);
+    if(scoped()?.setFontSize(`${s}px`).run())setCurrentFontSize(s);
   };
 
   const localizedFolderName = (f: Folder) => {
@@ -2128,8 +2142,7 @@ function EditorPage() {
                       key={f.value}
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => {
-                        scoped()?.setFontFamily(f.value).run();
-                        setCurrentFontFamily(f.value);
+                        if(scoped()?.setFontFamily(f.value).run())setCurrentFontFamily(f.value);
                       }}
                       style={{ fontFamily: f.value }}
                       className={`rounded-lg px-3 py-2 text-left text-base hover:bg-secondary ${
@@ -2175,8 +2188,7 @@ function EditorPage() {
                   colors={PALETTE}
                   value={currentColor}
                   onChange={(c) => {
-                    scoped()?.setColor(c).run();
-                    setCurrentColor(c);
+                    if(scoped()?.setColor(c).run())setCurrentColor(c);
                   }}
                 />
               </ToolbarPopover>

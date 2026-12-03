@@ -331,6 +331,7 @@ export function splitPageAtCaret(editor:Editor,measuredPosition?:number,automati
  // Splitting at a boundary creates an unexpected blank page. Use the
  // explicit "before" / "after" actions instead.
  if(offset<=0||offset>=paragraph.content.size)return false;
+ if(measuredPosition!==undefined&&!measuredParagraphBoundaryFilter(paragraph)?.(offset))return false;
  const divider=schema.nodes.wavePageBreak;
  if(!divider)return false;
  // ProseMirror positions count UTF-16 units. A programmatic selection
@@ -721,9 +722,8 @@ function planLongParagraphCuts(editor:Editor,block:MeasuredWaveBlock,height:numb
  if(!Number.isFinite(available)||available<100)return null;
  const text=node.textBetween(0,node.content.size,"","\n");
  if(!text||text.length!==node.content.size||text.length>100000)return null;
- let protectedContent=false;
- node.forEach(child=>{if((!child.isText&&child.type.name!=="hardBreak")||child.marks.some(mark=>mark.type.name==="waveTape"||mark.type.name==="code"||mark.type.spec.code))protectedContent=true;});
- if(protectedContent)return null;
+ const allowed=measuredParagraphBoundaryFilter(node);
+ if(!allowed)return null;
  const at=(offset:number)=>editor.view.coordsAtPos(pos+1+offset,1);
  const result:MeasuredPageEdit[]=[];
  let offset=0,top=measuredTop;
@@ -732,7 +732,7 @@ function planLongParagraphCuts(editor:Editor,block:MeasuredWaveBlock,height:numb
    if(result.length>=budget)return null;
    const first=at(offset),line=Math.max(12,first.bottom-first.top);
    if(!Number.isFinite(line)||line>=available)return null;
-   const cut=measuredParagraphOffset(text.slice(offset),top+available-line,n=>at(offset+n).top);
+   const cut=measuredParagraphOffset(text.slice(offset),top+available-line,n=>at(offset+n).top,n=>allowed(offset+n));
    if(cut===null||cut<=0||offset+cut>=text.length)return null;
    const next=offset+cut,nextTop=at(next).top;
    if(!Number.isFinite(nextTop)||nextTop<=top||nextTop>top+available)return null;
@@ -885,9 +885,37 @@ export function isLivePageInput(inputType:string,isComposing:boolean):boolean{
  return !isComposing&&["insertText","insertParagraph","insertLineBreak","insertFromComposition"].includes(inputType);
 }
 
+/** Retain the identity of each continuous protected inline run. A paragraph
+ * with some Tape/code may still continue at an ordinary boundary OUTSIDE it.
+ * Unknown inline atoms remain indivisible; never interpret their text as
+ * document offsets. Adjacent protected fragments are conservatively joined. */
+export function measuredParagraphBoundaryFilter(para:PMNode):((offset:number)=>boolean)|null{
+ const spans:{from:number;to:number}[]=[];
+ let unsupported=false;
+ para.forEach((child,offset)=>{
+  if(!child.isText&&child.type.name!=="hardBreak"){unsupported=true;return;}
+  if(!child.marks.some(mark=>mark.type.name==="waveTape"||mark.type.name==="code"||mark.type.spec.code))return;
+  const to=offset+child.nodeSize,last=spans[spans.length-1];
+  if(last&&last.to===offset)last.to=to;
+  else spans.push({from:offset,to});
+ });
+ if(unsupported)return null;
+ return offset=>{
+  if(!Number.isSafeInteger(offset)||offset<=0||offset>=para.content.size)return false;
+  let lo=0,hi=spans.length-1;
+  while(lo<=hi){
+   const mid=(lo+hi)>>1,span=spans[mid];
+   if(offset<=span.from)hi=mid-1;
+   else if(offset>=span.to)lo=mid+1;
+   else return false;
+  }
+  return true;
+ };
+}
+
 /** Find a word boundary on the last fitting line. Measure only bounded
  * ordinary text; never split inside a word, atom, concealed answer or code. */
-export function measuredParagraphOffset(text:string,limitY:number,topAt:(offset:number)=>number):number|null{
+export function measuredParagraphOffset(text:string,limitY:number,topAt:(offset:number)=>number,allowed:(offset:number)=>boolean=()=>true):number|null{
  if(!text||text.length>100000||!Number.isFinite(limitY))return null;
  const firstText=text.search(/\S/u),lastText=text.trimEnd().length;
  if(firstText<0)return null;
@@ -895,7 +923,10 @@ export function measuredParagraphOffset(text:string,limitY:number,topAt:(offset:
  for(const match of text.matchAll(/\s+/gu)){
   const offset=(match.index??0)+match[0].length;
   // Leading/trailing whitespace alone must not become a new page.
-  if(offset>firstText&&offset<lastText)boundaries.add(offset);
+  // NBSP, figure space and narrow NBSP must retain their no-break meaning.
+  // Do not detach a combining mark or joiner from the preceding character.
+  if(offset>firstText&&offset<lastText&&!/[\u00A0\u2007\u202F]$/u.test(match[0])&&
+     !/^[\p{M}\u200D\uFE0E\uFE0F]/u.test(text.slice(offset)))boundaries.add(offset);
  }
  // East Asian scripts may wrap without spaces. Only allow adjacent CJK
  // letters or precomposed Hangul syllables, not decomposed Jamo, marks,
@@ -907,7 +938,7 @@ export function measuredParagraphOffset(text:string,limitY:number,topAt:(offset:
   if(position>firstText&&position<lastText&&cjk.test(previous)&&cjk.test(character)&&letter.test(previous)&&letter.test(character))boundaries.add(position);
   position+=character.length;previous=character;
  }
- const offsets=[...boundaries].sort((a,b)=>a-b);
+ const offsets=[...boundaries].filter(allowed).sort((a,b)=>a-b);
  let low=0,high=offsets.length-1,best:number|null=null;
  while(low<=high){
   const mid=(low+high)>>1,y=topAt(offsets[mid]);
@@ -925,7 +956,7 @@ function splitNestedWaveParagraph(editor:Editor,position:number,automatic:boolea
  if(!divider||depth<2||depth>8||!at.sameParent(selection.$from)||at.parent.type.name!=="paragraph"||
     at.parentOffset<=0||at.parentOffset>=at.parent.content.size)return false;
  for(let d=1;d<depth;d++)if(!["blockquote","waveCallout"].includes(at.node(d).type.name))return false;
- if(!canSplit(doc,position,depth))return false;
+ if(!measuredParagraphBoundaryFilter(at.parent)?.(at.parentOffset)||!canSplit(doc,position,depth))return false;
  const start=at.before(1),tr=closeHistory(state.tr).split(position,depth);
  const left=tr.doc.nodeAt(start);
  if(!left)return false;
@@ -957,9 +988,8 @@ export function splitOversizedWaveParagraph(editor:Editor,automatic=false):boole
  // measured text without converting it to a literal newline in the document.
  const text=para.textBetween(0,para.content.size,"","\n");
  if(para.content.size!==text.length)return false;
- let protectedContent=false;
- para.forEach(node=>{if((!node.isText&&node.type.name!=="hardBreak")||node.marks.some(mark=>mark.type.name==="waveTape"||mark.type.name==="code"||mark.type.spec.code))protectedContent=true;});
- if(protectedContent)return false;
+ const allowed=measuredParagraphBoundaryFilter(para);
+ if(!allowed)return false;
  const element=view.nodeDOM(from),width=view.dom.clientWidth;
  if(!element||element.nodeType!==1||!Number.isFinite(width)||width<100||width>10000)return false;
  const rect=(element as Element).getBoundingClientRect(),height=width*297/210;
@@ -982,7 +1012,7 @@ export function splitOversizedWaveParagraph(editor:Editor,automatic=false):boole
   // Reserve one line at the lower edge, using actual caret bounds rather
   // than guessing character width. Choose a boundary in the same paragraph.
   const first=view.coordsAtPos(from+1),lineHeight=Math.max(12,first.bottom-first.top);
-  const offset=measuredParagraphOffset(text,sheetTop+height-lineHeight,n=>view.coordsAtPos(from+1+n,1).top);
+  const offset=measuredParagraphOffset(text,sheetTop+height-lineHeight,n=>view.coordsAtPos(from+1+n,1).top,allowed);
   if(offset===null||editor.state.doc!==doc)return false;
   return depth===1?splitPageAtCaret(editor,from+1+offset,automatic):splitNestedWaveParagraph(editor,from+1+offset,automatic);
  }catch{return false;}
@@ -1220,16 +1250,15 @@ function refillAutoPageParagraph(editor:Editor,right:PageRange,boundary:PMNode,s
  if(para?.type.name!=="paragraph"||!Number.isFinite(sheetTop)||!Number.isFinite(height)||height<=0)return false;
  const text=para.textBetween(0,para.content.size,"","\n");
  if(text.length!==para.content.size)return false;
- let protectedContent=false;
- para.forEach(node=>{if((!node.isText&&node.type.name!=="hardBreak")||node.marks.some(mark=>mark.type.name==="waveTape"||mark.type.name==="code"||mark.type.spec.code))protectedContent=true;});
- if(protectedContent)return false;
+ const allowed=measuredParagraphBoundaryFilter(para);
+ if(!allowed)return false;
  const element=view.nodeDOM(from);
  if(!element||element.nodeType!==1)return false;
  const rect=(element as Element).getBoundingClientRect();
  if(!Number.isFinite(rect.top)||!Number.isFinite(rect.bottom)||rect.top<sheetTop||rect.top>=sheetTop+height||rect.bottom<=sheetTop+height)return false;
  try{
   const first=view.coordsAtPos(from+1),lineHeight=Math.max(12,first.bottom-first.top);
-  const offset=measuredParagraphOffset(text,sheetTop+height-lineHeight,n=>view.coordsAtPos(from+1+n,1).top);
+  const offset=measuredParagraphOffset(text,sheetTop+height-lineHeight,n=>view.coordsAtPos(from+1+n,1).top,allowed);
   if(offset===null||view.state.doc!==doc||editor.state.doc!==doc)return false;
   if(depth>1||rootFrom!==right.start+boundary.nodeSize){
    const position=from+1+offset;

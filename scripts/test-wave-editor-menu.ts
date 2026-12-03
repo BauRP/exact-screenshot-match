@@ -23,3 +23,7 @@ console.log("Compact selected actions and Android list continuation wiring verif
 
 assert.ok(editor.includes("saved.doc === editor.state.doc"),"Toolbar ranges must belong to the current document");
 assert.ok(editor.includes("selectionRef.current = { from, to, doc: editor.state.doc }"));
+
+assert.ok(editor.includes('saved.doc!==editor.state.doc||saved.from<0||saved.to>size||saved.from>saved.to'),"Stale formatting range must fail closed");
+assert.ok(editor.includes('transaction.docChanged&&saved&&saved.doc===transaction.before'),"Mark-only edits refresh the range snapshot");
+assert.ok(editor.includes('if(!positional)selectionRef.current={...saved,doc:editor.state.doc}'));

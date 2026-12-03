@@ -1113,3 +1113,40 @@ for(const nested of [false,true]){
  assert.equal(undo(st,tr=>{st=st.apply(tr);}),true);
  assert.ok(st.doc.eq(original));
 }
+
+
+// Page boundaries may surround but must never divide a continuous
+// concealed answer or inline code, even when its visual marks change.
+import {measuredParagraphBoundaryFilter} from "../src/lib/wave-page-actions";
+{
+ const protectedSchema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},wavePageBreak:{group:"block",atom:true,attrs:{label:{default:""},autoLayout:{default:false}}},text:{group:"inline"}},marks:{waveTape:{},strong:{},code:{code:true}}});
+ const tape=protectedSchema.marks.waveTape.create(),bold=protectedSchema.marks.strong.create(),code=protectedSchema.marks.code.create();
+ const para=protectedSchema.nodes.paragraph.create(null,[
+  protectedSchema.text("lead "),protectedSchema.text("secret ",[tape]),protectedSchema.text("answer ",[tape,bold]),protectedSchema.text("tail words end")
+ ]);
+ const allowed=measuredParagraphBoundaryFilter(para)!;
+ assert.ok(allowed(5));assert.equal(allowed(12),false);assert.ok(allowed(19));
+ assert.equal(measuredParagraphOffset(para.textContent,15,n=>n,allowed),5);
+ assert.equal(measuredParagraphOffset(para.textContent,19,n=>n,allowed),19);
+ const codePara=protectedSchema.nodes.paragraph.create(null,[protectedSchema.text("before "),protectedSchema.text("one two ",[code]),protectedSchema.text("after words")]);
+ const codeAllowed=measuredParagraphBoundaryFilter(codePara)!;
+ assert.equal(measuredParagraphOffset(codePara.textContent,13,n=>n,codeAllowed),7);
+ assert.equal(codeAllowed(11),false);assert.equal(codeAllowed(15),true);
+ const original=protectedSchema.nodes.doc.create(null,[para]);
+ let st=EditorState.create({schema:protectedSchema,doc:original,selection:TextSelection.create(original,para.nodeSize-1),plugins:[history()]});
+ const fake={isEditable:true,isDestroyed:false,get state(){return st;},view:{get state(){return st;},composing:false,dom:{clientWidth:210},nodeDOM(pos:number){return pos===0?{nodeType:1,getBoundingClientRect:()=>({top:0,bottom:660,width:210,height:660})}:null;},coordsAtPos(pos:number){const top=(pos-1)*20;return {top,bottom:top+15};},dispatch(tr:any){st=st.apply(tr);}}} as any;
+ assert.equal(splitPageAtCaret(fake,13,true),false,"Measured cuts cannot divide a Tape answer");
+ assert.deepEqual(splitWavePageByMeasuredHeight(fake,"page",true),{added:2,oversized:0});
+ assert.equal(st.doc.child(0).textContent,"lead ");
+ assert.ok(st.doc.child(2).content.eq(para.content.cut(5,19)));
+ assert.equal(st.doc.child(4).textContent,"tail words end");
+ assert.equal(st.doc.child(1).attrs.autoLayout,true);
+ assert.equal(st.doc.child(3).attrs.autoLayout,true);
+ assert.equal(st.selection.$from.parentOffset,14);
+ assert.equal(st.doc.textContent,original.textContent);
+ assert.equal(undo(st,tr=>{st=st.apply(tr);}),true);
+ assert.ok(st.doc.eq(original));
+}
+assert.equal(measuredParagraphOffset("one\u00a0two three",5,n=>n),null);
+assert.equal(measuredParagraphOffset("one two\u202fthree",100,n=>n),4);
+assert.equal(measuredParagraphOffset("a \u0301b c",2,n=>n),null);
