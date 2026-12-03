@@ -256,6 +256,22 @@ export async function withWaveShareCache<T>(write:()=>Promise<T>,handoff:(value:
  try{const output=await write();await handoff(output);}
  catch(error){try{await cleanup();}catch{/* original failure wins */}throw error;}
 }
+/** Release failed browser downloads immediately; successful downloads
+ * retain the existing 60-second URL lifetime. */
+export async function withWaveDownloadUrl(blob:Blob,name:string):Promise<void>{
+ const url=URL.createObjectURL(blob);
+ let anchor:HTMLAnchorElement|undefined;
+ let handedOff=false;
+ try{
+  anchor=document.createElement("a");anchor.href=url;anchor.download=name;
+  document.body.append(anchor);anchor.click();handedOff=true;
+ }finally{
+  try{anchor?.remove();}finally{
+   if(handedOff)setTimeout(()=>URL.revokeObjectURL(url),60000);
+   else URL.revokeObjectURL(url);
+  }
+ }
+}
 async function shareWaveBlob(blob:Blob,name:string,title:string,control?:WaveShareControl):Promise<void>{
  control?.checkpoint();
  const {Capacitor}=await import("@capacitor/core");
