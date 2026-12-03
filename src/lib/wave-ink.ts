@@ -334,14 +334,43 @@ function inkGroupIndices(strokes:readonly InkStroke[],indices:readonly number[])
  const sorted=[...new Set(indices)].sort((a,b)=>a-b);
  return sorted.length===indices.length&&sorted.every(i=>Number.isSafeInteger(i)&&i>=0&&i<strokes.length)?sorted:null;
 }
-export function prepareInkGroupTranslation(strokes:readonly InkStroke[],indices:readonly number[],dx:number,dy:number):{strokes:InkStroke[];encoded:string}|null{
+/** Geometry-only preview; serialize once at the end of a pointer gesture. */
+export function moveInkGroupAt(strokes:readonly InkStroke[],indices:readonly number[],dx:number,dy:number):InkStroke[]|null{
  const selected=inkGroupIndices(strokes,indices);
  if(!selected)return null;
  const moved=translateInkStrokes(selected.map(i=>strokes[i]),dx,dy);
  if(!moved)return null;
  const next=[...strokes];
  selected.forEach((index,i)=>{next[index]=moved[i];});
+ return next;
+}
+export function prepareInkGroupTranslation(strokes:readonly InkStroke[],indices:readonly number[],dx:number,dy:number):{strokes:InkStroke[];encoded:string}|null{
+ const next=moveInkGroupAt(strokes,indices,dx,dy);
+ if(!next)return null;
  try{return {strokes:next,encoded:serializeInk(next)};}catch{return null;}
+}
+
+/** Reorder a group without changing its internal paint order or the order
+ * of other strokes. Return the new indices only after encoding succeeds. */
+export function prepareInkGroupLayerMove(strokes:readonly InkStroke[],indices:readonly number[],move:InkLayerMove):{strokes:InkStroke[];encoded:string;indices:number[]}|null{
+ const selected=inkGroupIndices(strokes,indices);
+ if(!selected)return null;
+ const chosen=new Set(selected);
+ let order=strokes.map((_,i)=>i);
+ if(move==="front"||move==="back"){
+  const others=order.filter(i=>!chosen.has(i));
+  order=move==="front"?[...others,...selected]:[...selected,...others];
+ }else if(move==="forward"){
+  for(let i=order.length-2;i>=0;i--)if(chosen.has(order[i])&&!chosen.has(order[i+1]))
+   [order[i],order[i+1]]=[order[i+1],order[i]];
+ }else if(move==="backward"){
+  for(let i=1;i<order.length;i++)if(chosen.has(order[i])&&!chosen.has(order[i-1]))
+   [order[i],order[i-1]]=[order[i-1],order[i]];
+ }else return null;
+ if(order.every((original,i)=>original===i))return null;
+ const next=order.map(i=>strokes[i]);
+ const newIndices=order.flatMap((original,i)=>chosen.has(original)?[i]:[]);
+ try{return {strokes:next,encoded:serializeInk(next),indices:newIndices};}catch{return null;}
 }
 export function prepareInkGroupScale(strokes:readonly InkStroke[],indices:readonly number[],factor:number):{strokes:InkStroke[];encoded:string}|null{
  const selected=inkGroupIndices(strokes,indices);

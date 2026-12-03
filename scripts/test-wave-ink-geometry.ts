@@ -329,7 +329,7 @@ assert.deepEqual(parseInk(localTurn.encoded),localTurn.strokes);
 assert.ok(canvas.includes("prepareInkTransform(current.current,operation,indices,true)"));
 
 
-import {prepareInkGroupTranslation,prepareInkGroupScale,prepareInkGroupDuplicate,prepareInkGroupRemoval,prepareInkGroupStyle} from "../src/lib/wave-ink";
+import {moveInkGroupAt,prepareInkGroupLayerMove,prepareInkGroupTranslation,prepareInkGroupScale,prepareInkGroupDuplicate,prepareInkGroupRemoval,prepareInkGroupStyle} from "../src/lib/wave-ink";
 const groupA:InkStroke={...line,points:[[100,200],[200,300]]};
 const groupB:InkStroke={...line,points:[[300,200],[400,300]]};
 const untouched:InkStroke={...line,points:[[700,700],[800,800]]};
@@ -372,3 +372,34 @@ assert.ok(canvas.includes("prepareInkGroupDuplicate(current.current,selectedGrou
 assert.ok(canvas.includes("prepareInkGroupRemoval(current.current,selectedGroup)"));
 assert.ok(canvas.includes("prepareInkGroupStyle(current.current,selectedGroup,patch)"));
 assert.ok(canvas.includes("Выбрать несколько"));
+
+ // Group dragging uses a fixed original snapshot, shared bounds and one commit.
+ const dragPreview=moveInkGroupAt(group,[2,0],900,-900)!;
+ assert.deepEqual(dragPreview[0].points,[[700,0],[800,100]]);
+ assert.deepEqual(dragPreview[2].points,[[900,0],[1000,100]]);
+ assert.equal(dragPreview[1],untouched);
+ assert.deepEqual(moveInkGroupAt(group,[0,2],20,30),groupMove.strokes);
+ assert.equal(moveInkGroupAt(group,[0,2],0,0),null);
+ assert.equal(moveInkGroupAt(group,[0,0],20,30),null);
+ assert.deepEqual(group,[groupA,untouched,groupB]);
+ const layers=[groupA,untouched,groupB,line];
+ const toFront=prepareInkGroupLayerMove(layers,[2,0],"front")!;
+ assert.deepEqual(toFront.strokes,[untouched,line,groupA,groupB]);
+ assert.deepEqual(toFront.indices,[2,3]);
+ const toBack=prepareInkGroupLayerMove(layers,[0,2],"back")!;
+ assert.deepEqual(toBack.strokes,[groupA,groupB,untouched,line]);
+ assert.deepEqual(toBack.indices,[0,1]);
+ const forward=prepareInkGroupLayerMove(layers,[0,2],"forward")!;
+ assert.deepEqual(forward.strokes,[untouched,groupA,line,groupB]);
+ assert.deepEqual(forward.indices,[1,3]);
+ const backward=prepareInkGroupLayerMove(forward.strokes,forward.indices,"backward")!;
+ assert.deepEqual(backward.strokes,layers);
+ assert.deepEqual(backward.indices,[0,2]);
+ for(const result of [toFront,toBack,forward,backward])assert.deepEqual(parseInk(result.encoded),result.strokes);
+ assert.equal(prepareInkGroupLayerMove(layers,[0,1,2,3],"front"),null);
+ assert.equal(prepareInkGroupLayerMove(layers,[0,0],"back"),null);
+ assert.equal(prepareInkGroupLayerMove(layers,[2,3],"front"),null);
+ assert.ok(canvas.includes("moveInkGroupAt(before.strokes,drag.group"));
+ assert.ok(canvas.includes("Math.hypot(e.clientX-start[0],e.clientY-start[1])<4"));
+ assert.ok(canvas.includes("finishedDrag?.group&&!finishedDrag.dragged"));
+ assert.ok(canvas.includes("prepareInkGroupLayerMove(current.current,selectedGroup,move)"));

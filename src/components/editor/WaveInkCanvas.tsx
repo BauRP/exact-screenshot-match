@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from "react";
 import type {PointerEvent as ReactPointerEvent} from "react";
-import {appendInkPoint,arrowInkPoints,ellipseInkPoints,inkStrokeAt,inkStrokeIndicesAlong,parseInk,serializeInk,prepareInkTransform,prepareInkStyle,prepareInkLayerMove,prepareInkScale,type InkLayerMove,prepareInkGroupTranslation,prepareInkGroupScale,prepareInkGroupDuplicate,prepareInkGroupRemoval,prepareInkGroupStyle,moveInkStrokeAt,translateInkStrokes,duplicateInkStrokeAt,type InkTransform,type InkPoint,type InkStroke} from "@/lib/wave-ink";
+import {appendInkPoint,arrowInkPoints,ellipseInkPoints,inkStrokeAt,inkStrokeIndicesAlong,parseInk,serializeInk,prepareInkTransform,prepareInkStyle,prepareInkLayerMove,prepareInkScale,type InkLayerMove,prepareInkGroupTranslation,moveInkGroupAt,prepareInkGroupLayerMove,prepareInkGroupScale,prepareInkGroupDuplicate,prepareInkGroupRemoval,prepareInkGroupStyle,moveInkStrokeAt,translateInkStrokes,duplicateInkStrokeAt,type InkTransform,type InkPoint,type InkStroke} from "@/lib/wave-ink";
 type InkTool="select"|"pen"|"marker"|"line"|"arrow"|"rectangle"|"ellipse"|"eraser";
 
 /** Per-drawing undo/redo also works for ink layered over a photograph. */
@@ -22,7 +22,7 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
  const gestureBefore=useRef<{strokes:InkStroke[];past:InkStroke[][];future:InkStroke[][]}|null>(null);
  const lastEraserPoint=useRef<InkPoint|null>(null);
  const shapeStart=useRef<InkPoint|null>(null);
- const selectedDrag=useRef<{index:number;start:InkPoint}|null>(null);
+ const selectedDrag=useRef<{index:number;start:InkPoint;group?:number[];clientStart?:InkPoint;dragged?:boolean}|null>(null);
  const mode=useRef<InkTool>("pen");
  const lastEmitted=useRef<string|null>(null);
  const [tool,setTool]=useState<InkTool>("pen");
@@ -122,22 +122,32 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
    e.preventDefault();e.stopPropagation();
    const index=inkStrokeAt(current.current,position(e),28);
    if(selectedGroup!==null){
-    if(index>=0)setSelectedGroup(previous=>previous===null?null:
-     previous.includes(index)?previous.filter(i=>i!==index):[...previous,index].sort((a,b)=>a-b));
+    if(index<0)return;
+    if(!selectedGroup.includes(index)){
+     setSelectedGroup(previous=>previous===null?null:[...previous,index].sort((a,b)=>a-b));
+     return;
+    }
+    // A tap on an already selected line removes it; a deliberate drag moves
+    // the entire group. Keep the selected indices fixed for the gesture.
+    try{e.currentTarget.setPointerCapture(e.pointerId);}catch{return;}
+    gesture.current=e.pointerId;gestureChanged.current=false;mode.current="select";
+    gestureBefore.current={strokes:current.current,past:past.current,future:future.current};
+    selectedDrag.current={index,start:position(e),group:[...selectedGroup],clientStart:[e.clientX,e.clientY],dragged:false};
     return;
    }
    setSelectedStroke(index>=0?index:null);
    if(index<0)return;
+   try{e.currentTarget.setPointerCapture(e.pointerId);}catch{return;}
    gesture.current=e.pointerId;gestureChanged.current=false;mode.current="select";
    gestureBefore.current={strokes:current.current,past:past.current,future:future.current};
    selectedDrag.current={index,start:position(e)};
-   e.currentTarget.setPointerCapture(e.pointerId);
    return;
   }
   setSelectedStroke(null);
-  e.preventDefault();gesture.current=e.pointerId;gestureChanged.current=false;mode.current=tool;
+  e.preventDefault();
+  try{e.currentTarget.setPointerCapture(e.pointerId);}catch{return;}
+  gesture.current=e.pointerId;gestureChanged.current=false;mode.current=tool;
   gestureBefore.current={strokes:current.current,past:past.current,future:future.current};
-  e.currentTarget.setPointerCapture(e.pointerId);
   const point=position(e);
   lastEraserPoint.current=point;
   shapeStart.current=point;
@@ -153,7 +163,14 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
   if(mode.current==="select"){
    const drag=selectedDrag.current,before=gestureBefore.current;
    if(!drag||!before)return;
-   const next=moveInkStrokeAt(before.strokes,drag.index,point[0]-drag.start[0],point[1]-drag.start[1]);
+   if(drag.group&&!drag.dragged){
+    const start=drag.clientStart;
+    if(!start||Math.hypot(e.clientX-start[0],e.clientY-start[1])<4)return;
+    drag.dragged=true;
+   }
+   const next=drag.group
+    ?moveInkGroupAt(before.strokes,drag.group,point[0]-drag.start[0],point[1]-drag.start[1])
+    :moveInkStrokeAt(before.strokes,drag.index,point[0]-drag.start[0],point[1]-drag.start[1]);
    if(next){markChanged();replace(next);}
    else if(gestureChanged.current)replace(before.strokes);
    return;
@@ -196,7 +213,12 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
   // Android can deliver the final coordinate only on pointerup (especially
   // for quick strokes and eraser swipes). Apply that segment before saving.
   move(e);
-  e.preventDefault();gesture.current=null;lastEraserPoint.current=null;shapeStart.current=null;selectedDrag.current=null;
+  e.preventDefault();gesture.current=null;
+  const finishedDrag=selectedDrag.current;
+  if(finishedDrag?.group&&!finishedDrag.dragged){
+   setSelectedGroup(previous=>previous===null?null:previous.filter(i=>i!==finishedDrag.index));
+  }
+  lastEraserPoint.current=null;shapeStart.current=null;selectedDrag.current=null;
   const before=gestureBefore.current;
   if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);
   if(before&&gestureChanged.current&&current.current===before.strokes){
@@ -307,6 +329,11 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
    const prepared=prepareInkLayerMove(current.current,selectedStroke,move);
    if(prepared)commitEdit(prepared.strokes,prepared.index,prepared.encoded);
  };
+ const moveGroupLayer=(move:InkLayerMove)=>{
+   if(!editable||!active||gesture.current!==null||tool!=="select"||selectedGroup===null)return;
+   const prepared=prepareInkGroupLayerMove(current.current,selectedGroup,move);
+   if(prepared&&commitEdit(prepared.strokes,null,prepared.encoded))setSelectedGroup(prepared.indices);
+ };
  const chooseInkTool=(next:InkTool)=>{
    if(gesture.current!==null)return;
    setTool(next);
@@ -412,8 +439,14 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
          {selectedGroup===null?"Выбрать несколько":"Одиночный выбор"}</button>
        {selectedGroup!==null&&<>
          <span aria-live="polite" className="text-xs">Выбрано: {selectedGroup.length}</span>
-         <button type="button" className="rounded-lg border px-2 py-1 text-xs" onClick={()=>setSelectedGroup(current.current.map((_,i)=>i))}>Все линии</button>
-         <button type="button" className="rounded-lg border px-2 py-1 text-xs" onClick={()=>setSelectedGroup([])}>Снять выбор</button>
+         <button type="button" className="rounded-lg border px-2 py-1 text-xs" onClick={()=>{if(gesture.current===null)setSelectedGroup(current.current.map((_,i)=>i));}}>Все линии</button>
+         <button type="button" className="rounded-lg border px-2 py-1 text-xs" onClick={()=>{if(gesture.current===null)setSelectedGroup([]);}}>Снять выбор</button>
+         <span className="text-xs text-muted-foreground">Касание — выбор, перетаскивание — движение группы</span>
+         {([{move:"back",label:"Группу на задний план",text:"⇤"},{move:"backward",label:"Группу на слой назад",text:"←"},
+            {move:"forward",label:"Группу на слой вперёд",text:"→"},{move:"front",label:"Группу на передний план",text:"⇥"}] as const).map(option=>
+           <button key={option.move} type="button" aria-label={option.label} title={option.label}
+             disabled={groupEmpty||selectedGroup.length===strokes.length}
+             onClick={()=>moveGroupLayer(option.move)} className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">{option.text}</button>)}
        </>}
      </div>}
      {tool==="select"&&selectedGroup===null&&strokes.length>0&&<div role="group" aria-label="Слои рисунка" className="flex flex-wrap items-center gap-1">
