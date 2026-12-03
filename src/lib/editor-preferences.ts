@@ -40,6 +40,9 @@ export type EditorPreferences={
 };
 const KEY="wave.editor.preferences.v1";
 let volatilePreferences:EditorPreferences|undefined;
+// Retain the last successfully read or saved layout if storage becomes
+// temporarily inaccessible, even before the first failed write.
+let lastReadablePreferences:EditorPreferences|undefined;
 export const EDITOR_PREFS_CHANGED="wave-editor-preferences-changed";
 const ALL=new Set<string>(TOOLBAR_TOOLS.map(tool=>tool.id));
 const DEFAULT:EditorPreferences={spellcheck:true,spellcheckLanguage:"auto",caseSensitive:false,livePageSplit:false,hiddenToolbar:[],toolbarOrder:TOOLBAR_TOOLS.map(tool=>tool.id)};
@@ -60,6 +63,7 @@ export function validToolbarOrder(input:unknown):EditorTool[]{
 }
 export function moveToolbarTool(order:readonly EditorTool[],tool:EditorTool,direction:"up"|"down"|"first"|"last"):EditorTool[]{
  const next=validToolbarOrder(order),index=next.indexOf(tool);
+ if(!["up","down","first","last"].includes(direction))return next;
  const target=direction==="first"?0:direction==="last"?next.length-2:index+(direction==="up"?-1:1);
  if(tool==="pageActions"||index<0||target<0||target>=next.length-1||target===index)return next;
  const [moved]=next.splice(index,1);
@@ -83,7 +87,7 @@ export function readEditorPreferences():EditorPreferences{
  if(volatilePreferences)return copyEditorPreferences(volatilePreferences);
  try{
   const raw=JSON.parse(window.localStorage.getItem(KEY)||"null");
-  return {
+  const next:EditorPreferences={
    spellcheck:typeof raw?.spellcheck==="boolean"?raw.spellcheck:true,
    spellcheckLanguage:validSpellcheckLanguage(raw?.spellcheckLanguage),
    caseSensitive:typeof raw?.caseSensitive==="boolean"?raw.caseSensitive:false,
@@ -91,7 +95,9 @@ export function readEditorPreferences():EditorPreferences{
    hiddenToolbar:validHiddenToolbar(raw?.hiddenToolbar),
    toolbarOrder:validToolbarOrder(raw?.toolbarOrder),
   };
- }catch{return copyEditorPreferences(DEFAULT);}
+  lastReadablePreferences=copyEditorPreferences(next);
+  return next;
+ }catch{return copyEditorPreferences(lastReadablePreferences??DEFAULT);}
 }
 export function saveEditorPreferences(patch:Partial<EditorPreferences>):EditorPreferences{
  const base=readEditorPreferences();
@@ -107,6 +113,7 @@ export function saveEditorPreferences(patch:Partial<EditorPreferences>):EditorPr
   // Private browsing or full storage must not crash a toolbar action.
   // Retain the current in-memory preferences when persistence is blocked.
   volatilePreferences=copyEditorPreferences(next);
+  lastReadablePreferences=copyEditorPreferences(next);
   try{window.localStorage.setItem(KEY,JSON.stringify(next));volatilePreferences=undefined;}catch{/* Local display preference only. */}
   window.dispatchEvent(new Event(EDITOR_PREFS_CHANGED));
  }

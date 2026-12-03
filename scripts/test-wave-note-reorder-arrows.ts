@@ -34,3 +34,23 @@ assert.ok(home.includes("onMove(note.id,neighbours.previous,note.id)"));
 assert.ok(home.includes("folderPageForNote(filteredNotes,pending.id,folderPageSize)"));
 assert.ok(home.includes("if(!changed)movedCardPageRef.current=null"));
 assert.ok(home.includes("pending.folder!==activeFolder"));
+
+import {validateReorderCards} from "../src/lib/note-list-history";
+{
+ const shown=[make("a","work"),make("b","work"),make("c","home")];
+ assert.equal(validateReorderCards(["a","b"],shown,shown),true);
+ assert.equal(validateReorderCards(["a","b"],shown,shown.filter(n=>n.id!=="b")),false);
+ assert.equal(validateReorderCards(["a","b"],shown,shown.map(n=>n.id==="a"?{...n,folderId:"home"}:n)),false);
+ assert.equal(validateReorderCards(["a","b"],shown,shown.map(n=>n.id==="b"?{...n,pinned:true}:n)),false);
+ assert.equal(validateReorderCards(["a","b"],shown,shown.map(n=>({...n,title:"Changed"}))),true);
+ assert.equal(validateReorderCards(["a","a"],shown,shown),false);
+ assert.equal(validateReorderCards([],shown,shown),false);
+}
+assert.ok(home.includes("validateReorderCards(ids,notes,live)"));
+assert.ok(home.includes("if(before.sort!==sort)"));
+
+assert.ok(card.includes("if(pressPointer.current!==e.pointerId)return;"));
+assert.ok(card.includes("if(pressPointer.current===e.pointerId)clearPress();"));
+assert.ok(card.includes("try{e.currentTarget.setPointerCapture(e.pointerId);}catch{return;}"));
+assert.ok(card.includes("if(!e.isPrimary||dragging.current!==null"));
+assert.ok(card.includes("try{navigator.vibrate?.(15);}catch"));

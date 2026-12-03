@@ -80,3 +80,25 @@ assert.equal(cacheCleanup,2);assert.equal(cacheHandoff,1);
 await withWaveShareCache(async()=>({uri:"cache://temporary"}),async output=>{assert.equal(output.uri,"cache://temporary");cacheHandoff++;},async()=>{cacheCleanup++;});
 assert.equal(cacheCleanup,2,"Successful handoff keeps the temporary file available to its recipient");
 assert.equal(cacheHandoff,2);
+
+import {withWaveDownloadUrl} from "../src/lib/note-transfer";
+{
+ const previous=Object.getOwnPropertyDescriptor(globalThis,"document");
+ const originalCreate=URL.createObjectURL,originalRevoke=URL.revokeObjectURL;
+ let removed=0,revoked=0;
+ const failure=new Error("download unavailable");
+ URL.createObjectURL=()=>"blob:wave-test";
+ URL.revokeObjectURL=(url:string)=>{assert.equal(url,"blob:wave-test");revoked++;};
+ Object.defineProperty(globalThis,"document",{configurable:true,value:{
+  createElement:()=>({click(){throw failure;},remove(){removed++;}}),
+  body:{append(){}}
+ }});
+ try{
+  await assert.rejects(withWaveDownloadUrl(new Blob(["data"]),"WaveNotes.wnote"),error=>error===failure);
+  assert.equal(removed,1);assert.equal(revoked,1);
+ }finally{
+  URL.createObjectURL=originalCreate;URL.revokeObjectURL=originalRevoke;
+  if(previous)Object.defineProperty(globalThis,"document",previous);else Reflect.deleteProperty(globalThis,"document");
+ }
+}
+assert.ok(transferSource.includes("reader.onabort=()=>reject("));

@@ -263,7 +263,16 @@ async function shareWaveBlob(blob:Blob,name:string,title:string,control?:WaveSha
   const [{Filesystem,Directory},{Share}]=await Promise.all([import("@capacitor/filesystem"),import("@capacitor/share")]);
   const encoded=await new Promise<string>((resolve,reject)=>{
    const reader=new FileReader();reader.onerror=()=>reject(reader.error||Error("Ошибка чтения файла"));
-   reader.onload=()=>{const data=String(reader.result||"");resolve(data.slice(data.indexOf(",")+1));};
+   reader.onabort=()=>reject(Error("Чтение файла отменено"));
+   reader.onload=()=>{
+    const data=reader.result;
+    if(typeof data!=="string"){reject(Error("Ошибка чтения файла"));return;}
+    const separator=data.indexOf(",");
+    if(separator<0||!data.slice(0,separator).endsWith(";base64")||separator===data.length-1){
+     reject(Error("Ошибка чтения файла"));return;
+    }
+    resolve(data.slice(separator+1));
+   };
    reader.readAsDataURL(blob);
   });
   control?.checkpoint();
@@ -275,9 +284,7 @@ async function shareWaveBlob(blob:Blob,name:string,title:string,control?:WaveSha
   return;
  }
  control?.checkpoint();control?.onHandoff?.();
- const url=URL.createObjectURL(blob);
- const a=document.createElement("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
- setTimeout(()=>URL.revokeObjectURL(url),60000);
+ await withWaveDownloadUrl(blob,name);
 }
 /** Validate the entire outer archive and every embedded .wnote BEFORE
  * creating a single media file or changing the notes database. */

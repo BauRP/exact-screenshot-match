@@ -57,3 +57,15 @@ export function noteHistoryShortcut(event:{key:string;ctrlKey:boolean;metaKey:bo
  if(key==="y"&&!event.shiftKey)return "redo";
  return undefined;
 }
+
+/** A reorder must apply to the exact selection and placement the user saw.
+ * Text edits alone do not invalidate the operation. */
+export type ReorderCard={id:string;folderId?:string;pinned?:boolean};
+export function validateReorderCards(ids:readonly string[],shown:readonly ReorderCard[],live:readonly ReorderCard[]):boolean{
+ if(!ids.length||new Set(ids).size!==ids.length)return false;
+ const before=new Map(shown.map(note=>[note.id,note])),after=new Map(live.map(note=>[note.id,note]));
+ return ids.every(id=>{
+  const a=before.get(id),b=after.get(id);
+  return !!a&&!!b&&(a.folderId??"all")===(b.folderId??"all")&&Boolean(a.pinned)===Boolean(b.pinned);
+ });
+}

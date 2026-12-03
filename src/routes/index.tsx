@@ -125,7 +125,7 @@ import { toast } from "sonner";
 import {inspectWaveFile,receiveWaveNote,shareWaveNote,shareWaveNotes,inspectWaveNotesBundle,receiveWaveNotesBundle,filterWaveBundleEntries,waveBundleSelectionSummary,type WaveBundleFilter,type WaveBundleEntry} from "@/lib/note-transfer";
 import {rewriteNoteAttachmentIds} from "@/lib/note-attachment-refs";
 import {copyPdfMetadata,copyTitleWithSuffix,noteCopySourceMatches,independentCopyFields,validNoteCopyBatch,reserveNoteCopyTitle,noteCopySelectionMatches,NoteCopyOperation} from "@/lib/note-copy";
-import {NoteListHistory,noteHistoryShortcut,type NoteListAction} from "@/lib/note-list-history";
+import {NoteListHistory,noteHistoryShortcut,validateReorderCards,type NoteListAction} from "@/lib/note-list-history";
 import {findReturnedOriginal,returnedNoteComparison,returnedNoteCandidates,returnedLocalPreview,returnedMetadataDifferences,returnedVisibleDifference,returnedTailDifference} from "@/lib/wave-note-conflicts";
 import {noteMatchesSearch,parseNoteQuery,type NoteSearchFilter} from "@/lib/note-search";
 import {shareNoteExport,shareNoteExportBundle,type NoteExportFormat} from "@/lib/note-export";
@@ -408,9 +408,13 @@ function Index() {
     recordListAction({label:"Порядок заметок",undo:()=>restoreNoteOrder(expected,target),
       redo:()=>restoreNoteOrder(target,expected)},message);
   };
-  const reorderWithHistory=(change:()=>boolean|number,message:string)=>{
-    if(copyLock.current||transferLock.current)return false;
+  const reorderWithHistory=(change:()=>boolean|number,message:string,ids:readonly string[]=[...selected])=>{
+    if(copyLock.current||transferLock.current||status!=="ready")return false;
+    const live=getAllSavedNotes();
+    if(!validateReorderCards(ids,notes,live))
+      throw Error("Выбранные заметки изменились. Выберите их заново.");
     const before=captureNoteOrder();
+    if(before.sort!==sort)throw Error("Сортировка изменилась. Повторите перемещение.");
     const count=change();
     if(count)showOrderHistory(message,captureNoteOrder(),before);
     return count;
@@ -1258,7 +1262,7 @@ function Index() {
               onMove={(id,target,followId)=>{
                 try{
                   if(!searchOpen)movedCardPageRef.current={id:followId,folder:activeFolder};
-                  const changed=reorderWithHistory(()=>moveNoteBefore(id,target),"Порядок заметок сохранён");
+                  const changed=reorderWithHistory(()=>moveNoteBefore(id,target),"Порядок заметок сохранён",[id,target]);
                   if(!changed)movedCardPageRef.current=null;
                 }catch(error){movedCardPageRef.current=null;toast.error(error instanceof Error?error.message:"Не удалось переместить");}
               }} />

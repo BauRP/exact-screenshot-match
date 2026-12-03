@@ -79,3 +79,26 @@ assert.ok(settings.includes("changePref({livePageSplit:v})"));
   assert.equal(readEditorPreferences().caseSensitive,true);
  }finally{if(previous)Object.defineProperty(globalThis,"window",previous);else Reflect.deleteProperty(globalThis,"window");}
 }
+
+{
+ const previous=Object.getOwnPropertyDescriptor(globalThis,"window");
+ let blocked=false,stored=JSON.stringify({spellcheck:false,spellcheckLanguage:"he",hiddenToolbar:["camera"],toolbarOrder:["gallery","audio"],livePageSplit:true});
+ Object.defineProperty(globalThis,"window",{configurable:true,value:{localStorage:{
+  getItem:()=>{if(blocked)throw Error("read blocked");return stored;},
+  setItem:(_key:string,value:string)=>{stored=value;}
+ },dispatchEvent:()=>true}});
+ try{
+  assert.equal(readEditorPreferences().toolbarOrder[0],"gallery");
+  blocked=true;
+  const cached=readEditorPreferences();
+  assert.equal(cached.spellcheckLanguage,"he");assert.equal(cached.livePageSplit,true);
+  cached.hiddenToolbar.length=0;
+  assert.deepEqual(readEditorPreferences().hiddenToolbar,["camera"]);
+  saveEditorPreferences({caseSensitive:true});
+  blocked=false;
+  assert.equal(readEditorPreferences().spellcheck,false);
+  assert.equal(readEditorPreferences().spellcheckLanguage,"he");
+  assert.equal(readEditorPreferences().caseSensitive,true);
+  assert.equal(readEditorPreferences().toolbarOrder[0],"gallery");
+ }finally{if(previous)Object.defineProperty(globalThis,"window",previous);else Reflect.deleteProperty(globalThis,"window");}
+}

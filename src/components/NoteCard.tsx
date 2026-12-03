@@ -66,12 +66,14 @@ export function NoteCard({
   const isPdf = note.kind === "pdf";
   const isFavorite = Boolean(note.pinned)||Boolean(isPdf&&note.pdf?.favorite);
   const pressTimer = useRef<number | null>(null);
+  const pressPointer=useRef<number|null>(null);
   const longPressed = useRef(false);
   const dragging=useRef<number|null>(null);
   const dropTarget=useRef<string|null>(null);
   const startPos = useRef({ x: 0, y: 0 });
 
   const clearPress = () => {
+    pressPointer.current=null;
     if (pressTimer.current !== null) {
       window.clearTimeout(pressTimer.current);
       pressTimer.current = null;
@@ -81,19 +83,25 @@ export function NoteCard({
   useEffect(()=>()=>{if(pressTimer.current!==null)window.clearTimeout(pressTimer.current);},[]);
   // Short tap opens the record; holding ~450ms toggles selection.
   const onPointerDown = (e: React.PointerEvent) => {
-    if (e.button !== 0) return;
+    if (!e.isPrimary||e.button!==0||pressPointer.current!==null||dragging.current!==null) return;
     longPressed.current = false;
     startPos.current = { x: e.clientX, y: e.clientY };
     clearPress();
+    pressPointer.current=e.pointerId;
     pressTimer.current = window.setTimeout(() => {
       pressTimer.current = null;
       longPressed.current = true;
-      navigator.vibrate?.(15);
+      // Haptic feedback is optional; a blocked vibration must not lose selection.
+      try{navigator.vibrate?.(15);}catch{/* no haptics */}
       onToggle();
     }, 450);
   };
   const onPointerMove = (e: React.PointerEvent) => {
+    if(pressPointer.current!==e.pointerId)return;
     if (Math.abs(e.clientX - startPos.current.x) > 10 || Math.abs(e.clientY - startPos.current.y) > 10) clearPress();
+  };
+  const finishPress=(e:React.PointerEvent)=>{
+    if(pressPointer.current===e.pointerId)clearPress();
   };
   const handleClick = () => {
     if (longPressed.current) {
@@ -141,9 +149,9 @@ export function NoteCard({
       onClick={handleClick}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
-      onPointerUp={clearPress}
-      onPointerCancel={clearPress}
-      onPointerLeave={clearPress}
+      onPointerUp={finishPress}
+      onPointerCancel={finishPress}
+      onPointerLeave={finishPress}
       onContextMenu={(e) => e.preventDefault()}
       style={{ WebkitTouchCallout: "none",backgroundColor:cardBg,color:ink } as React.CSSProperties}
       onKeyDown={(e) => {
@@ -159,7 +167,13 @@ export function NoteCard({
       {selectionMode && <button type="button" aria-label="Перетащить заметку"
         className="absolute left-1.5 top-2 z-20 grid h-10 w-9 touch-none place-items-center rounded-lg text-muted-foreground hover:bg-secondary/70"
         onClick={e=>e.stopPropagation()}
-        onPointerDown={e=>{if(dragging.current!==null||(e.pointerType==="mouse"&&e.button!==0))return;e.stopPropagation();e.preventDefault();clearPress();dragging.current=e.pointerId;dropTarget.current=null;e.currentTarget.setPointerCapture(e.pointerId);}}
+        onPointerDown={e=>{
+          e.stopPropagation();
+          if(!e.isPrimary||dragging.current!==null||(e.pointerType==="mouse"&&e.button!==0))return;
+          e.preventDefault();clearPress();
+          try{e.currentTarget.setPointerCapture(e.pointerId);}catch{return;}
+          dragging.current=e.pointerId;dropTarget.current=null;
+        }}
         onPointerMove={e=>{
           if(dragging.current!==e.pointerId)return;e.stopPropagation();e.preventDefault();
           const target=document.elementFromPoint(e.clientX,e.clientY)?.closest("[data-wave-note-id]");
