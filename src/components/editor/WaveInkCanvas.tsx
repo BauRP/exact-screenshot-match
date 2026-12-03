@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import type {PointerEvent as ReactPointerEvent} from "react";
 import {appendInkPoint,arrowInkPoints,ellipseInkPoints,inkStrokeAt,inkStrokeIndicesAlong,parseInk,serializeInk,prepareInkTransform,prepareInkStyle,prepareInkLayerMove,prepareInkScale,type InkLayerMove,prepareInkGroupTranslation,moveInkGroupAt,prepareInkGroupLayerMove,prepareInkGroupScale,prepareInkGroupDuplicate,prepareInkGroupRemoval,prepareInkGroupStyle,moveInkStrokeAt,translateInkStrokes,duplicateInkStrokeAt,type InkTransform,type InkPoint,type InkStroke} from "@/lib/wave-ink";
+import {copyWaveInk,pasteWaveInk} from "@/lib/wave-ink-transfer";
 type InkTool="select"|"pen"|"marker"|"line"|"arrow"|"rectangle"|"ellipse"|"eraser";
 
 /** Per-drawing undo/redo also works for ink layered over a photograph. */
@@ -9,6 +10,7 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
 }){
  const [strokes,setStrokes]=useState<InkStroke[]>(()=>parseInk(value));
  const [saveError,setSaveError]=useState(false);
+ const [clipboardMessage,setClipboardMessage]=useState("");
  const [selectedStroke,setSelectedStroke]=useState<number|null>(null);
  // null is ordinary single-stroke mode; [] is an explicitly empty group.
  const [selectedGroup,setSelectedGroup]=useState<number[]|null>(null);
@@ -334,6 +336,29 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
    const prepared=prepareInkGroupLayerMove(current.current,selectedGroup,move);
    if(prepared&&commitEdit(prepared.strokes,null,prepared.encoded))setSelectedGroup(prepared.indices);
  };
+ const copySelection=()=>{
+   if(!editable||!active||gesture.current!==null||tool!=="select")return;
+   const indices=selectedGroup??(selectedStroke===null?[]:[selectedStroke]);
+   let count=0;
+   try{count=copyWaveInk(serializeInk(current.current),indices);}catch{/* preserve prior clipboard */}
+   setClipboardMessage(count?"Линий скопировано: "+count:"Выберите линии для копирования");
+ };
+ const pasteSelection=()=>{
+   if(!editable||!active||gesture.current!==null||tool!=="select")return;
+   // Use accepted parent data so corrupt legacy ink cannot be overwritten.
+   const encoded=pasteWaveInk(lastEmitted.current??value);
+   if(encoded===null){setClipboardMessage("Нет скопированных линий, повреждён рисунок или превышен предел");return;}
+   const next=parseInk(encoded),count=current.current.length;
+   if(next.length<=count){setClipboardMessage("Не удалось вставить линии");return;}
+   // Never replace the live prefix if the parent changed before this action.
+   if(JSON.stringify(next.slice(0,count))!==JSON.stringify(current.current)){
+    setClipboardMessage("Рисунок изменился, повторите вставку");return;
+   }
+   if(commitEdit(next,null,encoded)){
+    setSelectedGroup(next.slice(count).map((_,i)=>count+i));
+    setClipboardMessage("Линий вставлено: "+(next.length-count));
+   }else setClipboardMessage("Не удалось сохранить вставленные линии");
+ };
  const chooseInkTool=(next:InkTool)=>{
    if(gesture.current!==null)return;
    setTool(next);
@@ -460,6 +485,12 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
          <button key={option.move} type="button" aria-label={option.label} title={option.label}
            disabled={selectedStroke===null||(option.move==="back"||option.move==="backward"?selectedStroke===0:selectedStroke===strokes.length-1)}
            onClick={()=>moveSelectedLayer(option.move)} className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">{option.text}</button>)}
+     </div>}
+     {tool==="select"&&<div role="group" aria-label="Копирование выбранных линий" className="flex flex-wrap items-center gap-1">
+       <button type="button" disabled={selectedGroup!==null?groupEmpty:selectedStroke===null}
+         onClick={copySelection} className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">Копировать выбранное</button>
+       <button type="button" onClick={pasteSelection} className="rounded-lg border px-2 py-1 text-xs">Вставить линии</button>
+       {clipboardMessage&&<span role="status" className="text-xs text-muted-foreground">{clipboardMessage}</span>}
      </div>}
      <button type="button" aria-label="Очистить рисунок" title="Очистить рисунок (можно отменить)"
        disabled={strokes.length===0} onClick={clear}

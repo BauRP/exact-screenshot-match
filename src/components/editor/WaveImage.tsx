@@ -115,9 +115,11 @@ function ImageView({node,updateAttributes,deleteNode,editor,getPos}:NodeViewProp
           aria-label="Ширина фотографии"
           disabled={annotating||previewWidth!==null}
           onPointerDown={e=>{
-            if(resizeStart.current||sliderGesture.current||annotating||!editor.isEditable||editor.isDestroyed||
+            if(resizeStart.current||sliderGesture.current||annotating||!editor.isEditable||editor.isDestroyed||!e.isPrimary||
                (e.pointerType==="mouse"&&e.button!==0))return;
+            try{e.currentTarget.setPointerCapture(e.pointerId);}catch{return;}
             sliderGesture.current={pointerId:e.pointerId,width};
+            setSliderPreview(width);
           }}
           onChange={e=>{
             if(!editor.isEditable||editor.isDestroyed||annotating||resizeStart.current)return;
@@ -132,6 +134,7 @@ function ImageView({node,updateAttributes,deleteNode,editor,getPos}:NodeViewProp
             if(!gesture||gesture.pointerId!==e.pointerId)return;
             sliderGesture.current=null;
             setSliderPreview(null);
+            if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);
             // One saved change (and one Undo entry) per completed drag.
             if(editor.isEditable&&!editor.isDestroyed&&gesture.width!==width)
               updateAttributes({width:gesture.width});
@@ -139,6 +142,7 @@ function ImageView({node,updateAttributes,deleteNode,editor,getPos}:NodeViewProp
           onPointerCancel={e=>{
             if(sliderGesture.current?.pointerId!==e.pointerId)return;
             sliderGesture.current=null;setSliderPreview(null);
+            if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);
           }}
           onLostPointerCapture={e=>{
             if(sliderGesture.current?.pointerId!==e.pointerId)return;

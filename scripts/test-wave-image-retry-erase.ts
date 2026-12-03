@@ -77,3 +77,11 @@ assert.equal(imageWidthForDrag(720,100,90,"left",NaN),710);
 assert.equal(imageWidthForDrag(720,100,-500,"left",300),120);
 assert.ok(image.includes("drag.align,drag.renderedWidth"));
 assert.ok(image.includes("parentElement?.getBoundingClientRect().width"));
+
+{
+ const pointerStart=range.slice(range.indexOf("onPointerDown={e=>{"),range.indexOf("onChange={e=>{"));
+ assert.ok(pointerStart.includes("!e.isPrimary"),"Secondary fingers cannot start a slider gesture");
+ assert.ok(pointerStart.includes("setPointerCapture(e.pointerId)"),"Mouse release outside the slider must reach the original control");
+ assert.ok(pointerStart.includes("setSliderPreview(width)"),"Other width controls are locked from the start of a slider gesture");
+ assert.ok(range.includes("releasePointerCapture(e.pointerId)"));
+}

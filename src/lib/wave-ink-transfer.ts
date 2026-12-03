@@ -3,11 +3,17 @@ import {parseInk,serializeInk} from "./wave-ink";
 /** Copy vector strokes only, kept in this JavaScript session, never shared
  * with Android clipboard, storage or another application. */
 let savedInk:string|null=null;
-export function copyWaveInk(encoded:unknown):number{
+export function copyWaveInk(encoded:unknown,indices?:readonly number[]):number{
  const strokes=parseInk(encoded);
  if(!strokes.length)return 0;
- savedInk=serializeInk(strokes);
- return strokes.length;
+ let chosen=strokes;
+ if(indices!==undefined){
+  if(!indices.length||new Set(indices).size!==indices.length||
+     indices.some(i=>!Number.isSafeInteger(i)||i<0||i>=strokes.length))return 0;
+  const selected=new Set(indices);
+  chosen=strokes.filter((_,i)=>selected.has(i));
+ }
+ try{savedInk=serializeInk(chosen);return chosen.length;}catch{return 0;}
 }
 /** Append strokes without touching existing strokes or binary photo data.
  * parseInk/serializeInk enforce the original limits of 120 strokes / 120 KB. */
@@ -16,6 +22,10 @@ export function pasteWaveInk(encoded:unknown):string|null{
  const copy=parseInk(savedInk);
  if(!copy.length)return null;
  const existing=parseInk(encoded);
+ // Invalid nonempty ink must not be silently replaced by the clipboard.
+ if(!existing.length&&encoded!==undefined&&encoded!==null){
+  if(typeof encoded!=="string"||!/^\s*\[\s*\]\s*$/.test(encoded))return null;
+ }
  if(existing.length+copy.length>120)return null;
  try{return serializeInk([...existing,...copy]);}
  catch{return null;}
