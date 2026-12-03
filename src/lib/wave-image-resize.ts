@@ -1,7 +1,7 @@
 /** Calculate the preview width during a photo drag without writing the
  * note. Original size and pointer start are captured on pointerdown.
  * Numbers are clamped to the same 120..720 px and 10 px step as before. */
-export function imageWidthForDrag(width:number,startX:number,currentX:number,align:"left"|"center"|"right"="left"):number{
+export function imageWidthForDrag(width:number,startX:number,currentX:number,align:"left"|"center"|"right"="left",renderedWidth?:number):number{
  const base=Number.isFinite(width)?width:320;
  if(!Number.isFinite(startX)||!Number.isFinite(currentX))
   return Math.max(120,Math.min(720,base));
@@ -10,7 +10,14 @@ export function imageWidthForDrag(width:number,startX:number,currentX:number,ali
  // Right-aligned photos keep their right edge fixed; centered photos
  // grow equally on both sides. Left-aligned photos keep their left edge.
  const change=delta*(align==="right"?-1:align==="center"?2:1);
- return Math.max(120,Math.min(720,Math.round((base+change)/10)*10));
+ // A 720px saved photo may be displayed at 300px on a phone. Shrinking
+ // must start from the visible width, not require a 420px dead gesture.
+ // An outward drag of a width already constrained by the viewport is a
+ // no-op; a tap or tiny movement never rewrites its saved desktop width.
+ const constrained=typeof renderedWidth==="number"&&Number.isFinite(renderedWidth)&&renderedWidth>=120&&renderedWidth<base-1;
+ if(constrained&&(change>=0||Math.abs(delta)<3))return Math.max(120,Math.min(720,base));
+ const origin=constrained?renderedWidth!:base;
+ return Math.max(120,Math.min(720,Math.round((origin+change)/10)*10));
 }
 
 export const PHOTO_WIDTH_PRESETS=[

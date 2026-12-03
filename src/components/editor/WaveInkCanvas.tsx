@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from "react";
 import type {PointerEvent as ReactPointerEvent} from "react";
-import {appendInkPoint,arrowInkPoints,ellipseInkPoints,inkStrokeAt,inkStrokeIndicesAlong,parseInk,serializeInk,prepareInkTransform,prepareInkStyle,prepareInkLayerMove,prepareInkScale,type InkLayerMove,moveInkStrokeAt,translateInkStrokes,duplicateInkStrokeAt,type InkTransform,type InkPoint,type InkStroke} from "@/lib/wave-ink";
+import {appendInkPoint,arrowInkPoints,ellipseInkPoints,inkStrokeAt,inkStrokeIndicesAlong,parseInk,serializeInk,prepareInkTransform,prepareInkStyle,prepareInkLayerMove,prepareInkScale,type InkLayerMove,prepareInkGroupTranslation,prepareInkGroupScale,prepareInkGroupDuplicate,prepareInkGroupRemoval,prepareInkGroupStyle,moveInkStrokeAt,translateInkStrokes,duplicateInkStrokeAt,type InkTransform,type InkPoint,type InkStroke} from "@/lib/wave-ink";
 type InkTool="select"|"pen"|"marker"|"line"|"arrow"|"rectangle"|"ellipse"|"eraser";
 
 /** Per-drawing undo/redo also works for ink layered over a photograph. */
@@ -10,6 +10,8 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
  const [strokes,setStrokes]=useState<InkStroke[]>(()=>parseInk(value));
  const [saveError,setSaveError]=useState(false);
  const [selectedStroke,setSelectedStroke]=useState<number|null>(null);
+ // null is ordinary single-stroke mode; [] is an explicitly empty group.
+ const [selectedGroup,setSelectedGroup]=useState<number[]|null>(null);
  const current=useRef(strokes);
  const past=useRef<InkStroke[][]>([]);
  const future=useRef<InkStroke[][]>([]);
@@ -39,7 +41,7 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
      if(canvas?.hasPointerCapture(pointer))canvas.releasePointerCapture(pointer);
    }
    const next=parseInk(value);
-   current.current=next;setStrokes(next);setSelectedStroke(null);
+   current.current=next;setStrokes(next);setSelectedStroke(null);setSelectedGroup(null);
    past.current=[];future.current=[];setHistoryVersion(v=>v+1);
  },[value]);
  const replace=(list:InkStroke[])=>{current.current=list;setStrokes(list);};
@@ -119,6 +121,11 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
   if(tool==="select"){
    e.preventDefault();e.stopPropagation();
    const index=inkStrokeAt(current.current,position(e),28);
+   if(selectedGroup!==null){
+    if(index>=0)setSelectedGroup(previous=>previous===null?null:
+     previous.includes(index)?previous.filter(i=>i!==index):[...previous,index].sort((a,b)=>a-b));
+    return;
+   }
    setSelectedStroke(index>=0?index:null);
    if(index<0)return;
    gesture.current=e.pointerId;gestureChanged.current=false;mode.current="select";
@@ -223,6 +230,11 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
  };
  const transformAll=(operation:InkTransform)=>{
    if(!editable||!active||gesture.current!==null||current.current.length===0)return;
+   if(selectedGroup!==null){
+    const prepared=prepareInkTransform(current.current,operation,selectedGroup,true);
+    if(prepared)commitEdit(prepared.strokes,null,prepared.encoded);
+    return;
+   }
    const indices=selectedStroke===null?undefined:[selectedStroke];
    // Check the final 120 KB serialization limit before changing Undo/Redo.
    const prepared=selectedStroke===null?prepareInkTransform(current.current,operation,indices):
@@ -232,11 +244,21 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
  };
  const scaleInk=(factor:number)=>{
    if(!editable||!active||gesture.current!==null)return;
+   if(selectedGroup!==null){
+    const prepared=prepareInkGroupScale(current.current,selectedGroup,factor);
+    if(prepared)commitEdit(prepared.strokes,null,prepared.encoded);
+    return;
+   }
    const prepared=prepareInkScale(current.current,factor,selectedStroke??undefined);
    if(prepared)commitEdit(prepared.strokes,selectedStroke,prepared.encoded);
  };
  const nudgeInk=(dx:number,dy:number)=>{
    if(!editable||!active||gesture.current!==null)return;
+   if(selectedGroup!==null){
+    const prepared=prepareInkGroupTranslation(current.current,selectedGroup,dx,dy);
+    if(prepared)commitEdit(prepared.strokes,null,prepared.encoded);
+    return;
+   }
    let next:InkStroke[]|null=null;
    if(selectedStroke===null)next=translateInkStrokes(current.current,dx,dy);
    else{
@@ -252,12 +274,22 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
  };
  const removeLastStroke=()=>{
    if(!editable||!active||gesture.current!==null||!current.current.length)return;
+   if(selectedGroup!==null){
+    const prepared=prepareInkGroupRemoval(current.current,selectedGroup);
+    if(prepared&&commitEdit(prepared.strokes,null,prepared.encoded))setSelectedGroup([]);
+    return;
+   }
    const index=selectedStroke!==null&&selectedStroke<current.current.length
      ?selectedStroke:current.current.length-1;
    commitEdit(current.current.filter((_,position)=>position!==index),null);
  };
  const repeatLastStroke=()=>{
    if(!editable||!active||gesture.current!==null||!current.current.length)return;
+   if(selectedGroup!==null){
+    const prepared=prepareInkGroupDuplicate(current.current,selectedGroup);
+    if(prepared&&commitEdit(prepared.strokes,null,prepared.encoded))setSelectedGroup(prepared.indices);
+    return;
+   }
    const index=selectedStroke!==null&&selectedStroke<current.current.length
      ?selectedStroke:current.current.length-1;
    // Validate count and serialized size before changing the canvas or history.
@@ -279,17 +311,24 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
    if(gesture.current!==null)return;
    setTool(next);
    if(next!=="select")setSelectedStroke(null);
+   if(next!=="select")setSelectedGroup(null);
  };
  const selectAdjacentStroke=(direction:-1|1)=>{
-   if(!editable||!active||gesture.current!==null||tool!=="select")return;
+   if(!editable||!active||gesture.current!==null||tool!=="select"||selectedGroup!==null)return;
    const count=current.current.length;
    if(!count){setSelectedStroke(null);return;}
    setSelectedStroke(previous=>previous===null?(direction===1?0:count-1):(previous+direction+count)%count);
  };
  const selectedStyle=tool==="select"&&selectedStroke!==null?strokes[selectedStroke]:undefined;
+ const groupEmpty=selectedGroup!==null&&selectedGroup.length===0;
+ const groupStyle=(patch:{color?:string;width?:number})=>{
+  if(!editable||!active||gesture.current!==null||selectedGroup===null)return;
+  const prepared=prepareInkGroupStyle(current.current,selectedGroup,patch);
+  if(prepared)commitEdit(prepared.strokes,null,prepared.encoded);
+ };
  const clear=()=>{
    if(!editable||!active||gesture.current!==null||current.current.length===0)return;
-   commitEdit([],null);
+   if(commitEdit([],null))setSelectedGroup(selectedGroup===null?null:[]);
  };
  const undo=()=>{
    if(!editable||!active||gesture.current!==null||!past.current.length)return;
@@ -297,7 +336,7 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
    if(!publish(previous))return;
    past.current=past.current.slice(0,-1);
    future.current=[...future.current.slice(-29),current.current];
-   replace(previous);setSelectedStroke(null);setHistoryVersion(v=>v+1);
+   replace(previous);setSelectedStroke(null);setSelectedGroup(null);setHistoryVersion(v=>v+1);
  };
  const redo=()=>{
    if(!editable||!active||gesture.current!==null||!future.current.length)return;
@@ -305,7 +344,7 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
    if(!publish(next))return;
    future.current=future.current.slice(0,-1);
    past.current=[...past.current.slice(-29),current.current];
-   replace(next);setSelectedStroke(null);setHistoryVersion(v=>v+1);
+   replace(next);setSelectedStroke(null);setSelectedGroup(null);setHistoryVersion(v=>v+1);
  };
  return <div className="relative h-full w-full">
    {saveError&&<div role="alert" className="absolute left-2 right-2 top-2 z-10 rounded-lg bg-destructive px-3 py-2 text-xs text-destructive-foreground">
@@ -320,7 +359,7 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
          ?<circle cx={stroke.points[0][0]} cy={stroke.points[0][1]} r={stroke.width/2} fill={stroke.color} opacity={stroke.tool==="marker"?.4:1}/>
          :<polyline points={stroke.points.map(p=>p.join(",")).join(" ")} fill="none" stroke={stroke.color}
            strokeWidth={stroke.width} strokeLinecap="round" strokeLinejoin="round" opacity={stroke.tool==="marker"?.4:1}/>}
-       {selectedStroke===i&&(stroke.points.length===1
+       {(selectedStroke===i||selectedGroup?.includes(i))&&(stroke.points.length===1
          ?<circle cx={stroke.points[0][0]} cy={stroke.points[0][1]} r={stroke.width/2+8} fill="none" stroke="var(--primary)" strokeWidth={4} strokeDasharray="5 4"/>
          :<polyline points={stroke.points.map(p=>p.join(",")).join(" ")} fill="none" stroke="var(--primary)"
            strokeWidth={stroke.width+9} strokeLinecap="round" strokeLinejoin="round" strokeDasharray="8 6" opacity={0.8}/>)}
@@ -331,21 +370,21 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
        className={`rounded-lg px-2 py-1 text-xs ${tool===item?"bg-primary text-primary-foreground":"bg-secondary"}`}
        onClick={()=>chooseInkTool(item)}>{item==="select"?"Выбрать":item==="pen"?"Ручка":item==="marker"?"Маркер":item==="line"?"Прямая":item==="arrow"?"Стрелка":item==="rectangle"?"Прямоугольник":item==="ellipse"?"Овал":"Ластик"}</button>)}
      <button type="button" aria-label="Отразить линии горизонтально" title="Отразить линии, не фотографию"
-       disabled={strokes.length===0} onClick={()=>transformAll("flip-x")}
+       disabled={strokes.length===0||groupEmpty} onClick={()=>transformAll("flip-x")}
        className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">⇔</button>
      <button type="button" aria-label="Отразить линии вертикально" title="Отразить линии, не фотографию"
-       disabled={strokes.length===0} onClick={()=>transformAll("flip-y")}
+       disabled={strokes.length===0||groupEmpty} onClick={()=>transformAll("flip-y")}
        className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">⇕</button>
      <button type="button" aria-label="Повернуть линии на 90 градусов" title="Повернуть только линии"
-       disabled={strokes.length===0} onClick={()=>transformAll("rotate-cw")}
+       disabled={strokes.length===0||groupEmpty} onClick={()=>transformAll("rotate-cw")}
        className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">⟳ 90°</button>
      <button type="button" aria-label="Повернуть линии на 90 градусов против часовой стрелки"
        title="Повернуть нарисованные линии влево с возможностью отмены"
-       disabled={strokes.length===0} onClick={()=>transformAll("rotate-ccw")}
+       disabled={strokes.length===0||groupEmpty} onClick={()=>transformAll("rotate-ccw")}
        className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">⟲ 90°</button>
      <div role="group" aria-label="Масштаб линий" className="flex items-center gap-1">
-       <button type="button" aria-label="Уменьшить линии рисунка" disabled={!strokes.length} onClick={()=>scaleInk(.8)} className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">−20%</button>
-       <button type="button" aria-label="Увеличить линии рисунка" disabled={!strokes.length} onClick={()=>scaleInk(1.25)} className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">+25%</button>
+       <button type="button" aria-label="Уменьшить линии рисунка" disabled={!strokes.length||groupEmpty} onClick={()=>scaleInk(.8)} className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">−20%</button>
+       <button type="button" aria-label="Увеличить линии рисунка" disabled={!strokes.length||groupEmpty} onClick={()=>scaleInk(1.25)} className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">+25%</button>
      </div>
      <div role="group" aria-label="Передвинуть линии рисунка" className="flex items-center gap-1">
        {([
@@ -355,19 +394,29 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
          {dx:20,dy:0,label:"Сдвинуть линии вправо",text:"→"},
        ] as const).map(option=><button key={option.label} type="button"
          aria-label={option.label} title="Переместить весь рисунок, не изображение"
-         disabled={!strokes.length} onClick={()=>nudgeInk(option.dx,option.dy)}
+         disabled={!strokes.length||groupEmpty} onClick={()=>nudgeInk(option.dx,option.dy)}
          className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">{option.text}</button>)}
      </div>
-     <button type="button" aria-label={selectedStroke===null?"Удалить последний штрих":"Удалить выбранный штрих"}
-       title={selectedStroke===null?"Удалить один последний штрих с возможностью отмены":"Удалить выбранный штрих с возможностью отмены"}
-       disabled={!strokes.length} onClick={removeLastStroke}
-       className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">{selectedStroke===null?"− штрих":"Удалить выбранное"}</button>
-     <button type="button" aria-label={selectedStroke===null?"Повторить последний штрих":"Дублировать выбранный штрих"}
+     <button type="button" aria-label={selectedGroup!==null?"Удалить выбранные линии":selectedStroke===null?"Удалить последний штрих":"Удалить выбранный штрих"}
+       title={selectedGroup!==null?"Удалить выбранную группу с возможностью отмены":selectedStroke===null?"Удалить один последний штрих с возможностью отмены":"Удалить выбранный штрих с возможностью отмены"}
+       disabled={!strokes.length||groupEmpty} onClick={removeLastStroke}
+       className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">{selectedGroup!==null?"Удалить группу":selectedStroke===null?"− штрих":"Удалить выбранное"}</button>
+     <button type="button" aria-label={selectedGroup!==null?"Дублировать выбранные линии":selectedStroke===null?"Повторить последний штрих":"Дублировать выбранный штрих"}
        title={selectedStroke===null?"Продублировать последнюю линию, можно отменить":"Создать независимую копию выбранного штриха"}
-       disabled={strokes.length===0||strokes.length>=120}
+       disabled={strokes.length===0||groupEmpty||strokes.length+(selectedGroup?.length??1)>120}
        onClick={repeatLastStroke}
-       className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">{selectedStroke===null?"Повторить штрих":"Дублировать выбранное"}</button>
-     {tool==="select"&&strokes.length>0&&<div role="group" aria-label="Слои рисунка" className="flex flex-wrap items-center gap-1">
+       className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">{selectedGroup!==null?"Дублировать группу":selectedStroke===null?"Повторить штрих":"Дублировать выбранное"}</button>
+     {tool==="select"&&strokes.length>0&&<div role="group" aria-label="Выбор нескольких линий" className="flex flex-wrap items-center gap-1">
+       <button type="button" aria-pressed={selectedGroup!==null} className="rounded-lg border px-2 py-1 text-xs"
+         onClick={()=>{if(gesture.current!==null)return;setSelectedGroup(selectedGroup===null?(selectedStroke===null?[]:[selectedStroke]):null);setSelectedStroke(null);}}>
+         {selectedGroup===null?"Выбрать несколько":"Одиночный выбор"}</button>
+       {selectedGroup!==null&&<>
+         <span aria-live="polite" className="text-xs">Выбрано: {selectedGroup.length}</span>
+         <button type="button" className="rounded-lg border px-2 py-1 text-xs" onClick={()=>setSelectedGroup(current.current.map((_,i)=>i))}>Все линии</button>
+         <button type="button" className="rounded-lg border px-2 py-1 text-xs" onClick={()=>setSelectedGroup([])}>Снять выбор</button>
+       </>}
+     </div>}
+     {tool==="select"&&selectedGroup===null&&strokes.length>0&&<div role="group" aria-label="Слои рисунка" className="flex flex-wrap items-center gap-1">
        <button type="button" aria-label="Выбрать предыдущий штрих" onClick={()=>selectAdjacentStroke(-1)}
          className="rounded-lg border px-2 py-1 text-xs">‹</button>
        <span aria-live="polite" className="text-xs">{selectedStroke===null?"Не выбран":(selectedStroke+1)+" / "+strokes.length}</span>
@@ -386,16 +435,16 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
        onClick={undo} className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">↶</button>
      <button type="button" aria-label="Вернуть штрих" title="Вернуть штрих" disabled={!future.current.length}
        onClick={redo} className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">↷</button>
-     {tool!=="eraser"&&(tool!=="select"||selectedStyle)&&<>
+     {tool!=="eraser"&&(tool!=="select"||selectedStyle||(selectedGroup!==null&&!groupEmpty))&&<>
        <div className="flex items-center gap-1" aria-label="Цвет пера">
          {(["#161b22","#e11d48","#2563eb","#16a34a","#f8fafc","#f59e0b","#7c3aed","#0d9488","#ca8a04","#64748b","#f97316","#be185d"] as const).map(ink=>
-           <button key={ink} type="button" aria-label={"Цвет "+ink} aria-pressed={(selectedStyle?.color??color)===ink}
-             onClick={()=>selectedStyle?changeSelectedStyle({color:ink}):setColor(ink)} className="h-6 w-6 rounded-full border-2"
+           <button key={ink} type="button" aria-label={"Цвет "+ink} aria-pressed={selectedGroup!==null?selectedGroup.length>0&&selectedGroup.every(i=>strokes[i]?.color===ink):(selectedStyle?.color??color)===ink}
+             onClick={()=>selectedGroup!==null?groupStyle({color:ink}):selectedStyle?changeSelectedStyle({color:ink}):setColor(ink)} className="h-6 w-6 rounded-full border-2"
              style={{backgroundColor:ink,borderColor:(selectedStyle?.color??color)===ink?"#64748b":"transparent"}}/>)}
        </div>
-       <select aria-label={selectedStyle?"Толщина выбранной линии":"Толщина линии"} value={selectedStyle?.width??size}
-         onChange={e=>selectedStyle?changeSelectedStyle({width:Number(e.target.value)}):setSize(Number(e.target.value))}
-         className="rounded-lg bg-secondary px-1 py-1 text-xs">{Array.from(new Set([1,2,4,8,14,24,28,selectedStyle?.width??size])).sort((a,b)=>a-b).map(v=><option value={v} key={v}>{v}px</option>)}</select>
+       <select aria-label={selectedStyle?"Толщина выбранной линии":"Толщина линии"} value={selectedGroup!==null?"":selectedStyle?.width??size}
+         onChange={e=>selectedGroup!==null?groupStyle({width:Number(e.target.value)}):selectedStyle?changeSelectedStyle({width:Number(e.target.value)}):setSize(Number(e.target.value))}
+         className="rounded-lg bg-secondary px-1 py-1 text-xs">{selectedGroup!==null&&<option value="" disabled>Толщина группы</option>}{Array.from(new Set([1,2,4,8,14,24,28,selectedStyle?.width??size])).sort((a,b)=>a-b).map(v=><option value={v} key={v}>{v}px</option>)}</select>
      </>}
      {tool==="eraser"&&<label className="flex items-center gap-1 text-xs">
        <span>Размер ластика</span>

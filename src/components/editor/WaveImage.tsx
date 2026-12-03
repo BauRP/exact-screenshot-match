@@ -24,7 +24,7 @@ function ImageView({node,updateAttributes,deleteNode,editor,getPos}:NodeViewProp
  // slider must still stay inside the supported image size.
  const width=Math.max(120,Math.min(720,Number(node.attrs.width)||320));
  const align=(["left","center","right"].includes(String(node.attrs.align))?node.attrs.align:"center") as "left"|"center"|"right";
- const resizeStart=useRef<{pointerId:number;x:number;width:number;align:typeof align;id:string}|null>(null);
+ const resizeStart=useRef<{pointerId:number;x:number;width:number;renderedWidth:number;align:typeof align;id:string}|null>(null);
  const [previewWidth,setPreviewWidth]=useState<number|null>(null);
  const [sliderPreview,setSliderPreview]=useState<number|null>(null);
  const sliderGesture=useRef<{pointerId:number;width:number}|null>(null);
@@ -60,24 +60,25 @@ function ImageView({node,updateAttributes,deleteNode,editor,getPos}:NodeViewProp
       {editor.isEditable&&!annotating&&<div role="button" tabIndex={0} aria-label="Изменить размер фото перетаскиванием"
         className={"absolute bottom-1 z-10 h-7 w-7 touch-none rounded border-2 border-white bg-primary/80 shadow "+(align==="right"?"left-1":"right-1")}
         onPointerDown={e=>{
-          if(resizeStart.current||sliderGesture.current||!editor.isEditable||editor.isDestroyed||
+          if(resizeStart.current||sliderGesture.current||!editor.isEditable||editor.isDestroyed||!e.isPrimary||
              (e.pointerType==="mouse"&&e.button!==0))return;
           e.preventDefault();e.stopPropagation();
-          resizeStart.current={pointerId:e.pointerId,x:e.clientX,width,align,id};
+          const renderedWidth=e.currentTarget.parentElement?.getBoundingClientRect().width??width;
+          try{e.currentTarget.setPointerCapture(e.pointerId);}catch{return;}
+          resizeStart.current={pointerId:e.pointerId,x:e.clientX,width,renderedWidth,align,id};
           setPreviewWidth(width);
-          e.currentTarget.setPointerCapture(e.pointerId);
         }}
         onPointerMove={e=>{
           const drag=resizeStart.current;
           if(!drag||drag.pointerId!==e.pointerId)return;
           e.preventDefault();
-          setPreviewWidth(imageWidthForDrag(drag.width,drag.x,e.clientX,drag.align));
+          setPreviewWidth(imageWidthForDrag(drag.width,drag.x,e.clientX,drag.align,drag.renderedWidth));
         }}
         onPointerUp={e=>{
           const drag=resizeStart.current;
           if(!drag||drag.pointerId!==e.pointerId)return;
           e.preventDefault();
-          const next=imageWidthForDrag(drag.width,drag.x,e.clientX,drag.align);
+          const next=imageWidthForDrag(drag.width,drag.x,e.clientX,drag.align,drag.renderedWidth);
           resizeStart.current=null;
           setPreviewWidth(null);
           if(e.currentTarget.hasPointerCapture(e.pointerId))

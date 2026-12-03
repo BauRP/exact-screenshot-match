@@ -325,3 +325,65 @@ export function prepareInkScale(strokes:readonly InkStroke[],factor:number,selec
  if(!changed)return null;
  try{return {strokes:next,encoded:serializeInk(next)};}catch{return null;}
 }
+
+
+/** A group is a selection of original stroke indices, never a new saved
+ * object. Every group operation either commits the full result or nothing. */
+function inkGroupIndices(strokes:readonly InkStroke[],indices:readonly number[]):number[]|null{
+ if(!indices.length||indices.length>strokes.length)return null;
+ const sorted=[...new Set(indices)].sort((a,b)=>a-b);
+ return sorted.length===indices.length&&sorted.every(i=>Number.isSafeInteger(i)&&i>=0&&i<strokes.length)?sorted:null;
+}
+export function prepareInkGroupTranslation(strokes:readonly InkStroke[],indices:readonly number[],dx:number,dy:number):{strokes:InkStroke[];encoded:string}|null{
+ const selected=inkGroupIndices(strokes,indices);
+ if(!selected)return null;
+ const moved=translateInkStrokes(selected.map(i=>strokes[i]),dx,dy);
+ if(!moved)return null;
+ const next=[...strokes];
+ selected.forEach((index,i)=>{next[index]=moved[i];});
+ try{return {strokes:next,encoded:serializeInk(next)};}catch{return null;}
+}
+export function prepareInkGroupScale(strokes:readonly InkStroke[],indices:readonly number[],factor:number):{strokes:InkStroke[];encoded:string}|null{
+ const selected=inkGroupIndices(strokes,indices);
+ if(!selected)return null;
+ const scaled=prepareInkScale(selected.map(i=>strokes[i]),factor);
+ if(!scaled)return null;
+ const next=[...strokes];
+ selected.forEach((index,i)=>{next[index]=scaled.strokes[i];});
+ try{return {strokes:next,encoded:serializeInk(next)};}catch{return null;}
+}
+export function prepareInkGroupDuplicate(strokes:readonly InkStroke[],indices:readonly number[]):{strokes:InkStroke[];encoded:string;indices:number[]}|null{
+ const selected=inkGroupIndices(strokes,indices);
+ if(!selected||strokes.length+selected.length>120)return null;
+ const originals=selected.map(i=>strokes[i]);
+ // All copies use the same translation, so relative geometry is preserved.
+ let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+ for(const stroke of originals)for(const [x,y] of stroke.points){
+  minX=Math.min(minX,x);minY=Math.min(minY,y);maxX=Math.max(maxX,x);maxY=Math.max(maxY,y);
+ }
+ const dx=maxX<=988?12:minX>=12?-12:0,dy=maxY<=988?12:minY>=12?-12:0;
+ const copies=originals.map(stroke=>({...stroke,points:stroke.points.map(([x,y]):InkPoint=>[x+dx,y+dy])}));
+ const next=[...strokes,...copies];
+ try{return {strokes:next,encoded:serializeInk(next),indices:copies.map((_,i)=>strokes.length+i)};}catch{return null;}
+}
+export function prepareInkGroupRemoval(strokes:readonly InkStroke[],indices:readonly number[]):{strokes:InkStroke[];encoded:string}|null{
+ const selected=inkGroupIndices(strokes,indices);
+ if(!selected)return null;
+ const set=new Set(selected),next=strokes.filter((_,i)=>!set.has(i));
+ try{return {strokes:next,encoded:serializeInk(next)};}catch{return null;}
+}
+export function prepareInkGroupStyle(strokes:readonly InkStroke[],indices:readonly number[],patch:{color?:string;width?:number}):{strokes:InkStroke[];encoded:string}|null{
+ const selected=inkGroupIndices(strokes,indices);
+ if(!selected||(patch.color!==undefined&&!COLORS.has(patch.color))||
+    (patch.width!==undefined&&(!Number.isFinite(patch.width)||patch.width<1||patch.width>28)))return null;
+ const set=new Set(selected);
+ let changed=false;
+ const next=strokes.map((stroke,i)=>{
+  if(!set.has(i))return stroke;
+  const color=patch.color??stroke.color,width=patch.width??stroke.width;
+  if(color===stroke.color&&width===stroke.width)return stroke;
+  changed=true;return {...stroke,color,width};
+ });
+ if(!changed)return null;
+ try{return {strokes:next,encoded:serializeInk(next)};}catch{return null;}
+}

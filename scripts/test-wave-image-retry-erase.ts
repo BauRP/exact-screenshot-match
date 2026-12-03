@@ -64,3 +64,16 @@ for(const value of ["120","321","720"])assert.equal(exactPhotoWidth(value),Numbe
 for(const value of ["119","721","","3e2","320.5","0320","-200","Infinity",320])assert.equal(exactPhotoWidth(value),null);
 assert.ok(image.includes('aria-label="Точная ширина фотографии в пикселях"'));
 assert.ok(image.includes("exactPhotoWidth(event.currentTarget.value)"));
+
+ // Responsive editor: the actual displayed width can be far smaller than
+ // the saved width, but an inward drag should respond immediately.
+assert.equal(imageWidthForDrag(720,100,90,"left",300),290);
+assert.equal(imageWidthForDrag(720,100,90,"center",300),280);
+assert.equal(imageWidthForDrag(720,100,110,"right",300),290);
+assert.equal(imageWidthForDrag(720,100,110,"left",300),720);
+assert.equal(imageWidthForDrag(720,100,100,"center",300),720);
+assert.equal(imageWidthForDrag(720,100,99,"center",300),720);
+assert.equal(imageWidthForDrag(720,100,90,"left",NaN),710);
+assert.equal(imageWidthForDrag(720,100,-500,"left",300),120);
+assert.ok(image.includes("drag.align,drag.renderedWidth"));
+assert.ok(image.includes("parentElement?.getBoundingClientRect().width"));

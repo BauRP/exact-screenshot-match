@@ -327,3 +327,48 @@ assert.deepEqual(prepareInkTransform([localShape],"flip-x",[0],true)!.strokes[0]
 assert.equal(prepareInkTransform([{...line,points:[[0,0],[400,20]]}],"rotate-cw",[0],true),null);
 assert.deepEqual(parseInk(localTurn.encoded),localTurn.strokes);
 assert.ok(canvas.includes("prepareInkTransform(current.current,operation,indices,true)"));
+
+
+import {prepareInkGroupTranslation,prepareInkGroupScale,prepareInkGroupDuplicate,prepareInkGroupRemoval,prepareInkGroupStyle} from "../src/lib/wave-ink";
+const groupA:InkStroke={...line,points:[[100,200],[200,300]]};
+const groupB:InkStroke={...line,points:[[300,200],[400,300]]};
+const untouched:InkStroke={...line,points:[[700,700],[800,800]]};
+const group=[groupA,untouched,groupB];
+const groupMove=prepareInkGroupTranslation(group,[2,0],20,30)!;
+assert.deepEqual(groupMove.strokes[0].points,[[120,230],[220,330]]);
+assert.deepEqual(groupMove.strokes[2].points,[[320,230],[420,330]]);
+assert.equal(groupMove.strokes[1],untouched);
+const groupScale=prepareInkGroupScale(group,[0,2],.5)!;
+assert.deepEqual(groupScale.strokes[0].points,[[175,225],[225,275]]);
+assert.deepEqual(groupScale.strokes[2].points,[[275,225],[325,275]]);
+assert.equal(groupScale.strokes[1],untouched);
+const groupCopy=prepareInkGroupDuplicate(group,[2,0])!;
+assert.deepEqual(groupCopy.indices,[3,4]);
+assert.deepEqual(groupCopy.strokes[3].points,[[112,212],[212,312]]);
+assert.deepEqual(groupCopy.strokes[4].points,[[312,212],[412,312]]);
+assert.deepEqual(groupCopy.strokes.slice(0,3),group);
+assert.notEqual(groupCopy.strokes[3].points,groupA.points);
+assert.deepEqual(prepareInkGroupRemoval(group,[0,2])!.strokes,[untouched]);
+const groupColor=prepareInkGroupStyle(group,[2,0],{color:"#e11d48",width:14})!;
+assert.equal(groupColor.strokes[0].color,"#e11d48");
+assert.equal(groupColor.strokes[2].width,14);
+assert.equal(groupColor.strokes[1],untouched);
+for(const result of [groupMove,groupScale,groupCopy,groupColor])assert.deepEqual(parseInk(result.encoded),result.strokes);
+for(const invalid of [[],[0,0],[-1],[3],[NaN]]){
+ assert.equal(prepareInkGroupTranslation(group,invalid,20,30),null);
+ assert.equal(prepareInkGroupScale(group,invalid,.5),null);
+ assert.equal(prepareInkGroupDuplicate(group,invalid),null);
+ assert.equal(prepareInkGroupRemoval(group,invalid),null);
+ assert.equal(prepareInkGroupStyle(group,invalid,{width:14}),null);
+}
+assert.equal(prepareInkGroupDuplicate(Array.from({length:119},()=>groupA),[0,1]),null);
+assert.equal(prepareInkGroupStyle(group,[0,2],{width:29}),null);
+assert.equal(prepareInkGroupStyle(group,[0,2],{color:"url(x)"}),null);
+assert.equal(prepareInkGroupStyle(group,[0,2],{color:groupA.color,width:groupA.width}),null);
+assert.deepEqual(group,[groupA,untouched,groupB]);
+assert.ok(canvas.includes("prepareInkGroupTranslation(current.current,selectedGroup,dx,dy)"));
+assert.ok(canvas.includes("prepareInkGroupScale(current.current,selectedGroup,factor)"));
+assert.ok(canvas.includes("prepareInkGroupDuplicate(current.current,selectedGroup)"));
+assert.ok(canvas.includes("prepareInkGroupRemoval(current.current,selectedGroup)"));
+assert.ok(canvas.includes("prepareInkGroupStyle(current.current,selectedGroup,patch)"));
+assert.ok(canvas.includes("Выбрать несколько"));
