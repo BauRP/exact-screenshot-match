@@ -20,6 +20,9 @@ function paperColorParts(value:string):string[]|undefined{
  return alpha&&!/\s/.test(alpha)?[...channels,alpha]:undefined;
 }
 function parsePaperColor(value:string):RGBA|undefined{
+ // CSS whitespace is ASCII only; NBSP and other Unicode spaces are not
+ // valid separators in a CSS numeric color. Keep validation and painting aligned.
+ if(/[^\S\t\n\f\r ]/u.test(value))return undefined;
  const input=value.trim().toLowerCase();
  if(input==="transparent")return [0,0,0,0];
  if(input==="white")return [255,255,255,1];

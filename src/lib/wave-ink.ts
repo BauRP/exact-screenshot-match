@@ -160,7 +160,11 @@ export function prepareInkTransform(
  });
  // Refuse an out-of-bounds rotation atomically; never clip the annotation.
  if(pivot&&next.some((stroke,index)=>selected!.has(index)&&stroke.points.some(([x,y])=>!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>1000||y<0||y>1000)))return null;
- try{return {strokes:next,encoded:serializeInk(next)};}catch{return null;}
+ try{
+  const encoded=serializeInk(next);
+  if(encoded===serializeInk([...strokes]))return null;
+  return {strokes:next,encoded};
+ }catch{return null;}
 }
 /** Hit-test a whole line segment; the previous point-only eraser missed long strokes. */
 function segmentDistance(p:InkPoint,a:InkPoint,b:InkPoint):number{

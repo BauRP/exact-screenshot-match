@@ -434,3 +434,9 @@ import {inkPointerPosition} from "../src/lib/wave-ink";
 
 assert.ok(canvas.includes("if(!point){cancel(e);return;}"),"Invalid geometry cancels without committing the drawing");
 assert.ok(canvas.includes('if(!e.isPrimary||(e.pointerType==="mouse"&&e.button!==0))return;'));
+
+// Symmetric transforms and single-point rotations must not create fake Undo entries.
+const stationary:InkStroke={tool:"pen",color:"#161b22",width:4,points:[[500,500]]};
+assert.equal(prepareInkTransform([stationary],"flip-x"),null);
+assert.equal(prepareInkTransform([stationary],"rotate-cw",[0],true),null);
+assert.deepEqual(stationary.points,[[500,500]]);

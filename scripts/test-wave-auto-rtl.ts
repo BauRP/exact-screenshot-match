@@ -306,3 +306,13 @@ import {history,undo} from "@tiptap/pm/history";
  assert.equal(undo(state,tr=>{state=state.apply(tr);}),true);
  assert.ok(state.doc.eq(original));
 }
+
+// Visible direction inference must not inspect a concealed section's children.
+{
+ const foldedSchema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},waveFold:{group:"block",content:"block+",attrs:{collapsed:{default:false}}},text:{group:"inline"}}});
+ const p=(value:string)=>foldedSchema.nodes.paragraph.create(null,foldedSchema.text(value));
+ const folded=foldedSchema.nodes.waveFold.create({collapsed:true},[p("שלום")]);
+ const visible=foldedSchema.nodes.doc.create(null,[folded,p("English")]);
+ assert.equal(visibleTextForDirection(visible),"English");
+ assert.equal(visibleTextForDirection(foldedSchema.nodes.doc.create(null,[foldedSchema.nodes.waveFold.create({collapsed:false},[p("שלום")]),p("English")])),"שלוםEnglish");
+}

@@ -62,6 +62,7 @@ import {selectedFoldSection} from "./wave-section-batch";
 export function visibleTextForDirection(node:PMNode):string{
  let text="";
  node.descendants(child=>{
+  if(child.type.name==="waveFold"&&child.attrs.collapsed===true)return false;
   if(child.isText&&!child.marks.some(mark=>mark.type.name==="waveTape"))
    text+=child.text??"";
  });

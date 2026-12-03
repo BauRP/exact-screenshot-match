@@ -151,3 +151,8 @@ const colorGrid=readFileSync("src/components/ColorGrid.tsx","utf8");
 assert.ok(colorGrid.includes("editedPickerHex(raw,hexDirty.current)"));
 assert.ok(colorGrid.includes("onLostPointerCapture:"));
 assert.ok(!colorGrid.includes('addEventListener("pointermove"'));
+
+// CSS does not tokenize non-ASCII whitespace as a numeric separator.
+for(const invalid of ["rgb(0\u00a00 0)","hsl(0\u20030% 0%)","\u00a0#ffffff","rgb(0\u000b0 0)"])
+ assert.equal(validNotePaperColor(invalid),false,invalid);
+assert.equal(validNotePaperColor("rgb(0\t0 0)"),true);
