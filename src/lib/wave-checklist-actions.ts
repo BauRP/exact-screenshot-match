@@ -197,7 +197,7 @@ export function insertUncheckedChecklistAfter(editor:Editor):boolean{
  if(!editor.isEditable||editor.isDestroyed||!editor.state.selection.empty)return false;
  const {state}=editor,{$from}=state.selection;
  const row=$from.parent;
- if(row.type.name!=="waveChecklistItem")return false;
+ if(editor.view.composing||continuationInsideCollapsedFold(state)||row.type.name!=="waveChecklistItem")return false;
  const at=$from.after(),$at=state.doc.resolve(at);
  if(!$at.parent.canReplaceWith($at.index(),$at.index(),row.type))return false;
  const next=row.type.create({...row.attrs,done:false});
@@ -213,7 +213,7 @@ export function insertUncheckedChecklistAfter(editor:Editor):boolean{
 export function insertUncheckedChecklistBefore(editor:Editor):boolean{
  if(!editor.isEditable||editor.isDestroyed||!editor.state.selection.empty)return false;
  const {state,view}=editor,{$from}=state.selection,row=$from.parent;
- if(row.type.name!=="waveChecklistItem")return false;
+ if(editor.view.composing||continuationInsideCollapsedFold(state)||row.type.name!=="waveChecklistItem")return false;
  const at=$from.before(),$at=state.doc.resolve(at);
  if(!$at.parent.canReplaceWith($at.index(),$at.index(),row.type))return false;
  const tr=state.tr.insert(at,row.type.create({...row.attrs,done:false}));
@@ -229,7 +229,7 @@ export function insertUncheckedChecklistRowsAfter(editor:Editor,count:number):bo
  if(!editor.isEditable||editor.isDestroyed||!editor.state.selection.empty||
     !Number.isSafeInteger(count)||count<1||count>10)return false;
  const {state,view}=editor,{$from}=state.selection,row=$from.parent;
- if(row.type.name!=="waveChecklistItem")return false;
+ if(editor.view.composing||continuationInsideCollapsedFold(state)||row.type.name!=="waveChecklistItem")return false;
  const at=$from.after(),$at=state.doc.resolve(at);
  const nodes=Fragment.fromArray(Array.from({length:count},()=>row.type.create({...row.attrs,done:false})));
  if(!$at.parent.canReplace($at.index(),$at.index(),nodes))return false;
@@ -247,7 +247,7 @@ export function insertUncheckedChecklistRowsBefore(editor:Editor,count:number):b
  if(!editor.isEditable||editor.isDestroyed||!editor.state.selection.empty||
     !Number.isSafeInteger(count)||count<1||count>10)return false;
  const {state,view}=editor,{$from}=state.selection,row=$from.parent;
- if(row.type.name!=="waveChecklistItem")return false;
+ if(editor.view.composing||continuationInsideCollapsedFold(state)||row.type.name!=="waveChecklistItem")return false;
  const at=$from.before(),$at=state.doc.resolve(at);
  const rows=Fragment.fromArray(Array.from({length:count},()=>row.type.create({...row.attrs,done:false})));
  if(!$at.parent.canReplace($at.index(),$at.index(),rows))return false;
@@ -263,7 +263,7 @@ export function insertUncheckedChecklistRowsBefore(editor:Editor,count:number):b
  * Selection must contain only sibling tasks on one page; no text, marks,
  * completion state, page break, or attachments from originals are altered. */
 export function continueSelectedChecklistRows(editor:Editor):number{
- if(!editor.isEditable||editor.isDestroyed)return 0;
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing||continuationInsideCollapsedFold(editor.state))return 0;
  const rows=selectedChecklistRows(editor);
  if(!rows.length||rows.length>100)return 0;
  let tr=editor.state.tr;

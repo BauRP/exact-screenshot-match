@@ -158,7 +158,13 @@ export function remainingWaveBundleBytes(remaining:number,used:number):number{
   throw Error("Распакованные заметки превышают общий предел 80 МБ");
  return remaining-used;
 }
+/** Capture metadata before any attachment read or progress callback. */
+function snapshotTransferNote(note:Note):Note{
+ return {...note,style:note.style?{...note.style}:undefined,pdf:note.pdf?{...note.pdf,
+  overlays:note.pdf.overlays?.map(overlay=>({...overlay,runs:overlay.runs?.map(run=>({...run}))}))}:undefined};
+}
 async function buildWaveNote(note:Note,control:WaveShareControl|undefined,budget:number):Promise<{blob:Blob;expandedBytes:number}>{
+ note=snapshotTransferNote(note);
  control?.checkpoint();
  const audioIds=audioIdsInHtml(note.body);
  const imageIds=imageIdsInHtml(note.body);
@@ -224,6 +230,7 @@ export async function makeWaveNotesBundle(notes:readonly Note[],control?:WaveSha
  control?.checkpoint();
  if(notes.length<2||notes.length>10)throw Error("Для передачи выберите от 2 до 10 заметок");
  if(new Set(notes.map(note=>note.id)).size!==notes.length)throw Error("Заметка выбрана повторно");
+ notes=notes.map(snapshotTransferNote);
  const files:Record<string,Uint8Array>={};
  let total=0,remaining=LIMIT;
  for(let i=0;i<notes.length;i++){

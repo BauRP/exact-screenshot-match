@@ -187,3 +187,16 @@ assert.equal((await inspectWaveFile(make({}))).comparisonFullText,undefined);
 // Prototype-like attachment IDs are ordinary IDs, never object properties.
 const specialAudioManifest=make({note:{...base.note,body:'<div data-audio="audiodb:__proto__"></div>'},audioIds:["__proto__"],audioTypes:JSON.parse('{"__proto__":"audio/webm"}')},{"audio/__proto__.blob":new Uint8Array([0x1a,0x45,0xdf,0xa3])});
 assert.equal((await inspectWaveFile(specialAudioManifest)).audioCount,1);
+
+// The progress callback can edit the next source note or change the selection.
+// The archive must still contain the original selection and metadata.
+{
+ const first={...base.note,id:"snapshot-a",title:"Original A"} as Note;
+ const second={...base.note,id:"snapshot-b",title:"Original B",style:{background:"#FDE68A"}} as Note;
+ const selection=[first,second];
+ const archived=await makeWaveNotesBundle(selection,{checkpoint:()=>{},onProgress:(done)=>{
+  if(done===1){second.title="Changed B";second.style!.background="#FFFFFF";selection.pop();}
+ }});
+ const preview=await inspectWaveNotesBundle(archived);
+ assert.deepEqual(preview.entries.map(entry=>entry.title),["Original A","Original B"]);
+}

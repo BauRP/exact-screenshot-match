@@ -345,6 +345,7 @@ import {continueSelectedListItem} from "../src/lib/wave-checklist-actions";
  let st=EditorState.create({schema:foldedSchema,doc,selection:TextSelection.create(doc,3)});
  const fake={isEditable:true,isDestroyed:false,get state(){return st;},view:{composing:false,dispatch(tr:any){st=st.apply(tr);}}} as any;
  assert.equal(continueSelectedChecklistItem(fake),false);
+ for(const command of [insertUncheckedChecklistBefore,insertUncheckedChecklistAfter,(ed:any)=>insertUncheckedChecklistRowsBefore(ed,2),(ed:any)=>insertUncheckedChecklistRowsAfter(ed,2)])assert.equal(command(fake),false);
  let listCaret=0;doc.descendants((n,p)=>{if(n.type.name==="paragraph")listCaret=p+2;});
  st=st.apply(st.tr.setSelection(TextSelection.create(doc,listCaret)));
  assert.equal(continueSelectedListItem(fake),false);
