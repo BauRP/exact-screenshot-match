@@ -146,3 +146,10 @@ export function clampRememberedFolderPage(folderId:string,sort:string,size:Folde
  if(!Number.isSafeInteger(pageCount)||pageCount<1)return prior;
  return prior>pageCount?rememberFolderPage(folderId,sort,size,pageCount):prior;
 }
+
+/** Locate a moved card in the NEW sorted results. A missing card must
+ * not silently redirect the user to the first page. */
+export function folderPageForNote<T extends {id:string}>(notes:readonly T[],id:string,size:FolderNotePageSize):number|null{
+ const index=notes.findIndex(note=>note.id===id);
+ return index<0?null:Math.floor(index/validFolderNotePageSize(size))+1;
+}

@@ -52,7 +52,7 @@ import { Input } from "@/components/ui/input";
 import {Sheet,SheetContent,SheetHeader,SheetTitle} from "@/components/ui/sheet";
 import {noteCountsByFolder} from "@/lib/folder-tree-counts";
 import {folderNavigationRows,folderDisplayPath,folderNavigationQuery,parentFolderMoves,expandFolderBranch,revealFolderPath,collapseFolderBranch,readDrawerCollapsed,saveDrawerCollapsed,drawerFolderFocusTarget} from "@/lib/folder-navigation";
-import {folderPageForAnchor,selectFolderPage,folderSelectionSummary,retainFolderResultSelection,selectedFolderPages,paginateFolderNotes,readFolderNotePageSize,saveFolderNotePageSize,readRememberedFolderPage,rememberFolderPage,forgetFolderPage,clampRememberedFolderPage,FOLDER_NOTE_PAGE_SIZES,type FolderNotePageSize} from "@/lib/folder-note-pages";
+import {folderPageForAnchor,folderPageForNote,selectFolderPage,folderSelectionSummary,retainFolderResultSelection,selectedFolderPages,paginateFolderNotes,readFolderNotePageSize,saveFolderNotePageSize,readRememberedFolderPage,rememberFolderPage,forgetFolderPage,clampRememberedFolderPage,FOLDER_NOTE_PAGE_SIZES,type FolderNotePageSize} from "@/lib/folder-note-pages";
 import {
   addFolder,
   deleteFolder,
@@ -200,6 +200,9 @@ function Index() {
   const [folderPageSize,setFolderPageSize]=useState<FolderNotePageSize>(readFolderNotePageSize);
   const [folderPage,setFolderPage]=useState(()=>readRememberedFolderPage(activeFolder,sort,readFolderNotePageSize()));
   const notesViewportRef=useRef<HTMLElement|null>(null);
+  // A successful single-card reorder may cross a folder-page boundary.
+  // Resolve its destination only after the store publishes the new order.
+  const movedCardPageRef=useRef<{id:string;folder:string}|null>(null);
   // Returning from the editor and switching folders restores only the page
   // number, never a stale slice or saved note data.
   const pageScopeRef=useRef({activeFolder,sort,searchOpen});
@@ -571,6 +574,20 @@ function Index() {
       if(!searchOpen)clampRememberedFolderPage(activeFolder,sort,folderPageSize,pagedNotes.pageCount);
     }
   },[status,pagedNotes.pageCount,activeFolder,sort,searchOpen,folderPageSize]);
+  useEffect(()=>{
+    const pending=movedCardPageRef.current;
+    if(!pending)return;
+    if(searchOpen||pending.folder!==activeFolder||status!=="ready"){
+      movedCardPageRef.current=null;return;
+    }
+    if(sort!=="manual")return;
+    movedCardPageRef.current=null;
+    const destination=folderPageForNote(filteredNotes,pending.id,folderPageSize);
+    if(destination===null)return;
+    setFolderPage(destination);
+    rememberFolderPage(activeFolder,sort,folderPageSize,destination);
+    if(destination!==pagedNotes.page)notesViewportRef.current?.scrollTo({top:0,behavior:"auto"});
+  },[filteredNotes,sort,activeFolder,searchOpen,status,folderPageSize,pagedNotes.page]);
   const changeFolderPage=(next:number)=>{
     const page=Number.isSafeInteger(next)?Math.max(1,Math.min(next,pagedNotes.pageCount)):pagedNotes.page;
     setFolderPage(page);
@@ -1227,7 +1244,13 @@ function Index() {
               </div>}
               <NotesGrid view={view} notes={pagedNotes.items} orderNotes={searchOpen?pagedNotes.items:filteredNotes} selected={selected} searchQuery={searchOpen?searchTerm:""} onToggle={toggleSelected} onOpen={openNote}
               onPin={pinCardWithHistory} pinDisabled={copyBusy||transferBusy||status!=="ready"}
-              onMove={(id,target)=>{try{reorderWithHistory(()=>moveNoteBefore(id,target),"Порядок заметок сохранён");}catch(error){toast.error(error instanceof Error?error.message:"Не удалось переместить");}}} />
+              onMove={(id,target,followId)=>{
+                try{
+                  if(!searchOpen)movedCardPageRef.current={id:followId,folder:activeFolder};
+                  const changed=reorderWithHistory(()=>moveNoteBefore(id,target),"Порядок заметок сохранён");
+                  if(!changed)movedCardPageRef.current=null;
+                }catch(error){movedCardPageRef.current=null;toast.error(error instanceof Error?error.message:"Не удалось переместить");}
+              }} />
               {pagedNotes.pageCount>1&&<FolderPageControls page={pagedNotes.page} pageCount={pagedNotes.pageCount}
                 from={pagedNotes.from} to={pagedNotes.to} total={pagedNotes.total} size={folderPageSize}
                 onPageChange={changeFolderPage} onSizeChange={changeFolderPageSize}/>}
@@ -2044,7 +2067,7 @@ function NotesGrid({
   searchQuery:string;
   onToggle: (id: string) => void;
   onOpen: (note: Note) => void;
-  onMove: (sourceId:string,targetId:string) => void;
+  onMove: (sourceId:string,targetId:string,followId:string) => void;
   onPin:(note:Note)=>void;
   pinDisabled:boolean;
 }) {
@@ -2069,11 +2092,11 @@ function NotesGrid({
             onToggle={() => onToggle(note.id)}
             onOpen={() => onOpen(note)}
             onPin={()=>onPin(note)} pinDisabled={pinDisabled}
-            onMove={targetId=>onMove(note.id,targetId)}
+            onMove={targetId=>onMove(note.id,targetId,note.id)}
             canMoveUp={!!neighbours.previous}
             canMoveDown={!!neighbours.next}
-            onMoveUp={()=>{if(neighbours.previous)onMove(note.id,neighbours.previous);}}
-            onMoveDown={()=>{if(neighbours.next)onMove(neighbours.next,note.id);}}
+            onMoveUp={()=>{if(neighbours.previous)onMove(note.id,neighbours.previous,note.id);}}
+            onMoveDown={()=>{if(neighbours.next)onMove(neighbours.next,note.id,note.id);}}
           />
           {(index + 1) % 5 === 0 && (
             <div className="col-span-full min-w-0">

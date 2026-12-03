@@ -28,3 +28,9 @@ assert.ok(card.includes('Boolean(note.pinned)||Boolean(isPdf&&note.pdf?.favorite
  assert.equal(noteOrderNeighbors(all,"note-12").previous,"note-11");
  assert.ok(home.includes("orderNotes={searchOpen?pagedNotes.items:filteredNotes}"));
 }
+
+assert.ok(home.includes("onMove(neighbours.next,note.id,note.id)"),"Down swaps with the next card but follows the originally clicked card");
+assert.ok(home.includes("onMove(note.id,neighbours.previous,note.id)"));
+assert.ok(home.includes("folderPageForNote(filteredNotes,pending.id,folderPageSize)"));
+assert.ok(home.includes("if(!changed)movedCardPageRef.current=null"));
+assert.ok(home.includes("pending.folder!==activeFolder"));

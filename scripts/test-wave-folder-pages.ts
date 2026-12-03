@@ -124,3 +124,17 @@ assert.ok(ui.includes("if(!searchOpen)clampRememberedFolderPage(activeFolder,sor
   assert.equal(values.get("wave.folder-page-size.v1"),"24");
  }finally{storage.setItem=originalSet;}
 }
+
+import {folderPageForNote} from "../src/lib/folder-note-pages";
+{
+ const ordered=Array.from({length:30},(_,index)=>({id:"card-"+index}));
+ const moved=ordered.slice();
+ [moved[11],moved[12]]=[moved[12],moved[11]];
+ assert.equal(folderPageForNote(ordered,"card-11",12),1);
+ assert.equal(folderPageForNote(moved,"card-11",12),2);
+ assert.equal(folderPageForNote(moved,"card-12",12),1);
+ assert.equal(folderPageForNote(moved,"card-11",24),1);
+ assert.equal(folderPageForNote(moved,"missing",12),null);
+ assert.equal(folderPageForNote([],"missing",12),null);
+ assert.equal(ordered[11].id,"card-11");
+}
