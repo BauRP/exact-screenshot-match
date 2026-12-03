@@ -122,6 +122,7 @@ function parseManifest(files:Record<string,Uint8Array>):Envelope{
  // In particular batch import must not bypass reminder/color/type validation.
  // Body and attachment IDs remain exactly as validated above.
  const normalized=parseStoredNotes(JSON.stringify([n]))[0];
+ if(!normalized||normalized.id!==n.id)throw Error("Недопустимые данные заметки");
  return {...p,note:normalized} as Envelope;
 }
 /** Only dates representable by JavaScript Date may enter the preview. */
@@ -165,7 +166,7 @@ async function buildWaveNote(note:Note,control:WaveShareControl|undefined,budget
     note.title.length>250||note.body.length>2_000_000||
     audioIds.length>50||imageIds.length>50)
   throw Error("Заметка или число вложений превышает предел формата .wnote");
- const files:Record<string,Uint8Array>={},audioTypes:Record<string,string>={};
+ const files:Record<string,Uint8Array>={},audioTypes:Record<string,string>=Object.create(null);
  let totalBytes=0;
  const add=(path:string,bytes:Uint8Array)=>{
   if(bytes.byteLength>budget-totalBytes)throw Error("Вложения заметки превышают доступный предел 80 МБ");

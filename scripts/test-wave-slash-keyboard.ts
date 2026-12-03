@@ -170,3 +170,11 @@ assert.deepEqual(slashCommandAtCaret("/page-break"),{query:"page-break",length:1
   assert.deepEqual(matchingSlashCommands(hyphenChoices,query).map(x=>x.id),["page"]);
   assert.deepEqual(slashCommandAtCaret("/"+query),{query,length:query.length+1});
  }
+
+// The same raw Unicode limit applies to detection and matching, even if
+// compatibility normalization expands ligatures or collapses whitespace.
+const ligatureQuery="ﬃ".repeat(20);
+assert.deepEqual(slashCommandAtCaret("/"+ligatureQuery),{query:ligatureQuery,length:21});
+assert.deepEqual(matchingSlashCommands([{id:"ligature",label:"ffi".repeat(20)}],ligatureQuery).map(x=>x.id),["ligature"]);
+assert.equal(slashCommandAtCaret("/"+" ".repeat(41)),null);
+assert.deepEqual(matchingSlashCommands(list," ".repeat(41)),[]);

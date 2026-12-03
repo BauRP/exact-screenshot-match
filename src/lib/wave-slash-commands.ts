@@ -47,10 +47,10 @@ const normalizeTerm=(value:string)=>value.normalize("NFKC").toLocaleLowerCase().
 export function matchingSlashCommands<T extends SlashCommand>(
  commands:readonly T[], query:string
 ):T[]{
+ // The detector limits the original typed code points. NFKC can expand
+ // ligatures or collapse spaces; neither should change that input limit.
+ if(Array.from(query).length>40)return [];
  const phrase=normalizeTerm(query.trim());
- // Match the Unicode code-point limit of slashCommandAtCaret. UTF-16
- // surrogate pairs must not make the visible palette disagree with detection.
- if(Array.from(phrase).length>40)return [];
  if(!phrase)return [...commands];
  const words=phrase.split(/\s+/);
  return commands.map((item,index)=>{

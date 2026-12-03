@@ -183,3 +183,7 @@ assert.equal(concealedFull.comparisonFullText!.length,concealedFull.visibleLengt
 assert.ok(!concealedFull.comparisonFullText!.includes("PRIVATE-ANSWER"));
 assert.ok(concealedFull.comparisonFullText!.endsWith("END"));
 assert.equal((await inspectWaveFile(make({}))).comparisonFullText,undefined);
+
+// Prototype-like attachment IDs are ordinary IDs, never object properties.
+const specialAudioManifest=make({note:{...base.note,body:'<div data-audio="audiodb:__proto__"></div>'},audioIds:["__proto__"],audioTypes:JSON.parse('{"__proto__":"audio/webm"}')},{"audio/__proto__.blob":new Uint8Array([0x1a,0x45,0xdf,0xa3])});
+assert.equal((await inspectWaveFile(specialAudioManifest)).audioCount,1);
