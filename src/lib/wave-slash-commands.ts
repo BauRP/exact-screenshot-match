@@ -48,7 +48,9 @@ export function matchingSlashCommands<T extends SlashCommand>(
  commands:readonly T[], query:string
 ):T[]{
  const phrase=normalizeTerm(query.trim());
- if(phrase.length>40)return [];
+ // Match the Unicode code-point limit of slashCommandAtCaret. UTF-16
+ // surrogate pairs must not make the visible palette disagree with detection.
+ if(Array.from(phrase).length>40)return [];
  if(!phrase)return [...commands];
  const words=phrase.split(/\s+/);
  return commands.map((item,index)=>{
@@ -79,6 +81,7 @@ export function slashNestedSection(){
 export function nextSlashIndex(length:number,current:number,direction:-1|1):number{
  if(!Number.isSafeInteger(length)||length<=0)return 0;
  const at=Number.isSafeInteger(current)?Math.max(0,Math.min(length-1,current)):0;
+ if(direction!==-1&&direction!==1)return at;
  return ((at+direction)%length+length)%length;
 }
 
@@ -87,6 +90,7 @@ export function nextSlashIndex(length:number,current:number,direction:-1|1):numb
 export function jumpSlashIndex(length:number,current:number,direction:"previous"|"next",step=5):number{
  if(!Number.isSafeInteger(length)||length<=0)return 0;
  const at=Number.isSafeInteger(current)?Math.max(0,Math.min(length-1,current)):0;
+ if(direction!=="previous"&&direction!=="next")return at;
  const jump=Number.isSafeInteger(step)&&step>0?step:5;
  return Math.max(0,Math.min(length-1,at+(direction==="previous"?-jump:jump)));
 }

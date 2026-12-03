@@ -22,10 +22,19 @@ import org.json.JSONTokener;
 /** Real Activity/WebView layout smoke tests, not just inset math tests. */
 @RunWith(AndroidJUnit4.class)
 public class AndroidShellInstrumentedTest {
-    private static String evaluate(WebView web, String javascript) throws Exception {
+    private static WebView currentWebView(MainActivity activity) {
+        assertNotNull(activity.getBridge());
+        WebView web = activity.getBridge().getWebView();
+        assertNotNull(web);
+        return web;
+    }
+
+    private static String evaluate(ActivityScenario<MainActivity> scenario, String javascript) throws Exception {
         CountDownLatch done = new CountDownLatch(1);
         AtomicReference<String> result = new AtomicReference<>();
-        web.post(() -> web.evaluateJavascript(javascript, value -> {
+        // Resolve and execute on the same UI callback, not on a view from
+        // a previous Activity instance. Keep the original timeout/assertions.
+        scenario.onActivity(activity -> currentWebView(activity).evaluateJavascript(javascript, value -> {
             result.set(value);
             done.countDown();
         }));
@@ -35,19 +44,10 @@ public class AndroidShellInstrumentedTest {
 
     @Test public void appStartsAndNavigationRemainsInsideSystemBars() throws Exception {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
-            AtomicReference<WebView> webRef = new AtomicReference<>();
-            scenario.onActivity(activity -> {
-                assertNotNull(activity.getBridge());
-                WebView web = activity.getBridge().getWebView();
-                assertNotNull(web);
-                webRef.set(web);
-            });
-            WebView web = webRef.get();
-            assertNotNull(web);
             // Android 8 WebView may take a moment to mount its React root.
             boolean loaded = false;
             for (int i = 0; i < 30; i++) {
-                if ("true".equals(evaluate(web,
+                if ("true".equals(evaluate(scenario,
                     "(function(){return !!document.querySelector('.wave-app-frame') && !!document.querySelector('.wave-bottom-nav')})()"))) {
                     loaded = true;
                     break;
@@ -56,6 +56,7 @@ public class AndroidShellInstrumentedTest {
             }
             assertTrue("Home screen and bottom navigation did not mount", loaded);
             scenario.onActivity(activity -> {
+                WebView web = currentWebView(activity);
                 Rect visible = new Rect();
                 assertTrue("WebView not visible", web.getGlobalVisibleRect(visible));
                 // Query the real Android window, not the sanitized WebView insets.
@@ -94,11 +95,11 @@ public class AndroidShellInstrumentedTest {
             // overflow or an old WebView viewport-coordinate discrepancy.
             // Full Tailwind styles must load on old WebViews (not just React).
             // evaluateJavascript serializes JS strings as JSON (including quotes).
-            assertEquals("fixed", new org.json.JSONTokener(evaluate(web,
+            assertEquals("fixed", new org.json.JSONTokener(evaluate(scenario,
                 "getComputedStyle(document.querySelector('.wave-bottom-nav')).position")).nextValue());
-            assertEquals("0px", new org.json.JSONTokener(evaluate(web,
+            assertEquals("0px", new org.json.JSONTokener(evaluate(scenario,
                 "getComputedStyle(document.body).marginLeft")).nextValue());
-            String raw = evaluate(web, "(function(){var n=document.querySelector('.wave-bottom-nav');var r=n.getBoundingClientRect();var f=document.querySelector('.wave-app-frame').getBoundingClientRect();return JSON.stringify({top:r.top,bottom:r.bottom,left:r.left,right:r.right,height:r.height,viewportWidth:innerWidth,viewportHeight:innerHeight,documentWidth:document.documentElement.scrollWidth,frameTop:f.top,frameBottom:f.bottom,frameHeight:f.height})})()");
+            String raw = evaluate(scenario, "(function(){var n=document.querySelector('.wave-bottom-nav');var r=n.getBoundingClientRect();var f=document.querySelector('.wave-app-frame').getBoundingClientRect();return JSON.stringify({top:r.top,bottom:r.bottom,left:r.left,right:r.right,height:r.height,viewportWidth:innerWidth,viewportHeight:innerHeight,documentWidth:document.documentElement.scrollWidth,frameTop:f.top,frameBottom:f.bottom,frameHeight:f.height})})()");
             JSONObject geometry = new JSONObject((String) new JSONTokener(raw).nextValue());
             String details = geometry.toString();
             System.out.println("WAVE_LAYOUT_METRICS " + details);
@@ -117,25 +118,25 @@ public class AndroidShellInstrumentedTest {
             // Verify that route changes do not drop the safe-area container.
             // A native TanStack route may expose relative, absolute or
             // slash-suffixed hrefs; locate the Settings tab by its path.
-            String linksRaw=evaluate(web,
+            String linksRaw=evaluate(scenario,
                 "(function(){return JSON.stringify(Array.from(document.querySelectorAll('.wave-bottom-nav a')).map(a=>a.getAttribute('href')));})()");
             System.out.println("WAVE_BOTTOM_LINKS "+linksRaw);
-            String clicked=evaluate(web,
+            String clicked=evaluate(scenario,
                 "(function(){var links=Array.from(document.querySelectorAll('.wave-bottom-nav a'));var a=links.find(x=>/settings/.test(x.getAttribute('href')||''));if(!a)return false;a.click();return true;})()");
             assertEquals("Cannot find settings in bottom tabs. hrefs="+linksRaw,
                 "true",clicked);
             boolean settingsReady=false;
             for(int attempt=0;attempt<20;attempt++){
-                if("true".equals(evaluate(web,
+                if("true".equals(evaluate(scenario,
                     "(function(){var page=document.querySelector('[data-wave-settings-screen]');var main=page&&page.querySelector('[data-wave-settings-scroll]');var h=page&&page.querySelector('header');var hash=location.hash;return !!(main&&h&&/^#\\/settings(?:[/?#]|$)/.test(hash)&&h.getBoundingClientRect().height>0)})()"))){
                     settingsReady=true;break;
                 }
                 Thread.sleep(300);
             }
             assertTrue("Settings route failed to mount; location and header="+
-                evaluate(web,"(function(){return JSON.stringify({path:location.pathname,hash:location.hash,headers:Array.from(document.querySelectorAll('header')).map(h=>({text:h.innerText.slice(0,80),height:h.getBoundingClientRect().height}))});})()"),
+                evaluate(scenario,"(function(){return JSON.stringify({path:location.pathname,hash:location.hash,headers:Array.from(document.querySelectorAll('header')).map(h=>({text:h.innerText.slice(0,80),height:h.getBoundingClientRect().height}))});})()"),
                 settingsReady);
-            String settingsRaw=evaluate(web,
+            String settingsRaw=evaluate(scenario,
                 "(function(){var h=document.querySelector('[data-wave-settings-screen] header').getBoundingClientRect();var b=document.querySelector('.wave-bottom-nav').getBoundingClientRect();return JSON.stringify({headerTop:h.top,headerBottom:h.bottom,bottomTop:b.top,bottomEnd:b.bottom,viewportHeight:innerHeight});})()");
             JSONObject settings=new JSONObject((String)new JSONTokener(settingsRaw).nextValue());
             System.out.println("WAVE_SETTINGS_SAFE_AREA "+settings);
@@ -148,7 +149,7 @@ public class AndroidShellInstrumentedTest {
             // The route hash updates before React finishes rendering: never
             // test the previous route's first <main> after clicking Settings.
             // Force overflow only on tablets whose Settings already fully fit.
-            String scrolledRaw=evaluate(web,
+            String scrolledRaw=evaluate(scenario,
                 "(function(){var page=document.querySelector('[data-wave-settings-screen]');var m=page&&page.querySelector('[data-wave-settings-scroll]');if(!m)return JSON.stringify({error:'settings main missing',hash:location.hash});var naturalOverflow=m.scrollHeight>m.clientHeight+2;var spacer=null;if(!naturalOverflow){spacer=document.createElement('div');spacer.setAttribute('data-wave-test-spacer','true');spacer.style.cssText='height:'+Math.max(650,innerHeight)+'px;min-height:'+Math.max(650,innerHeight)+'px;flex-shrink:0;pointer-events:none';m.appendChild(spacer);}m.scrollTop=m.scrollHeight;var h=page.querySelector('header').getBoundingClientRect();var n=document.querySelector('.wave-bottom-nav').getBoundingClientRect();var d={scrollTop:m.scrollTop,scrollHeight:m.scrollHeight,clientHeight:m.clientHeight,naturalOverflow:naturalOverflow,headerTop:h.top,headerBottom:h.bottom,navTop:n.top,navBottom:n.bottom,windowScrollY:window.scrollY,documentScrollY:document.documentElement.scrollTop};if(spacer)spacer.remove();return JSON.stringify(d);})()");
             JSONObject scrolled=new JSONObject((String)new JSONTokener(scrolledRaw).nextValue());
             System.out.println("WAVE_SETTINGS_AFTER_SCROLL "+scrolled);

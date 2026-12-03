@@ -28,7 +28,8 @@ export const validPaperRule=(value:unknown):value is PaperRule=>PAPER_RULES.some
 export function paperAppearance(mood:PaperMood,rule:PaperRule,background?:string,backdrop?:string):{backgroundImage?:string;backgroundSize?:string}{
  const active=PAPER_MOODS.find(m=>m.id===mood);
  const theme=active?.gradient||"";
- const dark=noteCaretColor(background||active?.background||"#FDE68A",backdrop)==="#FFFFFF";
+ const paperColor=background||active?.background||"#FDE68A";
+ const dark=(backdrop===undefined?noteCaretColor(paperColor):noteCaretColor(paperColor,backdrop))==="#FFFFFF";
  const line=dark?"rgba(226,232,240,.26)":"rgba(66,84,112,.15)";
  const dot=dark?"rgba(226,232,240,.34)":"rgba(66,84,112,.22)";
  const marginInk=dark?"rgba(251,113,133,.56)":"rgba(216,79,90,.3)";

@@ -48,6 +48,9 @@ function parsePaperColor(value:string):RGBA|undefined{
  if(!rgb)return undefined;
  const raw=paperColorParts(rgb[1]);
  if(!raw)return undefined;
+ // Legacy comma RGB requires all three channels to use the same unit.
+ // Modern space-separated RGB allows mixing numbers and percentages.
+ if(rgb[1].includes(",")&&raw.slice(0,3).some(part=>part.endsWith("%")!==raw[0].endsWith("%")))return undefined;
  const channel=(part:string,max:number)=>{
   if(!/^(?:\d+(?:\.\d*)?|\.\d+)%?$/.test(part))return NaN;
   return part.endsWith("%")?Number(part.slice(0,-1))*max/100:Number(part);
@@ -62,9 +65,15 @@ export function validNotePaperColor(value:unknown):value is string{
  return typeof value==="string"&&value.length<=100&&parsePaperColor(value)!==undefined;
 }
 export function noteCaretColor(bg:string,backdrop="#FFFFFF"):"#000000"|"#FFFFFF"{
- const color=parsePaperColor(bg);
- if(!color)return "#FFFFFF";
  const under=parsePaperColor(backdrop)??[255,255,255,1];
+ const color=parsePaperColor(bg);
+ // A rejected CSS background is not painted by the browser. If the
+ // caller supplies its actual backdrop, use that rather than assume dark.
+ if(!color){
+  if(arguments.length<2)return "#FFFFFF"; // Retain legacy one-argument fallback.
+  const rgb=under.slice(0,3).map(v=>v*under[3]+255*(1-under[3]));
+  return relativeLuminance(rgb)>Math.sqrt(.0525)-.05?"#000000":"#FFFFFF";
+ }
  const rgb=color.slice(0,3).map((v,i)=>v*color[3]+(under[i]*under[3]+255*(1-under[3]))*(1-color[3]));
  return relativeLuminance(rgb)>Math.sqrt(.0525)-.05?"#000000":"#FFFFFF";
 }

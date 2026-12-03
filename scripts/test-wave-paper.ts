@@ -111,6 +111,12 @@ assert.ok(paperAppearance("solid","linedFine").backgroundImage?.includes("20px")
 
 assert.equal(noteCaretColor("transparent","#101218"),"#FFFFFF");
 assert.equal(noteCaretColor("transparent","#FFFFFF"),"#000000");
+assert.equal(noteCaretColor("invalid-color","#FFFFFF"),"#000000");
+assert.equal(noteCaretColor("invalid-color","#101218"),"#FFFFFF");
+assert.equal(validNotePaperColor("rgb(100% 0 0)"),true);
+assert.equal(validNotePaperColor("rgb(100%, 0%, 0%)"),true);
+assert.ok(paperAppearance("solid","grid","invalid-color","#FFFFFF").backgroundImage?.includes("66,84,112"));
+assert.ok(paperAppearance("solid","grid","invalid-color","#101218").backgroundImage?.includes("226,232,240"));
 assert.ok(paperAppearance("solid","grid","transparent","#101218").backgroundImage?.includes("226,232,240"));
 assert.ok(paperAppearance("solid","grid","transparent","#FFFFFF").backgroundImage?.includes("66,84,112"));
 assert.ok(e.includes('const paperBackdrop=paperTheme==="dark"?"#101218":"#FFFFFF"'));
@@ -122,7 +128,7 @@ assert.ok(paperAppearance("solid","marginRight","#111827").backgroundImage?.incl
 assert.ok(paperAppearance("solid","margin","#ffffff").backgroundImage?.includes("linear-gradient(to right,"));
 assert.equal(paperAppearance("mist","marginRight").backgroundSize,"auto,auto,auto");
 
-for(const input of ["rgb(0,,0,0)","rgb(0,0,0 / 1)","rgb(0 0 0 1)","hsl(0,,0%,0%)","hsl(0 0% 0% 1)","rgba(0,0,0,)","rgb(0 0 0//1)"])
+for(const input of ["rgb(100%, 0, 0)","rgba(255, 0%, 0, 1)","rgb(0,,0,0)","rgb(0,0,0 / 1)","rgb(0 0 0 1)","hsl(0,,0%,0%)","hsl(0 0% 0% 1)","rgba(0,0,0,)","rgb(0 0 0//1)"])
  assert.equal(validNotePaperColor(input),false,input);
 for(const input of ["rgba(0, 0, 0, .5)","rgb(0 0 0 / 50%)","hsl(0 0% 0% / .5)","hsla(0,0%,0%,.5)"])
  assert.equal(validNotePaperColor(input),true,input);

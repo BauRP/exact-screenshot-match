@@ -148,6 +148,13 @@ for(const collapsed of [true,false]){
 assert.equal(nextSlashIndex(4,NaN,1),1);
 assert.equal(nextSlashIndex(4,99,1),0);
 assert.equal(nextSlashIndex(4,-2,-1),3);
+assert.equal(nextSlashIndex(4,2,NaN as any),2);
+assert.equal(jumpSlashIndex(10,4,"invalid" as any),4);
+const supplementary="𐐨".repeat(40);
+assert.deepEqual(slashCommandAtCaret("/"+supplementary),{query:supplementary,length:81});
+assert.deepEqual(matchingSlashCommands([{id:"x",label:supplementary}],supplementary).map(x=>x.id),["x"]);
+assert.equal(slashCommandAtCaret("/"+supplementary+"𐐨"),null);
+assert.deepEqual(matchingSlashCommands([{id:"x",label:supplementary+"𐐨"}],supplementary+"𐐨"),[]);
 assert.deepEqual(matchingSlashCommands([{id:"heading",label:"Заголовок"},{id:"heading1",label:"Заголовок 1"}],"екінші тақырып").map(x=>x.id),["heading"]);
 
 // Hyphenated searches are equivalent to the space-separated existing commands.
