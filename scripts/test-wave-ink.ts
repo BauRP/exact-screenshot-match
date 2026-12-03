@@ -108,3 +108,7 @@ assert.ok(image.includes('storedInkEncoding(el.getAttribute("data-ink"))'));
  assert.equal(commitLiveWaveInk(fake,()=>0,"waveDrawing","bad",ink1),false);
  assert.ok(state.doc.eq(damaged));
 }
+
+assert.ok(canvas.includes("synchronizedValue.current=value;"));
+assert.ok(canvas.includes("lastEmitted.current=null;\n   // A genuine parent edit"));
+assert.ok(canvas.includes("value!==synchronizedValue.current&&value!==lastEmitted.current"));

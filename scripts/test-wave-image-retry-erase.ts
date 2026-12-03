@@ -20,7 +20,7 @@ const finishing=image.slice(image.indexOf("onPointerUp={e=>{"),image.indexOf("on
 const stopping=image.slice(image.indexOf("onPointerCancel={e=>{"),image.indexOf("onKeyDown={e=>{"));
 assert.ok(dragging.includes("setPreviewWidth(imageWidthForDrag"));
 assert.ok(!dragging.includes("updateAttributes("),"Pointer moves must not flood Undo history");
-assert.ok(finishing.includes("drag.id===id&&drag.width===width&&drag.align===align&&next!==width)updateAttributes({width:next})"));
+assert.ok(finishing.includes("drag.id===id&&drag.width===width&&drag.align===align&&next!==width)commitPhoto({width:next},drag.expected)"));
 assert.ok(!stopping.includes("updateAttributes("),"Cancel/lost capture must not persist changes");
 assert.ok(image.includes("drag.pointerId!==e.pointerId"),"Only the captured pointer can resize");
 assert.ok(image.includes("onLostPointerCapture={e=>{"),"Capture loss discards previews");
@@ -85,3 +85,6 @@ assert.ok(image.includes("parentElement?.getBoundingClientRect().width"));
  assert.ok(pointerStart.includes("setSliderPreview(width)"),"Other width controls are locked from the start of a slider gesture");
  assert.ok(range.includes("releasePointerCapture(e.pointerId)"));
 }
+
+assert.ok(range.includes("commitPhoto({width:gesture.width},gesture.expected)"));
+assert.ok(!dragging.includes("commitPhoto("));assert.ok(!stopping.includes("commitPhoto("));assert.ok(!cancelRange.includes("commitPhoto("));

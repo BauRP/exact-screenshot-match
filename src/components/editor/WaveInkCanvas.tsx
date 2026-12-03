@@ -28,13 +28,17 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
  const selectedDrag=useRef<{index:number;start:InkPoint;group?:number[];clientStart?:InkPoint;dragged?:boolean}|null>(null);
  const mode=useRef<InkTool>("pen");
  const lastEmitted=useRef<string|null>(null);
+ const synchronizedValue=useRef(value);
  const [tool,setTool]=useState<InkTool>("pen");
  const [color,setColor]=useState("#161b22");
  const [size,setSize]=useState(4);
  const [eraserRadius,setEraserRadius]=useState(16);
  useEffect(()=>{
    // A local emission must not erase our undo history when React re-renders.
+   synchronizedValue.current=value;
    if(value===lastEmitted.current){lastEmitted.current=null;return;}
+   // A parent Undo/replacement invalidates every previous local emission.
+   lastEmitted.current=null;
    // A genuine parent edit during a gesture must not be overwritten.
    if(gesture.current!==null){
      const pointer=gesture.current;
@@ -73,6 +77,9 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
  };
  const publish=(list:InkStroke[],preparedEncoding?:string):boolean=>{
    if(!sourceValid){setSaveError(true);return false;}
+   // Reject writes between a parent render and synchronization of the
+   // local strokes. The live transaction also checks the previous value.
+   if(value!==synchronizedValue.current&&value!==lastEmitted.current){setSaveError(true);return false;}
    let encoded=preparedEncoding;
    try{encoded??=serializeInk(list);}
    catch(error){

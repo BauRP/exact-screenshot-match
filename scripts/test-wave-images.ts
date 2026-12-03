@@ -27,5 +27,41 @@ assert.equal(safeImageDescription("A".repeat(500)).length,MAX_WAVE_IMAGE_DESCRIP
 assert.equal(safeImageDescription(null),"");
 assert.ok(node.includes('aria-label="Описание фотографии"'),"Description editor is visible");
 assert.ok(node.includes('maxLength={MAX_WAVE_IMAGE_DESCRIPTION}'),"Description length bounded");
-assert.ok(node.includes('updateAttributes({alt:next})'),"Descriptions persist within the image node");
+assert.ok(node.includes('commitPhoto({alt:next},expected)'),"Descriptions persist within the image node");
 assert.ok(node.includes('safeImageDescription(el.getAttribute("data-alt"))'),"Description survives save and reopen");
+
+
+import {commitLivePhotoAttributes} from "../src/lib/wave-photo-actions";
+import {Schema} from "@tiptap/pm/model";
+import {EditorState,NodeSelection} from "@tiptap/pm/state";
+import {history,undo,redo} from "@tiptap/pm/history";
+{
+ const schema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},waveImage:{group:"block",atom:true,attrs:{imageId:{default:""},ink:{default:"[]"},width:{default:320},align:{default:"center"},alt:{default:"Фото в заметке"}}},text:{group:"inline"}}});
+ const original=schema.nodes.waveImage.create({imageId:"A",width:320,ink:"original ink"});
+ const outside=schema.nodes.paragraph.create(null,schema.text("keep"));
+ const doc=schema.nodes.doc.create(null,[original,outside]);
+ let state=EditorState.create({schema,doc,selection:NodeSelection.create(doc,0),plugins:[history()]});
+ const fake={isEditable:true,isDestroyed:false,get state(){return state;},view:{dispatch(tr:any){state=state.apply(tr);}}} as any;
+ assert.equal(commitLivePhotoAttributes(fake,()=>0,original,{width:480}),true);
+ assert.equal(state.doc.child(0).attrs.width,480);
+ assert.equal(state.doc.child(0).attrs.ink,"original ink");assert.ok(state.doc.child(1).eq(outside));
+ assert.ok(state.selection instanceof NodeSelection);
+ const edited=state.doc;
+ assert.equal(commitLivePhotoAttributes(fake,()=>0,original,{width:640}),false,"Stale resize rejected");
+ assert.equal(commitLivePhotoAttributes(fake,()=>0,original,{width:721}),false);
+ assert.equal(commitLivePhotoAttributes(fake,()=>-1,original,{align:"right"}),false);
+ assert.equal(commitLivePhotoAttributes(fake,()=>0,original,{align:"invalid"} as any),false);
+ assert.equal(state.doc,edited);
+ assert.equal(undo(state,tr=>{state=state.apply(tr);}),true);assert.ok(state.doc.eq(doc));
+ assert.equal(redo(state,tr=>{state=state.apply(tr);}),true);assert.ok(state.doc.eq(edited));
+ assert.equal(commitLivePhotoAttributes(fake,()=>0,original,{alt:"  mountains  "}),true);
+ assert.equal(state.doc.child(0).attrs.alt,"mountains");assert.equal(state.doc.child(0).attrs.width,480);
+ assert.equal(commitLivePhotoAttributes(fake,()=>0,original,{alt:"stale"}),false);
+ const aligned=state.doc.child(0);
+ assert.equal(commitLivePhotoAttributes(fake,()=>0,aligned,{align:"right"}),true);
+ assert.equal(commitLivePhotoAttributes(fake,()=>0,aligned,{width:600}),false,"Alignment changed mid-drag");
+ const replaced=schema.nodes.doc.create(null,[schema.nodes.waveImage.create({imageId:"B",width:480,align:"right"}),outside]);
+ state=EditorState.create({schema,doc:replaced});
+ assert.equal(commitLivePhotoAttributes(fake,()=>0,aligned,{alt:"wrong photo"}),false);
+ assert.equal(state.doc,replaced);
+}

@@ -9,27 +9,35 @@ import {copyWaveInk,pasteWaveInk} from "@/lib/wave-ink-transfer";
 import {storedInkEncoding} from "@/lib/wave-ink";
 import {commitLiveWaveInk} from "@/lib/wave-ink-actions";
 import {safeImageDescription,MAX_WAVE_IMAGE_DESCRIPTION} from "@/lib/wave-image-description";
+import {commitLivePhotoAttributes,type PhotoPatch} from "@/lib/wave-photo-actions";
+import type {Node as PMNode} from "@tiptap/pm/model";
 
 declare module "@tiptap/core" {
  interface Commands<ReturnType> {
   waveImage:{insertWaveImage:(id:string)=>ReturnType};
  }
 }
-function ImageView({node,updateAttributes,deleteNode,editor,getPos}:NodeViewProps){
+function ImageView({node,deleteNode,editor,getPos}:NodeViewProps){
  const [annotating,setAnnotating]=useState(false);
  const [inkMessage,setInkMessage]=useState("");
  const id=String(node.attrs.imageId||"");
  const currentDescription=safeImageDescription(node.attrs.alt)||"Фото в заметке";
  const [descriptionDraft,setDescriptionDraft]=useState(()=>currentDescription);
- useEffect(()=>setDescriptionDraft(currentDescription),[currentDescription,id]);
+ const descriptionStart=useRef<PMNode|null>(null);
+ const commitPhoto=(patch:PhotoPatch,expected:PMNode=node)=>{
+  const ok=commitLivePhotoAttributes(editor,getPos,expected,patch);
+  if(!ok)setInkMessage("Фотография изменилась. Повторите действие.");
+  return ok;
+ };
+ useEffect(()=>{descriptionStart.current=null;setDescriptionDraft(currentDescription);},[currentDescription,id]);
  // Historic notes can contain an out-of-range width; the preview and
  // slider must still stay inside the supported image size.
  const width=Math.max(120,Math.min(720,Number(node.attrs.width)||320));
  const align=(["left","center","right"].includes(String(node.attrs.align))?node.attrs.align:"center") as "left"|"center"|"right";
- const resizeStart=useRef<{pointerId:number;x:number;width:number;renderedWidth:number;align:typeof align;id:string}|null>(null);
+ const resizeStart=useRef<{pointerId:number;x:number;width:number;renderedWidth:number;align:typeof align;id:string;expected:PMNode}|null>(null);
  const [previewWidth,setPreviewWidth]=useState<number|null>(null);
  const [sliderPreview,setSliderPreview]=useState<number|null>(null);
- const sliderGesture=useRef<{pointerId:number;width:number}|null>(null);
+ const sliderGesture=useRef<{pointerId:number;width:number;expected:PMNode}|null>(null);
  const shownWidth=sliderPreview??previewWidth??width;
  // A saved change (Undo, another toolbar action, or a replacement photo)
  // invalidates the previous gesture instead of overwriting the new state.
@@ -67,7 +75,7 @@ function ImageView({node,updateAttributes,deleteNode,editor,getPos}:NodeViewProp
           e.preventDefault();e.stopPropagation();
           const renderedWidth=e.currentTarget.parentElement?.getBoundingClientRect().width??width;
           try{e.currentTarget.setPointerCapture(e.pointerId);}catch{return;}
-          resizeStart.current={pointerId:e.pointerId,x:e.clientX,width,renderedWidth,align,id};
+          resizeStart.current={pointerId:e.pointerId,x:e.clientX,width,renderedWidth,align,id,expected:node};
           setPreviewWidth(width);
         }}
         onPointerMove={e=>{
@@ -86,7 +94,7 @@ function ImageView({node,updateAttributes,deleteNode,editor,getPos}:NodeViewProp
           if(e.currentTarget.hasPointerCapture(e.pointerId))
             e.currentTarget.releasePointerCapture(e.pointerId);
           // One document edit and one Undo entry per completed drag.
-          if(editor.isEditable&&!editor.isDestroyed&&drag.id===id&&drag.width===width&&drag.align===align&&next!==width)updateAttributes({width:next});
+          if(editor.isEditable&&!editor.isDestroyed&&drag.id===id&&drag.width===width&&drag.align===align&&next!==width)commitPhoto({width:next},drag.expected);
         }}
         onPointerCancel={e=>{
           if(resizeStart.current?.pointerId!==e.pointerId)return;
@@ -104,7 +112,7 @@ function ImageView({node,updateAttributes,deleteNode,editor,getPos}:NodeViewProp
           if(!["ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;
           e.preventDefault();e.stopPropagation();
           const next=e.key==="Home"?120:e.key==="End"?720:Math.max(120,Math.min(720,width+(e.key==="ArrowLeft"?-20:20)));
-          if(next!==width)updateAttributes({width:next});
+          if(next!==width)commitPhoto({width:next});
         }}/>
       }
     </div>:
@@ -120,7 +128,7 @@ function ImageView({node,updateAttributes,deleteNode,editor,getPos}:NodeViewProp
             if(resizeStart.current||sliderGesture.current||annotating||!editor.isEditable||editor.isDestroyed||!e.isPrimary||
                (e.pointerType==="mouse"&&e.button!==0))return;
             try{e.currentTarget.setPointerCapture(e.pointerId);}catch{return;}
-            sliderGesture.current={pointerId:e.pointerId,width};
+            sliderGesture.current={pointerId:e.pointerId,width,expected:node};
             setSliderPreview(width);
           }}
           onChange={e=>{
@@ -129,7 +137,7 @@ function ImageView({node,updateAttributes,deleteNode,editor,getPos}:NodeViewProp
             if(sliderGesture.current){
               sliderGesture.current.width=next;
               setSliderPreview(next);
-            }else if(next!==width)updateAttributes({width:next});
+            }else if(next!==width)commitPhoto({width:next});
           }}
           onPointerUp={e=>{
             const gesture=sliderGesture.current;
@@ -139,7 +147,7 @@ function ImageView({node,updateAttributes,deleteNode,editor,getPos}:NodeViewProp
             if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);
             // One saved change (and one Undo entry) per completed drag.
             if(editor.isEditable&&!editor.isDestroyed&&gesture.width!==width)
-              updateAttributes({width:gesture.width});
+              commitPhoto({width:gesture.width},gesture.expected);
           }}
           onPointerCancel={e=>{
             if(sliderGesture.current?.pointerId!==e.pointerId)return;
@@ -170,7 +178,7 @@ function ImageView({node,updateAttributes,deleteNode,editor,getPos}:NodeViewProp
               event.currentTarget.value=String(width);return;
             }
             event.currentTarget.value=String(next);
-            if(next!==width)updateAttributes({width:next});
+            if(next!==width)commitPhoto({width:next});
           }}/> px
       </label>
       <div className="flex flex-wrap gap-1" aria-label="Готовые размеры фотографии">
@@ -179,13 +187,14 @@ function ImageView({node,updateAttributes,deleteNode,editor,getPos}:NodeViewProp
           className="rounded-md border border-border px-2 py-1.5 text-xs disabled:opacity-40"
           onClick={()=>{if(!editor.isEditable||editor.isDestroyed||resizeStart.current||sliderGesture.current)return;
             const next=photoWidthPreset(preset.id);
-            if(next!==null&&next!==width)updateAttributes({width:next});}}>{preset.label}</button>)}
+            if(next!==null&&next!==width)commitPhoto({width:next});}}>{preset.label}</button>)}
       </div>
       <label className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
         <span className="shrink-0">Описание фото</span>
         <input type="text" aria-label="Описание фотографии"
           maxLength={MAX_WAVE_IMAGE_DESCRIPTION}
           value={descriptionDraft}
+          onFocus={()=>{descriptionStart.current=node;}}
           onChange={event=>setDescriptionDraft(event.target.value)}
           onKeyDown={event=>{
             event.stopPropagation();
@@ -200,15 +209,20 @@ function ImageView({node,updateAttributes,deleteNode,editor,getPos}:NodeViewProp
           }}
           onBlur={event=>{
             const next=safeImageDescription(event.currentTarget.value)||"Фото в заметке";
-            setDescriptionDraft(next);
-            if(editor.isEditable&&!editor.isDestroyed&&next!==currentDescription)
-              updateAttributes({alt:next});
+            const expected=descriptionStart.current;
+            descriptionStart.current=null;
+            if(next===currentDescription){setDescriptionDraft(currentDescription);return;}
+            if(expected&&commitPhoto({alt:next},expected))setDescriptionDraft(next);
+            else setDescriptionDraft(currentDescription);
           }}
           className="min-w-0 w-40 max-w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs"/>
       </label>
       <select aria-label="Расположение фотографии" value={align}
         disabled={annotating||previewWidth!==null||sliderPreview!==null}
-        onChange={e=>{if(editor.isEditable&&!editor.isDestroyed&&!resizeStart.current&&!sliderGesture.current)updateAttributes({align:e.target.value});}}
+        onChange={e=>{if(editor.isEditable&&!editor.isDestroyed&&!annotating&&!resizeStart.current&&!sliderGesture.current){
+          const next=e.target.value;
+          if(next==="left"||next==="center"||next==="right")commitPhoto({align:next});
+        }}}
         className="rounded-lg border border-border bg-background px-2 py-2 text-xs">
         <option value="left">Слева</option><option value="center">По центру</option><option value="right">Справа</option>
       </select>
