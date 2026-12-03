@@ -441,6 +441,8 @@ export function prepareInkGroupStyle(strokes:readonly InkStroke[],indices:readon
  * Refuse late pointer events after a canvas collapses or loses geometry. */
 export function inkPointerPosition(x:number,y:number,rect:Pick<DOMRect,"left"|"top"|"width"|"height">):InkPoint|null{
  if(![x,y,rect.left,rect.top,rect.width,rect.height].every(Number.isFinite)||rect.width<=0||rect.height<=0)return null;
- return [Math.round(Math.min(1000,Math.max(0,(x-rect.left)/rect.width*1000))),
-         Math.round(Math.min(1000,Math.max(0,(y-rect.top)/rect.height*1000)))];
+ const nx=(x-rect.left)/rect.width,ny=(y-rect.top)/rect.height;
+ if(!Number.isFinite(nx)||!Number.isFinite(ny))return null;
+ return [Math.round(Math.min(1,Math.max(0,nx))*1000),
+         Math.round(Math.min(1,Math.max(0,ny))*1000)];
 }

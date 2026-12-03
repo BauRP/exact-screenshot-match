@@ -187,3 +187,20 @@ assert.deepEqual(folderNavigationRows(folders,new Set(),"Работа／Прое
  assert.equal(moves.length,2000);assert.ok(moves.every(m=>m.before==="f999"&&m.after==="f998"));
  assert.equal(parentFolderMoves([...deep,{id:"loop",name:"Loop",parentId:"loop2"},{id:"loop2",name:"Loop 2",parentId:"loop"}],[...notes,{id:"bad",folderId:"loop"}]),undefined);
 }
+
+// Restore local drawer changes without losing another window's unrelated changes.
+{
+ const previous=Object.getOwnPropertyDescriptor(globalThis,"window");
+ let stored=JSON.stringify(["a","b"]),blocked=false;
+ Object.defineProperty(globalThis,"window",{configurable:true,value:{localStorage:{
+  getItem:()=>stored,setItem:(_key:string,value:string)=>{if(blocked)throw Error("blocked");stored=value;}
+ }}});
+ try{
+  assert.deepEqual([...readDrawerCollapsed()],["a","b"]);
+  blocked=true;saveDrawerCollapsed(new Set(["b","local"]));
+  stored=JSON.stringify(["a","b","remote"]);
+  assert.deepEqual([...readDrawerCollapsed()].sort(),["b","local","remote"]);
+  blocked=false;saveDrawerCollapsed(new Set(["local","remote"]));
+  assert.deepEqual(JSON.parse(stored).sort(),["local","remote"]);
+ }finally{if(previous)Object.defineProperty(globalThis,"window",previous);else Reflect.deleteProperty(globalThis,"window");}
+}

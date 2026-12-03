@@ -449,3 +449,7 @@ const fractionalLine:InkStroke={...fractionalDot,points:[[100.5,200.5],[200.5,30
 const fractionalScaled=prepareInkScale([fractionalLine],.5)!;
 assert.deepEqual(fractionalScaled.strokes[0].points,[[125.5,225.5],[175.5,275.5]]);
 assert.deepEqual(prepareInkScale(fractionalScaled.strokes,2)!.strokes[0].points,fractionalLine.points);
+
+// Finite but pathological layout coordinates must not create an invalid gesture.
+assert.equal(inkPointerPosition(Number.MAX_VALUE,0,{left:-Number.MAX_VALUE,top:0,width:1,height:1}),null);
+assert.deepEqual(inkPointerPosition(10,20,{left:10,top:20,width:100,height:100}),[0,0]);

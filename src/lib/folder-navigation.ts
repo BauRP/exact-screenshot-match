@@ -144,7 +144,8 @@ export const DRAWER_COLLAPSE_KEY="wave.folder-drawer-collapse.v1";
 // 1000 custom folders plus WORK/HOME. IDs in saved folder metadata
 // contain only ASCII word characters and hyphens, at most 128 bytes.
 const MAX_DRAWER_IDS=1002,MAX_DRAWER_BYTES=MAX_DRAWER_IDS*131+2;
-let sessionDrawerCollapsed=new Set<string>(),pendingDrawerCollapse=false;
+let sessionDrawerCollapsed=new Set<string>();
+const pendingDrawerChanges=new Map<string,boolean>();
 function normalizedDrawerCollapsed(ids:readonly unknown[]):Set<string>{
  const valid=new Set<string>();
  for(const id of ids){
@@ -156,24 +157,34 @@ function normalizedDrawerCollapsed(ids:readonly unknown[]):Set<string>{
 }
 export function readDrawerCollapsed():Set<string>{
  if(typeof window==="undefined")return new Set();
- if(pendingDrawerCollapse)return new Set(sessionDrawerCollapsed);
  try{
-  const raw=window.localStorage.getItem(DRAWER_COLLAPSE_KEY);
-  if(!raw||raw.length>MAX_DRAWER_BYTES){sessionDrawerCollapsed=new Set();return new Set();}
-  let parsed:unknown;
-  try{parsed=JSON.parse(raw);}catch{sessionDrawerCollapsed=new Set();return new Set();}
-  sessionDrawerCollapsed=normalizedDrawerCollapsed(Array.isArray(parsed)?parsed:[]);
+  sessionDrawerCollapsed=mergeDrawerChanges(readDrawerStorage());
   return new Set(sessionDrawerCollapsed);
  }catch{return new Set(sessionDrawerCollapsed);}
 }
+function readDrawerStorage():Set<string>{
+ const raw=window.localStorage.getItem(DRAWER_COLLAPSE_KEY);
+ if(!raw||raw.length>MAX_DRAWER_BYTES)return new Set();
+ let parsed:unknown;
+ try{parsed=JSON.parse(raw);}catch{return new Set();}
+ return normalizedDrawerCollapsed(Array.isArray(parsed)?parsed:[]);
+}
+function mergeDrawerChanges(base:Set<string>):Set<string>{
+ for(const [id,collapsed] of pendingDrawerChanges){if(collapsed)base.add(id);else base.delete(id);}
+ return normalizedDrawerCollapsed([...base]);
+}
 export function saveDrawerCollapsed(ids:ReadonlySet<string>):void{
  if(typeof window==="undefined")return;
- sessionDrawerCollapsed=normalizedDrawerCollapsed([...ids]);
- pendingDrawerCollapse=true;
+ const next=normalizedDrawerCollapsed([...ids]);
+ for(const id of sessionDrawerCollapsed)if(!next.has(id))pendingDrawerChanges.set(id,false);
+ for(const id of next)if(!sessionDrawerCollapsed.has(id))pendingDrawerChanges.set(id,true);
+ sessionDrawerCollapsed=next;
  try{
+  // A failed read must not replace an unknown shared snapshot.
+  sessionDrawerCollapsed=mergeDrawerChanges(readDrawerStorage());
   window.localStorage.setItem(DRAWER_COLLAPSE_KEY,JSON.stringify([...sessionDrawerCollapsed]));
-  pendingDrawerCollapse=false;
- }catch{/* Keep current navigation state until persistence is available. */}
+  pendingDrawerChanges.clear();
+ }catch{/* Keep local changes until the next readable snapshot. */}
 }
 
 /** Reveal the current folder without expanding its children or siblings.
