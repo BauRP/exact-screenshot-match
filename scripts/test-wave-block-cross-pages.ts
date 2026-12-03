@@ -249,3 +249,32 @@ assert.equal(duplicateSelectedWaveBlock(editor),false);
 assert.equal(moveWaveBlocksToAdjacentPage(editor,"next"),false);
 assert.equal(copyWaveBlocksToPage(editor,2),false);
 assert.ok(state.doc.eq(hiddenBefore));
+
+import {transferWaveBlocksToNewPage} from "../src/lib/wave-block-motion";
+for(const kind of ["orderedList","bulletList","blockquote","waveCallout"]){
+ const body=kind.endsWith("List")?[schema.nodes.listItem.create(null,[p("alpha")]),schema.nodes.listItem.create(null,[p("beta")])]:[p("alpha"),picture,p("beta")];
+ const rich=schema.nodes[kind].create(kind==="orderedList"?{start:7}:null,body);
+ for(const mode of ["move","copy"] as const){
+  const original=schema.nodes.doc.create(null,[rich,divider(),p("target")]);
+  state=EditorState.create({schema,doc:original,plugins:[history()]});
+  select("beta");
+  const before=edits;
+  assert.equal(transferWaveBlocksToNewPage(editor,mode),true);
+  assert.equal(edits,before+1);
+  assert.ok(state.doc.child(2).eq(rich));
+  assert.equal(state.doc.child(1).type.name,"wavePageBreak");
+  assert.equal(state.doc.child(3).type.name,"wavePageBreak");
+  assert.equal(state.doc.child(4).textContent,"target");
+  assert.equal(state.selection.$from.parent.textContent,"beta");
+  if(mode==="copy")assert.ok(state.doc.firstChild!.eq(rich));
+  else assert.equal(state.doc.firstChild!.textContent,"");
+  assert.equal(undo(state,tr=>{state=state.apply(tr);}),true);
+  assert.ok(state.doc.eq(original));
+ }
+}
+state=EditorState.create({schema,doc:schema.nodes.doc.create(null,[schema.nodes.waveFold.create(null,[p("inside"),picture]),divider(),p("target")])});
+select("inside");
+const beforeNewFold=state.doc;
+assert.equal(transferWaveBlocksToNewPage(editor,"move"),false);
+assert.equal(transferWaveBlocksToNewPage(editor,"copy"),false);
+assert.ok(state.doc.eq(beforeNewFold));

@@ -1854,11 +1854,11 @@ function EditorPage() {
           <button type="button" aria-label="Перенести выбранные блоки на новую страницу"
             title="Создать страницу после текущей и перенести выбранные блоки одним действием"
             onMouseDown={event=>event.preventDefault()} className="rounded-md border px-2 py-1 text-xs"
-            onClick={()=>{if(!transferWaveBlocksToNewPage(editor,"move"))toast("Выберите блоки верхнего уровня на одной странице");}}>Блок на новую стр.</button>
+            onClick={()=>{if(!transferWaveBlocksToNewPage(editor,"move"))toast("Выберите блоки одной страницы или поставьте курсор внутри списка или цитаты");}}>Блок на новую стр.</button>
           <button type="button" aria-label="Копировать выбранные блоки на новую страницу"
             title="Создать страницу после текущей, оставив оригиналы на месте"
             onMouseDown={event=>event.preventDefault()} className="rounded-md border px-2 py-1 text-xs"
-            onClick={()=>{if(!transferWaveBlocksToNewPage(editor,"copy"))toast("Выберите блоки верхнего уровня на одной странице");}}>Копия на новую стр.</button>
+            onClick={()=>{if(!transferWaveBlocksToNewPage(editor,"copy"))toast("Выберите блоки одной страницы или поставьте курсор внутри списка или цитаты");}}>Копия на новую стр.</button>
           <button type="button" aria-label="Вложить блок в раздел" title="Переместить блок или выделенную группу в предыдущий раздел"
             onMouseDown={event=>event.preventDefault()} className="rounded-md border px-2 py-1 text-xs" onClick={()=>{if(!nestSelectedWaveBlock(editor))toast("Выберите блоки сразу после раздела");}}>↘</button>
           <button type="button" aria-label="Дублировать блок или группу"

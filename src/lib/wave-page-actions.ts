@@ -699,8 +699,8 @@ export function planMeasuredWavePages(blocks:readonly MeasuredWaveBlock[],height
 /** Plan repeated word-boundary cuts in a measured ordinary paragraph.
  * Only the explicit reflow command uses this planner. No selection-dependent
  * rewriting, and an unmeasurable or protected paragraph stays whole. */
-function planLongParagraphCuts(editor:Editor,block:MeasuredWaveBlock,height:number,budget:number):MeasuredPageEdit[]|null{
- let node=editor.state.doc.nodeAt(block.pos),pos=block.pos,depth=1;
+function planLongParagraphCuts(editor:Editor,block:MeasuredWaveBlock,height:number,budget:number,initialDepth=1):MeasuredPageEdit[]|null{
+ let node=editor.state.doc.nodeAt(block.pos),pos=block.pos,depth=initialDepth;
  // Only single-child quote/callout chains can be continued without
  // duplicating semantic items or independently positioned siblings.
  while(node&&["blockquote","waveCallout"].includes(node.type.name)&&node.childCount===1&&depth<8){
@@ -708,7 +708,7 @@ function planLongParagraphCuts(editor:Editor,block:MeasuredWaveBlock,height:numb
  }
  if(!node||node.type.name!=="paragraph"||budget<1)return null;
  let measuredTop=block.top,measuredBottom=block.bottom;
- if(depth>1){
+ if(depth>initialDepth){
   const element=editor.view.nodeDOM(pos);
   if(!element||element.nodeType!==1)return null;
   const rect=(element as Element).getBoundingClientRect();
@@ -775,7 +775,20 @@ function planLongContainerCuts(editor:Editor,block:MeasuredWaveBlock,height:numb
  const plan=planMeasuredWavePages(measured,available);
  if(!plan||!plan.positions.length||plan.positions.length>budget)return null;
  if(node.type.name==="orderedList"&&(!Number.isSafeInteger(node.attrs.start)||!Number.isSafeInteger(node.attrs.start+node.childCount)))return null;
- return {edits:plan.positions.map(pos=>({pos,depth})),oversized:plan.oversized};
+ const edits=plan.positions.map(pos=>({pos,depth}));
+ let oversized=plan.oversized;
+ // Between-child cuts already isolate a too-tall child. If that child
+ // is ordinary text (possibly inside further safe quote/callout shells),
+ // continue it on additional pages rather than treating it as atomic.
+ // A listItem retains its semantic identity, even when it is very tall.
+ if(wrappers.includes(node.type.name)&&depth<8){
+  for(const child of measured){
+   if(child.bottom-child.top<=available)continue;
+   const inner=planLongParagraphCuts(editor,child,available,budget-edits.length,depth+1);
+   if(inner){edits.push(...inner);oversized--;}
+  }
+ }
+ return {edits,oversized};
 }
 /** Explicit A4-proportion reflow using rendered block and text bounds.
  * Oversized paragraphs and safe containers can span multiple pages.

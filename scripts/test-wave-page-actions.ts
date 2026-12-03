@@ -1022,3 +1022,29 @@ for(const nested of [false,true]){
  assert.deepEqual(splitWavePageByMeasuredHeight(fake,"document"),{added:0,oversized:1});
  assert.ok(st.doc.eq(original));
 }
+
+ // A long ordinary paragraph among other quote children is not an atom.
+ // Separate it from the neighbouring blocks and split its own text while
+ // preserving every wrapper, mark and the pre-existing manual page.
+{
+ const text="word ".repeat(30).trim(),long=cp(text);
+ const root=containerSchema.nodes.waveCallout.create({kind:"tip"},[cp("before"),long,cp("after")]);
+ const original=containerSchema.nodes.doc.create(null,[root,containerSchema.nodes.wavePageBreak.create({label:"Manual"}),cp("end")]);
+ const longPos=1+root.child(0).nodeSize,afterPos=longPos+long.nodeSize,tail=root.nodeSize+original.child(1).nodeSize;
+ let st=EditorState.create({schema:containerSchema,doc:original,selection:TextSelection.create(original,tail+2),plugins:[history()]});
+ const bounds=new Map([[0,{top:0,bottom:700}],[1,{top:10,bottom:40}],[longPos,{top:50,bottom:650}],[afterPos,{top:660,bottom:690}],[tail,{top:730,bottom:760}]]);
+ const fake={isEditable:true,isDestroyed:false,get state(){return st;},view:{get state(){return st;},composing:false,dom:{clientWidth:210},nodeDOM(pos:number){const rect=bounds.get(pos);return rect?{nodeType:1,getBoundingClientRect:()=>({...rect,width:210,height:rect.bottom-rect.top})}:null;},coordsAtPos(pos:number){const top=50+(pos-longPos-1)*4;return {top,bottom:top+15};},dispatch(tr:any){st=st.apply(tr);}}} as any;
+ assert.deepEqual(splitWavePageByMeasuredHeight(fake,"document"),{added:4,oversized:0});
+ assert.equal(st.doc.child(0).textContent,"before");
+ assert.equal(st.doc.child(2).textContent+st.doc.child(4).textContent+st.doc.child(6).textContent,text);
+ assert.equal(st.doc.child(8).textContent,"after");
+ for(const index of [0,2,4,6,8]){
+  assert.equal(st.doc.child(index).attrs.kind,"tip");
+  assert.equal(st.doc.child(index).firstChild!.firstChild!.marks[0].type.name,"strong");
+ }
+ assert.equal(st.doc.child(9).attrs.label,"Manual");
+ assert.equal(st.selection.$from.parent.textContent,"end");
+ assert.equal(st.selection.$from.parentOffset,1);
+ assert.equal(undo(st,tr=>{st=st.apply(tr);}),true);
+ assert.ok(st.doc.eq(original));
+}

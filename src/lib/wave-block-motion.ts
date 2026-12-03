@@ -593,14 +593,16 @@ export function moveWaveBlocksToSectionEdge(editor:Editor,edge:"start"|"end"):bo
  return true;
 }
 
-/** Move or copy explicitly selected top-level blocks to a new page directly
- * after the source page. One transaction includes creation of the divider.
- * A caret inside a nested section is not consent to transfer that section. */
+/** Move or copy top-level blocks to a new page directly after the source.
+ * Match existing page commands for a single list/quote/callout. A caret
+ * inside a folded section still requires explicit selection of that section. */
 export function transferWaveBlocksToNewPage(editor:Editor,mode:"move"|"copy"):boolean{
  if(!editor.isEditable||editor.isDestroyed||(mode!=="move"&&mode!=="copy"))return false;
  const {state,view}=editor,{doc,schema,selection}=state;
- const range=movableWaveRange(editor),divider=schema.nodes.wavePageBreak;
- if(!range||range.parent!==doc||!divider)return false;
+ const direct=movableWaveRange(editor),divider=schema.nodes.wavePageBreak;
+ const range=direct?.parent===doc?direct:pageTransferRange(editor);
+ if(!range||!divider)return false;
+ if(direct?.parent!==doc&&doc.nodeAt(range.from)?.type.name==="waveFold")return false;
  const {from,to}=range;
  const page=topLevelPageRanges(doc).find(item=>from>=item.bodyStart&&from<item.end);
  if(!page||to>page.end)return false;
