@@ -63,5 +63,21 @@ assert.equal(retryAudioPosition({src:"audiodb:one",position:22},"audiodb:two",10
 assert.equal(retryAudioPosition({src:"audiodb:one",position:22},"audiodb:one",NaN),null);
 assert.equal(retryAudioPosition({src:"audiodb:one",position:0},"audiodb:one",100),null);
 assert.equal(retryAudioPosition(null,"audiodb:one",100),null);
-assert.ok(audio.includes("retryPosition.current={src,position:progress}"));
+assert.ok(audio.includes("retryPosition.current=rememberAudioRetry(retryPosition.current,src,progress)"));
 assert.ok(audio.includes("retryAudioPosition(retryPosition.current,src,next)"));
+
+import {rememberAudioRetry} from "../src/lib/wave-audio-position";
+{
+ const pending=rememberAudioRetry(null,"audiodb:one",22);
+ assert.deepEqual(pending,{src:"audiodb:one",position:22});
+ for(const invalid of [NaN,Infinity,0,-1])assert.equal(retryAudioPosition(pending,"audiodb:one",invalid),null);
+ assert.deepEqual(rememberAudioRetry(pending,"audiodb:one",0),pending);
+ assert.equal(retryAudioPosition(pending,"audiodb:one",100),22);
+ assert.deepEqual(rememberAudioRetry(pending,"audiodb:two",0),{src:"audiodb:two",position:0});
+ assert.deepEqual(rememberAudioRetry(null,"audiodb:two",Infinity),{src:"audiodb:two",position:0});
+}
+assert.ok(audio.includes("onDurationChange={e=>updateMetadata(e.currentTarget)}"));
+assert.ok(audio.includes("updateMetadata(media);"));
+assert.ok(audio.includes("loadedAudio.reload===reloadToken"));
+assert.ok(audio.includes("media.currentSrc!==media.src"));
+assert.ok(audio.includes("media.currentTime=resume;retryPosition.current=null;"));

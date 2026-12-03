@@ -43,3 +43,10 @@ export function retryAudioPosition(retry:{src:string;position:number}|null,src:s
  if(!retry||retry.src!==src||retry.position<=0)return null;
  return boundedAudioPosition(retry.position,duration);
 }
+
+/** A failed reload resets the visible progress to zero. Preserve the pending
+ * position for the same attachment, not a newly opened recording. */
+export function rememberAudioRetry(previous:{src:string;position:number}|null,src:string,position:number):{src:string;position:number}{
+ if(previous?.src===src&&Number.isFinite(previous.position)&&previous.position>0)return previous;
+ return {src,position:Number.isFinite(position)&&position>0?position:0};
+}

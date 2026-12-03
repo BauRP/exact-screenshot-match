@@ -29,7 +29,9 @@ export async function saveAudioFile(blob: Blob): Promise<string> {
   const id = typeof crypto !== "undefined" && crypto.randomUUID
     ? crypto.randomUUID()
     : `audio-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  await operate("readwrite", (store) => store.put(blob, id));
+  // New microphone recordings must never replace an existing attachment,
+  // even if an ID generator unexpectedly returns a duplicate.
+  await operate("readwrite", (store) => store.add(blob, id));
   return id;
 }
 

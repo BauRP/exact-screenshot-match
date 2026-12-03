@@ -84,3 +84,8 @@ assert.ok(native.includes("if(total!=size)"));
  assert.ok(webError.includes("chunks.length=0"));
  assert.ok(webError.includes('toast.error("Запись прервана. Не удалось сохранить аудио.")'));
 }
+
+const audioStore=readFileSync("src/lib/audio-files.ts","utf8");
+const newRecording=audioStore.slice(audioStore.indexOf("export async function saveAudioFile("),audioStore.indexOf("export async function saveAudioFileWithId("));
+assert.ok(newRecording.includes("store.add(blob, id)"),"Recording creation cannot overwrite another audio attachment");
+assert.ok(!newRecording.includes("store.put("));

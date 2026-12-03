@@ -6,7 +6,7 @@ import {
 } from "@tiptap/react";
 import { useEffect, useRef, useState } from "react";
 import { Pause, Play, Trash2 } from "lucide-react";
-import { boundedAudioPosition,claimAudioPlayback,ownsAudioPlayback,releaseAudioPlayback,validAudioRate,formatAudioTime,retryAudioPosition } from "@/lib/wave-audio-position";
+import { boundedAudioPosition,claimAudioPlayback,ownsAudioPlayback,releaseAudioPlayback,validAudioRate,formatAudioTime,retryAudioPosition,rememberAudioRetry } from "@/lib/wave-audio-position";
 import { loadAudioFile } from "@/lib/audio-files";
 
 declare module "@tiptap/core" {
@@ -64,7 +64,7 @@ export const AudioNote = Node.create({
 
 function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
   const src = node.attrs.src as string;
-  const [playbackSrc, setPlaybackSrc] = useState(() => src.startsWith("audiodb:") ? "" : src);
+  const [loadedAudio,setLoadedAudio]=useState<{src:string;reload:number;url:string}|null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number | null>(null);
@@ -76,6 +76,11 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
   const [playing, setPlaying] = useState(false);
   const [audioError,setAudioError]=useState("");
   const [reloadToken,setReloadToken]=useState(0);
+  // Never present a previously loaded attachment after the node identity
+  // or retry generation changes, even before the loading effect runs.
+  const playbackSrc=src.startsWith("audiodb:")
+    ?loadedAudio?.src===src&&loadedAudio.reload===reloadToken?loadedAudio.url:""
+    :src;
   const [duration, setDuration] = useState(0);
   const [speed,setSpeed]=useState(1);
   const [progress, setProgress] = useState(0);
@@ -87,20 +92,20 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
     if(player){releaseAudioPlayback(player);player.pause();}
     setPlaying(false);setDuration(0);setProgress(0);setAudioError("");
     if (!src.startsWith("audiodb:")) {
-      setPlaybackSrc(src);
+      setLoadedAudio(null);
       if(reloadToken>0&&player)player.load();
       return;
     }
     let disposed = false;
     let objectUrl: string | null = null;
-    setPlaybackSrc("");
+    setLoadedAudio(null);
     setAudioError("");
     void loadAudioFile(src.slice("audiodb:".length)).then((blob) => {
       if (disposed) return;
       if(!blob){setAudioError("Аудиофайл не найден");return;}
       if(!blob.size){setAudioError("Аудиофайл пуст");return;}
       objectUrl = URL.createObjectURL(blob);
-      setPlaybackSrc(objectUrl);
+      setLoadedAudio({src,reload:reloadToken,url:objectUrl});
     }).catch((error) => {console.error("Unable to load audio attachment", error);if(!disposed)setAudioError("Не удалось загрузить аудио");});
     return () => {
       disposed = true;
@@ -254,10 +259,21 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
     if(!player||!playbackSrc)return;
     const at=boundedAudioPosition(requested,player.duration);
     if(at===null)return;
-    try{player.currentTime=at;setProgress(at);}catch{setAudioError("Не удалось изменить позицию записи");}
+    try{player.currentTime=at;retryPosition.current=null;setProgress(at);}catch{setAudioError("Не удалось изменить позицию записи");}
   };
   const skipBy=(seconds:number)=>{const player=audioRef.current;if(player)seekTo(player.currentTime+seconds);};
   const fmt=formatAudioTime;
+  const updateMetadata=(media:HTMLAudioElement)=>{
+    // Ignore events from a source that was detached or superseded.
+    if(!playbackSrc||media.getAttribute("src")!==playbackSrc||media.currentSrc!==media.src||media.readyState<1)return;
+    const next=media.duration;
+    setDuration(Number.isFinite(next)&&next>0?next:0);
+    if(!Number.isFinite(next)||next<=0)return; // Keep the pending retry for durationchange.
+    const resume=retryAudioPosition(retryPosition.current,src,next);
+    if(resume===null){retryPosition.current=null;return;}
+    try{media.currentTime=resume;retryPosition.current=null;setProgress(resume);setAudioError("");}
+    catch{setAudioError("Не удалось восстановить позицию записи");}
+  };
 
   return (
     <NodeViewWrapper
@@ -314,7 +330,7 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
           {audioError&&<div role="alert" className="mt-1 flex items-center gap-2 text-xs text-amber-300">
             <span>{audioError}</span>
             <button type="button" onClick={()=>{
-              retryPosition.current={src,position:progress};
+              retryPosition.current=rememberAudioRetry(retryPosition.current,src,progress);
               setReloadToken(v=>v+1);
             }} className="underline">Повторить</button>
           </div>}
@@ -345,25 +361,23 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
           ref={audioRef}
           src={playbackSrc||undefined}
           preload="metadata"
-          onLoadedMetadata={(e) => {
-            const media=e.currentTarget,next=media.duration;
-            setDuration(Number.isFinite(next)&&next>0?next:0);
+          onLoadedMetadata={e=>{
+            const media=e.currentTarget;
+            if(!playbackSrc||media.getAttribute("src")!==playbackSrc||media.currentSrc!==media.src)return;
             media.playbackRate=speed;setAudioError("");
-            if(Number.isFinite(next)&&next>0&&playbackSrc){
-              const resume=retryAudioPosition(retryPosition.current,src,next);
-              retryPosition.current=null;
-              if(resume!==null){
-                try{media.currentTime=resume;setProgress(resume);}
-                catch{setAudioError("Не удалось восстановить позицию записи");}
-              }
-            }
+            updateMetadata(media);
           }}
-          onDurationChange={e=>{const next=e.currentTarget.duration;setDuration(Number.isFinite(next)&&next>0?next:0);}}
+          onDurationChange={e=>updateMetadata(e.currentTarget)}
           onError={event=>{
             playAttempt.current++;releaseAudioPlayback(event.currentTarget);event.currentTarget.pause();
             setPlaying(false);stopVisualizer();setAudioError(playbackSrc?"Не удалось прочитать аудиофайл":"");
           }}
-          onTimeUpdate={(e) => setProgress(e.currentTarget.currentTime)}
+          onTimeUpdate={e=>{
+            const media=e.currentTarget;
+            if(!playbackSrc||media.getAttribute("src")!==playbackSrc||media.currentSrc!==media.src||retryPosition.current?.src===src)return;
+            const time=media.currentTime;
+            if(Number.isFinite(time)&&time>=0)setProgress(time);
+          }}
           onPlay={event => {
             if(!ownsAudioPlayback(event.currentTarget)||document.hidden||event.currentTarget.closest('[data-collapsed="true"]')){releaseAudioPlayback(event.currentTarget);event.currentTarget.pause();return;}
             setPlaying(true);
