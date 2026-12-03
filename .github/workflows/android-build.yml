@@ -42,6 +42,29 @@ jobs:
         with:
           bun-version: latest
 
+      - name: Install dependencies
+        run: bun install
+
+      - name: Verify compact native ad icon and clipping on Android
+        run: |
+          node scripts/patch-admob-native-layout.mjs
+          node scripts/verify-admob-native-layout.mjs
+
+      - name: TypeScript static checks
+        run: bunx tsc --noEmit
+
+      - name: Verify separate page mood, palette and paper ruling
+        run: bun scripts/test-wave-paper.ts
+
+      - name: Verify slash palette keyboard and page naming
+        run: bun scripts/test-wave-slash-keyboard.ts
+
+      - name: Verify offline formatted browser paste
+        run: bun scripts/test-wave-smart-paste.ts
+
+      - name: Test multilingual automatic text direction
+        run: bun scripts/test-wave-auto-rtl.ts
+
       - name: Setup Java 21
         uses: actions/setup-java@v4
         with:
@@ -57,14 +80,6 @@ jobs:
         with:
           packages: "platform-tools platforms;android-36 build-tools;36.0.0"
 
-      - name: Install dependencies
-        run: bun install
-
-      - name: Verify compact native ad icon and clipping on Android
-        run: |
-          node scripts/patch-admob-native-layout.mjs
-          node scripts/verify-admob-native-layout.mjs
-
       - name: Build app
         env:
           # Developer APK only. Real Play releases never expose this UI.
@@ -75,9 +90,6 @@ jobs:
           test -s dist/client/index.html
           test -n "$(find dist/client/assets -name '*.js' -print -quit)"
           test -n "$(find dist/client/assets -name '*.css' -print -quit)"
-
-      - name: TypeScript static checks
-        run: bunx tsc --noEmit
 
       - name: Verify Telegram feedback draft, request safety and build mode
         run: bun scripts/test-wave-telegram-feedback.ts
@@ -113,9 +125,6 @@ jobs:
 
       - name: Verify consent withdrawal interrupts native advertising
         run: bun scripts/test-admob-consent-change.ts
-
-      - name: Verify separate page mood, palette and paper ruling
-        run: bun scripts/test-wave-paper.ts
 
       - name: Test atomic selected-note deletion
         run: bun scripts/test-wave-atomic-bulk-delete.ts
@@ -166,9 +175,6 @@ jobs:
 
       - name: Verify compact selected actions and mobile list continuation
         run: bun scripts/test-wave-editor-menu.ts
-
-      - name: Verify slash palette keyboard and page naming
-        run: bun scripts/test-wave-slash-keyboard.ts
 
       - name: Reject malformed or ambiguous Wave Notes archives
         run: bun scripts/test-wave-transfer-archive.ts
@@ -333,9 +339,6 @@ jobs:
       - name: Check private rich clipboard structure
         run: bun scripts/test-wave-rich-structure-paste.ts
 
-      - name: Verify offline formatted browser paste
-        run: bun scripts/test-wave-smart-paste.ts
-
       - name: Reject pathological clipboard HTML without losing plain text
         run: bun scripts/test-wave-clipboard-budget.ts
 
@@ -359,9 +362,6 @@ jobs:
 
       - name: Verify offline note image storage, exchange and cleanup
         run: bun scripts/test-wave-images.ts
-
-      - name: Test multilingual automatic text direction
-        run: bun scripts/test-wave-auto-rtl.ts
 
       - name: Verify real PDF export RTL writing and task shortcuts
         run: bun scripts/test-wave-pdf-rtl.ts
