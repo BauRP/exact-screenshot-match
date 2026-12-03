@@ -52,3 +52,30 @@ try{
 }finally{if(previousWindow)Object.defineProperty(globalThis,"window",previousWindow);else Reflect.deleteProperty(globalThis,"window");}
 assert.ok(editor.includes("const livePageSplit=prefs.livePageSplit"));
 assert.ok(settings.includes("changePref({livePageSplit:v})"));
+
+{
+ const previous=Object.getOwnPropertyDescriptor(globalThis,"window");
+ let blocked=true,stored:string|null=null;
+ Object.defineProperty(globalThis,"window",{configurable:true,value:{
+  localStorage:{getItem:()=>{if(blocked)throw Error("blocked read");return stored;},
+   setItem:(_key:string,value:string)=>{if(blocked)throw Error("blocked write");stored=value;}},
+  dispatchEvent:()=>true
+ }});
+ try{
+  const saved=saveEditorPreferences({spellcheck:false,spellcheckLanguage:"kk",livePageSplit:true,hiddenToolbar:["audio"],toolbarOrder:["camera","audio"]});
+  saved.hiddenToolbar.push("gallery");saved.toolbarOrder.reverse();
+  const read=readEditorPreferences();
+  assert.deepEqual(read.hiddenToolbar,["audio"]);
+  assert.equal(read.toolbarOrder[0],"camera");
+  read.hiddenToolbar.length=0;read.toolbarOrder.length=0;
+  assert.deepEqual(readEditorPreferences().hiddenToolbar,["audio"]);
+  assert.equal(readEditorPreferences().toolbarOrder[0],"camera");
+  assert.equal(readEditorPreferences().spellcheckLanguage,"kk");
+  assert.equal(readEditorPreferences().livePageSplit,true);
+  blocked=false;
+  saveEditorPreferences({caseSensitive:true});
+  assert.deepEqual(readEditorPreferences().hiddenToolbar,["audio"]);
+  assert.equal(readEditorPreferences().spellcheck,false);
+  assert.equal(readEditorPreferences().caseSensitive,true);
+ }finally{if(previous)Object.defineProperty(globalThis,"window",previous);else Reflect.deleteProperty(globalThis,"window");}
+}

@@ -74,11 +74,15 @@ export function moveToolbarToolToPosition(order:readonly EditorTool[],tool:Edito
  const [moved]=next.splice(index,1);next.splice(target,0,moved);
  return next;
 }
+function copyEditorPreferences(value:EditorPreferences):EditorPreferences{
+ return {...value,hiddenToolbar:[...value.hiddenToolbar],toolbarOrder:[...value.toolbarOrder]};
+}
 export function readEditorPreferences():EditorPreferences{
- if(typeof window==="undefined")return {...DEFAULT,hiddenToolbar:[],toolbarOrder:validToolbarOrder(null)};
+ if(typeof window==="undefined")return copyEditorPreferences(DEFAULT);
+ // The in-memory fallback is authoritative until a later save succeeds.
+ if(volatilePreferences)return copyEditorPreferences(volatilePreferences);
  try{
   const raw=JSON.parse(window.localStorage.getItem(KEY)||"null");
-  if(volatilePreferences)return {...volatilePreferences,hiddenToolbar:[...volatilePreferences.hiddenToolbar],toolbarOrder:[...volatilePreferences.toolbarOrder]};
   return {
    spellcheck:typeof raw?.spellcheck==="boolean"?raw.spellcheck:true,
    spellcheckLanguage:validSpellcheckLanguage(raw?.spellcheckLanguage),
@@ -87,7 +91,7 @@ export function readEditorPreferences():EditorPreferences{
    hiddenToolbar:validHiddenToolbar(raw?.hiddenToolbar),
    toolbarOrder:validToolbarOrder(raw?.toolbarOrder),
   };
- }catch{return volatilePreferences??{...DEFAULT,hiddenToolbar:[],toolbarOrder:validToolbarOrder(null)};}
+ }catch{return copyEditorPreferences(DEFAULT);}
 }
 export function saveEditorPreferences(patch:Partial<EditorPreferences>):EditorPreferences{
  const base=readEditorPreferences();
@@ -102,7 +106,7 @@ export function saveEditorPreferences(patch:Partial<EditorPreferences>):EditorPr
  if(typeof window!=="undefined"){
   // Private browsing or full storage must not crash a toolbar action.
   // Retain the current in-memory preferences when persistence is blocked.
-  volatilePreferences=next;
+  volatilePreferences=copyEditorPreferences(next);
   try{window.localStorage.setItem(KEY,JSON.stringify(next));volatilePreferences=undefined;}catch{/* Local display preference only. */}
   window.dispatchEvent(new Event(EDITOR_PREFS_CHANGED));
  }

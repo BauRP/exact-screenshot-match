@@ -153,3 +153,17 @@ assert.equal(clipboardVisibleText({tagName:"SCRIPT",hasAttribute:()=>false} as u
 assert.equal(clipboardVisibleText({tagName:"SPAN",hasAttribute:()=>true} as unknown as HTMLElement),"");
 assert.equal(fontNameFromCss("unbundled-example"),undefined);
 assert.ok(editor.includes('fontNameFromCss(currentFontFamily)??"Шрифт"'));
+
+ // Children of imported atomic dividers cannot determine surrounding direction.
+ assert.equal(clipboardVisibleText({tagName:"DIV",hasAttribute:(name:string)=>name==="data-wave-page-break"} as unknown as HTMLElement),"");
+ const pageRemoved=new Set<string>();
+ const pageFragment={
+  tagName:"DIV",hasAttribute:()=>false,textContent:"English שלום",
+  querySelector:()=>({}),
+  cloneNode:()=>({
+   querySelectorAll:(selector:string)=>selector.includes("DIV[data-wave-page-break]")?[{remove:()=>pageRemoved.add("divider")}]:[],
+   get textContent(){return pageRemoved.has("divider")?"שלום":"English שלום";}
+  })
+ } as unknown as HTMLElement;
+ assert.equal(clipboardDirection("auto","",null,clipboardVisibleText(pageFragment)),"rtl");
+ assert.equal(pageFragment.textContent,"English שלום");

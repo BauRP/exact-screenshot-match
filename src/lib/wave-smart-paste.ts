@@ -108,8 +108,10 @@ export function safeClipboardBold(value:string):boolean{
 /** Match the content actually retained by the sanitizer. Removed scripts,
  * styles and other forbidden elements must not determine dir=auto. */
 export function clipboardVisibleText(element:HTMLElement):string{
- if(element.hasAttribute("data-wave-tape")||forbidden.has(element.tagName))return "";
- const removed=Array.from(forbidden).join(",");
+ if(element.hasAttribute("data-wave-tape")||forbidden.has(element.tagName)||
+    (element.tagName==="DIV"&&element.hasAttribute("data-wave-page-break")))return "";
+ // Atomic page dividers discard their children during sanitizing too.
+ const removed=Array.from(forbidden).join(",")+",DIV[data-wave-page-break]";
  if(!element.querySelector("[data-wave-tape],"+removed))return element.textContent||"";
  const copy=element.cloneNode(true) as HTMLElement;
  copy.querySelectorAll("[data-wave-tape]").forEach(node=>node.remove());

@@ -5,7 +5,7 @@ import {AutoLinkExtras} from "../src/lib/editor-extensions";
 
 const schema=new Schema({
  nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},codeBlock:{group:"block",content:"text*",code:true,marks:""},text:{}},
- marks:{link:{attrs:{href:{}},inclusive:false},waveTape:{},code:{code:true}}
+ marks:{link:{attrs:{href:{}},inclusive:false},waveTape:{},code:{code:true},strong:{},em:{}}
 });
 const paragraph=(s:string)=>schema.nodes.paragraph.create(null,schema.text(s));
 const create=(lines:string[])=>EditorState.create({
@@ -105,3 +105,38 @@ assert.deepEqual(hrefs(splitDigits,0),[]);
 let suppressed=create(["mail@example.org"]);
 suppressed=suppressed.apply(suppressed.tr.insertText("!",suppressed.doc.content.size-1).setMeta("preventAutolink",true));
 assert.deepEqual(hrefs(suppressed,0),[]);
+
+{
+ const strong=schema.marks.strong.create(),em=schema.marks.em.create();
+ const styled=(parts:ReturnType<typeof schema.text>[])=>EditorState.create({
+  schema,doc:schema.nodes.doc.create(null,[schema.nodes.paragraph.create(null,parts)]),
+  plugins:(AutoLinkExtras.config.addProseMirrorPlugins as (this:any)=>any[]).call({})
+ });
+ let split=styled([schema.text("Contact "),schema.text("wave",[strong]),schema.text("@example.org",[em]),schema.text(" or +7 700 "),schema.text("123-45-67",[strong])]);
+ split=split.apply(split.tr.insertText("!",split.doc.content.size-1));
+ assert.ok(hrefs(split,0).includes("mailto:wave@example.org"));
+ assert.ok(hrefs(split,0).includes("tel:+77001234567"));
+ assert.equal(split.doc.textContent,"Contact wave@example.org or +7 700 123-45-67!");
+ assert.ok(split.doc.firstChild!.content.content.some(n=>n.text==="wave"&&n.marks.some(m=>m.type.name==="strong")));
+ assert.ok(split.doc.firstChild!.content.content.some(n=>n.text==="@example.org"&&n.marks.some(m=>m.type.name==="em")));
+ for(const protectedMark of [schema.marks.waveTape.create(),schema.marks.code.create()]){
+  let concealed=styled([schema.text("secret",[protectedMark]),schema.text("@example.org"),schema.text(" or +7 700 "),schema.text("123",[protectedMark]),schema.text("-45-67")]);
+  concealed=concealed.apply(concealed.tr.insertText("!",concealed.doc.content.size-1));
+  assert.deepEqual(hrefs(concealed,0),[]);
+  assert.equal(concealed.doc.textContent,"secret@example.org or +7 700 123-45-67!");
+ }
+ const existing=schema.marks.link.create({href:"https://example.org/"});
+ let linked=styled([schema.text("user",[existing]),schema.text("@example.org")]);
+ linked=linked.apply(linked.tr.insertText("!",linked.doc.content.size-1));
+ assert.deepEqual(hrefs(linked,0),["https://example.org/"]);
+}
+{
+ const foldSchema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},waveFold:{group:"block",content:"block+",attrs:{collapsed:{default:false}}},text:{}},marks:{link:{attrs:{href:{}},inclusive:false}}});
+ for(const collapsed of [true,false]){
+  const paragraph=foldSchema.nodes.paragraph.create(null,foldSchema.text("hidden@example.org"));
+  const doc=foldSchema.nodes.doc.create(null,[foldSchema.nodes.waveFold.create({collapsed},[paragraph])]);
+  let folded=EditorState.create({schema:foldSchema,doc,plugins:(AutoLinkExtras.config.addProseMirrorPlugins as (this:any)=>any[]).call({})});
+  folded=folded.apply(folded.tr.insertText("!",paragraph.nodeSize-1+1));
+  assert.equal(folded.doc.child(0).child(0).firstChild!.marks.some(m=>m.type.name==="link"),!collapsed);
+ }
+}

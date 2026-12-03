@@ -156,3 +156,10 @@ assert.deepEqual(matchingSlashCommands(hyphenChoices,"page-break").map(x=>x.id),
 assert.deepEqual(matchingSlashCommands(hyphenChoices,"heading-2").map(x=>x.id),["heading"]);
 assert.deepEqual(matchingSlashCommands(hyphenChoices,"блок-кода").map(x=>x.id),["code"]);
 assert.deepEqual(slashCommandAtCaret("/page-break"),{query:"page-break",length:11});
+
+ // Localized keyboards can insert non-breaking or typographic hyphens.
+ // Normalize search but preserve the exact typed deletion range.
+ for(const query of ["page\u2011break","page\u2013break","page\u2010break"]){
+  assert.deepEqual(matchingSlashCommands(hyphenChoices,query).map(x=>x.id),["page"]);
+  assert.deepEqual(slashCommandAtCaret("/"+query),{query,length:query.length+1});
+ }
