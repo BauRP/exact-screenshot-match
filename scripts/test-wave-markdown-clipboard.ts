@@ -108,3 +108,13 @@ assert.ok(structuredMarkdownClipboardHtml("> [!NOTE]\n> <script>alert(1)</script
 assert.ok(structuredMarkdownClipboardHtml("##### Level five\n###### Level six").includes("<h5>Level five</h5><h6>Level six</h6>"));
 assert.equal(structuredMarkdownClipboardHtml("# Plan\n0. Zero\n1. One"),"");
 assert.equal(structuredMarkdownClipboardHtml("# Plan\n##    "),"");
+
+assert.equal(safeMarkdownInline("***bold italic*** and ___both___"),"<strong><em>bold italic</em></strong> and <strong><em>both</em></strong>");
+assert.equal(safeMarkdownInline("***<script>*** [link](https://example.org/)"),'<strong><em>&lt;script&gt;</em></strong> <a href="https://example.org/">link</a>');
+assert.equal(structuredMarkdownClipboardHtml("> outer\n> > **inner**\n> outer again"),"<blockquote><p>outer</p><blockquote><p><strong>inner</strong></p></blockquote><p>outer again</p></blockquote>");
+assert.equal(structuredMarkdownClipboardHtml("> first\n>\n> second"),"<blockquote><p>first</p><p></p><p>second</p></blockquote>");
+assert.equal(structuredMarkdownClipboardHtml("> > שלום"),'<blockquote><blockquote><p dir="rtl">שלום</p></blockquote></blockquote>');
+assert.equal(structuredMarkdownClipboardHtml("> [!CAUTION]\n> **Careful**"),'<aside data-wave-callout="true" data-kind="warning"><p><strong>Careful</strong></p></aside>');
+assert.equal(structuredMarkdownClipboardHtml("> [!NOTE]\n> Intro\n> > [!TIP]\n> > Advice"),'<aside data-wave-callout="true" data-kind="info"><p>Intro</p><aside data-wave-callout="true" data-kind="tip"><p>Advice</p></aside></aside>');
+assert.equal(structuredMarkdownClipboardHtml("> > > > > > too deep"),"");
+assert.equal(structuredMarkdownClipboardHtml(">\n>"),"");

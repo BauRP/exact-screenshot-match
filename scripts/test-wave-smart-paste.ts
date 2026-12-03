@@ -108,3 +108,15 @@ for(const [input,expected] of [
 for(const input of ["#1a2b3cfe","#a3fe","rgb(10 20 30 / 99%)","rgb(10 20 30 / .5)",
  "rgb(10 20 256)","rgb(10, 20 30)","rgb(10 20 30 / 1);background:url(x)"])
  assert.equal(safeClipboardColor(input),"",input);
+
+import {safeClipboardLegacyFontSize,safeClipboardBold} from "../src/lib/wave-smart-paste";
+assert.equal(safeClipboardFont('"Unknown Webfont", "Times New Roman", serif'),safeClipboardFont("Times New Roman"));
+assert.equal(safeClipboardFont("unknown, Roboto"),safeClipboardFont("Roboto"));
+assert.equal(safeClipboardFont("url(unsafe), Roboto"),"");
+assert.equal(safeClipboardLegacyFontSize("1"),"10px");
+assert.equal(safeClipboardLegacyFontSize("7"),"48px");
+for(const input of ["0","8","+2","3px","url(x)","",null])assert.equal(safeClipboardLegacyFontSize(input),"");
+for(const input of ["bold","600","650","900","1000"])assert.equal(safeClipboardBold(input),true);
+for(const input of ["normal","500","1001","bolder","6e2","600px"])assert.equal(safeClipboardBold(input),false);
+assert.ok(paste.includes('tag==="FONT"?"span":tag.toLowerCase()'));
+assert.ok(paste.includes('safeClipboardLegacyFontSize(element.getAttribute("size"))'));

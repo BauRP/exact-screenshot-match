@@ -25,7 +25,7 @@ const LOCAL_COMMAND_ALIASES:Readonly<Record<string,readonly string[]>>={
  bullets:["маркерлі тізім","bullet list"],
  numbered:["нөмірленген тізім","numbered list"],
  heading:["тақырып","heading"],
- paragraph:["мәтін","абзац"],
+ paragraph:["мәтін","абзац","paragraph","plain text"],
  quote:["дәйексөз","quote"],
  callout:["маңызды","important"],
  tip:["кеңес","tip"],
@@ -38,10 +38,10 @@ const LOCAL_COMMAND_ALIASES:Readonly<Record<string,readonly string[]>>={
  drawing:["сурет салу","drawing"],
  tape:["жасырын жауап","hidden answer"],
  date:["күн","date"],
- separator:["бөлгіш","separator"],
- page:["бет","парақ"],
- page3:["үш бет"],
- page5:["бес бет"],
+ separator:["бөлгіш","separator","horizontal rule"],
+ page:["бет","парақ","page break","new page"],
+ page3:["үш бет","үш парақ","three pages","3 pages"],
+ page5:["бес бет","бес парақ","five pages","5 pages"],
 };
 const normalizeTerm=(value:string)=>value.normalize("NFKC").toLocaleLowerCase().replace(/ё/g,"е").replace(/\s+/g," ").trim();
 export function matchingSlashCommands<T extends SlashCommand>(

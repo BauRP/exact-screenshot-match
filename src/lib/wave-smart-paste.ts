@@ -9,7 +9,7 @@ import {APP_FONTS} from "./app-fonts";
 export function clipboardRtlAttribute(value:string):string{
  return directionForText(value)==="rtl"?' dir="rtl"':"";
 }
-const allowed=new Set(["P","DIV","BR","H1","H2","H3","H4","H5","H6","UL","OL","LI","TABLE","THEAD","TBODY","TFOOT","TR","TH","TD","BLOCKQUOTE","STRONG","B","EM","I","U","S","DEL","CODE","PRE","A","SPAN","HR","SECTION","ASIDE"]);
+const allowed=new Set(["P","DIV","BR","H1","H2","H3","H4","H5","H6","UL","OL","LI","TABLE","THEAD","TBODY","TFOOT","TR","TH","TD","BLOCKQUOTE","STRONG","B","EM","I","U","S","DEL","CODE","PRE","A","SPAN","HR","SECTION","ASIDE","FONT"]);
 const forbidden=new Set(["SCRIPT","STYLE","IFRAME","OBJECT","EMBED","FORM","INPUT","META","LINK","SVG","MATH","VIDEO","AUDIO","NOSCRIPT","TEMPLATE","BUTTON","SELECT","TEXTAREA"]);
 const textBlock=new Set(["P","DIV","H1","H2","H3","H4","H5","H6","BLOCKQUOTE","PRE"]);
 export const MAX_PASTE_HTML=250_000;
@@ -76,8 +76,13 @@ export function safeClipboardAlignment(value:string,direction:"ltr"|"rtl"|null):
 /** Only fonts already bundled by Wave Notes may survive pasted CSS. */
 export function safeClipboardFont(value:string):string{
  if(typeof value!=="string"||value.length>200||/[();{}\\]/.test(value))return "";
- const first=value.split(",")[0].trim().replace(/^(['"])(.*)\1$/,"$2").toLowerCase();
- return APP_FONTS.find(font=>font.actual.toLowerCase()===first||font.name.toLowerCase()===first)?.css??"";
+ // A copied page may list an unavailable web font before a bundled fallback.
+ for(const candidate of value.split(",")){
+  const name=candidate.trim().replace(/^(['"])(.*)\1$/,"$2").toLowerCase();
+  const font=APP_FONTS.find(font=>font.actual.toLowerCase()===name||font.name.toLowerCase()===name);
+  if(font)return font.css;
+ }
+ return "";
 }
 export function safeClipboardFontSize(value:string):string{
  const match=/^(\d{1,3}(?:\.\d{1,2})?)(px|pt)$/i.exec(value.trim());
@@ -85,6 +90,15 @@ export function safeClipboardFontSize(value:string):string{
  const pixels=Number(match[1])*(match[2].toLowerCase()==="pt"?4/3:1);
  if(pixels<8||pixels>72)return "";
  return Math.round(pixels*100)/100+"px";
+}
+/** Legacy HTML font sizes are absolute indices, not arbitrary CSS values. */
+export function safeClipboardLegacyFontSize(value:string|null):string{
+ const sizes=["10px","13px","16px","18px","24px","32px","48px"];
+ return value!==null&&/^[1-7]$/.test(value.trim())?sizes[Number(value.trim())-1]:"";
+}
+export function safeClipboardBold(value:string):boolean{
+ const weight=value.trim().toLowerCase();
+ return weight==="bold"||(/^\d{3,4}$/.test(weight)&&Number(weight)>=600&&Number(weight)<=1000);
 }
 function clipboardVisibleText(element:HTMLElement):string{
  if(element.hasAttribute("data-wave-tape"))return "";
@@ -113,7 +127,7 @@ export function safeBrowserClipboardHtml(html:string):string{
    Array.from(element.childNodes).forEach(child=>group.appendChild(clean(child,direction)));
    return group;
   }
-  const out=target.createElement(tag.toLowerCase());
+  const out=target.createElement(tag==="FONT"?"span":tag.toLowerCase());
   // Preserve only the built-in Wave Notes structures. An arbitrary browser
   // clipboard never gets to carry event handlers, URLs, styles or IDs through.
   if(tag==="DIV"&&element.hasAttribute("data-wave-page-break")){
@@ -157,19 +171,19 @@ export function safeBrowserClipboardHtml(html:string):string{
  if(tag==="TH"||tag==="TD"){
   for(const attr of ["rowspan","colspan"]){const raw=element.getAttribute(attr)||"";if(/^\d{1,2}$/.test(raw)&&Number(raw)>=1&&Number(raw)<=20)out.setAttribute(attr,raw);}
  }
- if(tag==="SPAN"||textBlock.has(tag)||tag==="LI"||tag==="TH"||tag==="TD"||tag==="A"||tag==="STRONG"||tag==="EM"||tag==="B"||tag==="I"||tag==="U"||tag==="S"||tag==="DEL"){
+ if(tag==="SPAN"||textBlock.has(tag)||tag==="LI"||tag==="TH"||tag==="TD"||tag==="A"||tag==="STRONG"||tag==="EM"||tag==="B"||tag==="I"||tag==="U"||tag==="S"||tag==="DEL"||tag==="FONT"){
    // Preserve the same allowlisted inline formatting when browsers put
    // it directly on a paragraph, list item, heading or semantic mark.
-   const ink=safeClipboardColor(element.style.color);
+   const ink=safeClipboardColor(element.style.color)||(tag==="FONT"?safeClipboardColor(element.getAttribute("color")||""):"");
    if(ink)out.style.color=ink;
    const highlight=safeClipboardColor(element.style.backgroundColor);
    if(highlight)out.style.backgroundColor=highlight;
-   const family=safeClipboardFont(element.style.fontFamily);
+   const family=safeClipboardFont(element.style.fontFamily)||(tag==="FONT"?safeClipboardFont(element.getAttribute("face")||""):"");
    if(family)out.style.fontFamily=family;
-   const size=safeClipboardFontSize(element.style.fontSize);
+   const size=safeClipboardFontSize(element.style.fontSize)||(tag==="FONT"?safeClipboardLegacyFontSize(element.getAttribute("size")):"");
    if(size)out.style.fontSize=size;
    const weight=element.style.fontWeight;
-   if(weight==="bold"||/^[6-9]00$/.test(weight))out.style.fontWeight="bold";
+   if(safeClipboardBold(weight))out.style.fontWeight="bold";
    if(element.style.fontStyle==="italic")out.style.fontStyle="italic";
    const line=element.style.textDecorationLine;
    if(line==="underline"||line==="line-through"||line==="underline line-through")
@@ -307,27 +321,55 @@ export function safeMarkdownInline(text:string):string{
  if(typeof text!=="string"||text.length>20_000)return "";
  const escape=(value:string)=>value.replace(/&/g,"&amp;").replace(/</g,"&lt;")
   .replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
- const tokens=/\*\*([^*\n]+)\*\*|__([^_\n]+)__|~~([^~\n]+)~~|\x60([^\x60\n]+)\x60|\*([^*\n]+)\*|_([^_\n]+)_|\[([^\]\n]+)\]\(((?:https?:\/\/|mailto:|tel:)[^\s)\n]+)\)/gi;
+ const tokens=/\*\*\*([^*\n]+)\*\*\*|___([^_\n]+)___|\*\*([^*\n]+)\*\*|__([^_\n]+)__|~~([^~\n]+)~~|\x60([^\x60\n]+)\x60|\*([^*\n]+)\*|_([^_\n]+)_|\[([^\]\n]+)\]\(((?:https?:\/\/|mailto:|tel:)[^\s)\n]+)\)/gi;
  let output="",last=0,match:RegExpExecArray|null;
  while((match=tokens.exec(text))!==null){
   output+=escape(text.slice(last,match.index));
-  if(match[1]!==undefined||match[2]!==undefined)output+="<strong>"+escape(match[1]??match[2])+"</strong>";
-  else if(match[3]!==undefined)output+="<s>"+escape(match[3])+"</s>";
-  else if(match[4]!==undefined)output+="<code>"+escape(match[4])+"</code>";
-  else if(match[5]!==undefined||match[6]!==undefined)output+="<em>"+escape(match[5]??match[6])+"</em>";
+  if(match[1]!==undefined||match[2]!==undefined)output+="<strong><em>"+escape(match[1]??match[2])+"</em></strong>";
+  else if(match[3]!==undefined||match[4]!==undefined)output+="<strong>"+escape(match[3]??match[4])+"</strong>";
+  else if(match[5]!==undefined)output+="<s>"+escape(match[5])+"</s>";
+  else if(match[6]!==undefined)output+="<code>"+escape(match[6])+"</code>";
+  else if(match[7]!==undefined||match[8]!==undefined)output+="<em>"+escape(match[7]??match[8])+"</em>";
   else{
    try{
     // Plain Markdown links use the same strict allowlist as pasted HTML
     // and taps: external browser, mail composer or dialler. Credentials,
     // unsafe schemes and malformed addresses stay as literal text.
-    const safeLink=normalizedSafeNoteLink(match[8]);
-    if(safeLink)output+='<a href="'+escape(safeLink)+'">'+escape(match[7])+"</a>";
+    const safeLink=normalizedSafeNoteLink(match[10]);
+    if(safeLink)output+='<a href="'+escape(safeLink)+'">'+escape(match[9])+"</a>";
     else output+=escape(match[0]);
    }catch{output+=escape(match[0]);}
   }
   last=tokens.lastIndex;
  }
  return output+escape(text.slice(last));
+}
+
+/** Explicit nested quote markers retain hierarchy and quoted blank lines.
+ * Bound recursion; unsupported deep input stays literal rather than flattened. */
+const quoteRow=/^ {0,3}>(?=[ \t>]|$)[ \t]?(.*)$/;
+function renderQuotedRows(rows:readonly string[],depth=1):string|null{
+ if(!rows.length||depth>5)return null;
+ const marker=/^\[!(NOTE|TIP|WARNING|IMPORTANT|CAUTION)\]$/i.exec(rows[0].trim());
+ const callout=!!marker&&rows.slice(1).some(row=>row.trim());
+ const kinds:Record<string,string>={NOTE:"info",TIP:"tip",WARNING:"warning",IMPORTANT:"important",CAUTION:"warning"};
+ let content="";
+ for(let i=callout?1:0;i<rows.length;i++){
+  const row=rows[i],nested=quoteRow.exec(row);
+  if(nested){
+   const children=[nested[1]];
+   while(i+1<rows.length){
+    const next=quoteRow.exec(rows[i+1]);
+    if(!next)break;
+    children.push(next[1]);i++;
+   }
+   const inner=renderQuotedRows(children,depth+1);
+   if(inner===null)return null;
+   content+=inner;
+  }else content+="<p"+clipboardRtlAttribute(row)+">"+safeMarkdownInline(row)+"</p>";
+ }
+ return callout?'<aside data-wave-callout="true" data-kind="'+kinds[marker![1].toUpperCase()]+'">'+content+"</aside>":
+  "<blockquote>"+content+"</blockquote>";
 }
 
 /** Offline, opt-in Markdown block detection for text-only clipboard content.
@@ -346,17 +388,15 @@ export function structuredMarkdownClipboardHtml(input:string):string{
    return '<div data-type="wave-check-item" data-done="'+
     (task[1].toLowerCase()==="x"?"true":"false")+
     '" data-shape="square"'+clipboardRtlAttribute(task[2])+'>'+safeMarkdownInline(task[2])+"</div>";
-  const quote=/^\s{0,3}>\s+(.+)$/.exec(line);
-  if(quote&&quote[1].trim())
-   return "<blockquote><p"+clipboardRtlAttribute(quote[1])+">"+
-    safeMarkdownInline(quote[1])+"</p></blockquote>";
+  const quote=quoteRow.exec(line);
+  if(quote&&quote[1].trim())return renderQuotedRows([quote[1]])??"";
   return "";
  }
  if(lines.length<2)return "";
  const safe=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;")
   .replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
  const heading=/^\s{0,3}(#{1,6})\s+(.+?)\s*$/;
- const quote=/^\s{0,3}>\s+(.+)$/;
+ const quote=quoteRow;
  const checkbox=/^\s{0,3}[-*•]\s+\[([ xX])\]\s+(.+)$/;
  const unordered=/^\s{0,3}[-*•]\s+(.+)$/;
  const ordered=/^\s{0,3}(\d{1,5})[.)]\s+(.+)$/;
@@ -388,21 +428,16 @@ export function structuredMarkdownClipboardHtml(input:string):string{
   }
   if(h){if(!h[2].trim())return "";close();html+="<h"+h[1].length+clipboardRtlAttribute(h[2])+">"+safeMarkdownInline(h[2])+"</h"+h[1].length+">";meaningful++;continue;}
   if(q){
-   if(!q[1].trim())return "";
    close();const rows=[q[1]];
    while(i+1<lines.length){
     const next=quote.exec(lines[i+1]);
-    if(!next||!next[1].trim())break;
+    if(!next)break;
     rows.push(next[1]);i++;
    }
-   const marker=/^\[!(NOTE|TIP|WARNING|IMPORTANT)\]$/i.exec(rows[0].trim());
-   const isCallout=!!marker&&rows.length>1;
-   const paragraphs=(isCallout?rows.slice(1):rows).map(value=>
-    "<p"+clipboardRtlAttribute(value)+">"+safeMarkdownInline(value)+"</p>").join("");
-   if(isCallout){
-    const kind=({NOTE:"info",TIP:"tip",WARNING:"warning",IMPORTANT:"important"} as const)[marker![1].toUpperCase() as "NOTE"|"TIP"|"WARNING"|"IMPORTANT"];
-    html+='<aside data-wave-callout="true" data-kind="'+kind+'">'+paragraphs+"</aside>";
-   }else html+="<blockquote>"+paragraphs+"</blockquote>";
+   if(!rows.some(row=>row.trim()))return "";
+   const rendered=renderQuotedRows(rows);
+   if(rendered===null)return "";
+   html+=rendered;
    meaningful+=rows.length;continue;
   }
   if(trimmed==="---"||trimmed==="***"){close();html+="<hr>";meaningful++;continue;}

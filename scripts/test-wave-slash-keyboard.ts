@@ -138,3 +138,9 @@ for(const collapsed of [true,false]){
  const sel=TextSelection.create(doc,7);
  assert.deepEqual(slashAtSelection(sel),collapsed?null:{query:"page",length:5});
 }
+
+{
+ const choices=[{id:"page3",label:"Три новые страницы"},{id:"page5",label:"Пять новых страниц"},{id:"paragraph",label:"Обычный текст"},{id:"page",label:"Новая страница"},{id:"separator",label:"Разделитель"}];
+ for(const [query,id] of [["three pages","page3"],["бес парақ","page5"],["plain text","paragraph"],["page break","page"],["horizontal rule","separator"]])
+  assert.deepEqual(matchingSlashCommands(choices,query).map(x=>x.id),[id]);
+}
