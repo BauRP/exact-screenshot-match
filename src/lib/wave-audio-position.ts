@@ -47,6 +47,14 @@ export function retryAudioPosition(retry:{src:string;position:number}|null,src:s
 /** A failed reload resets the visible progress to zero. Preserve the pending
  * position for the same attachment, not a newly opened recording. */
 export function rememberAudioRetry(previous:{src:string;position:number}|null,src:string,position:number):{src:string;position:number}{
+ if(Number.isFinite(position)&&position>0)return {src,position};
  if(previous?.src===src&&Number.isFinite(previous.position)&&previous.position>0)return previous;
- return {src,position:Number.isFinite(position)&&position>0?position:0};
+ return {src,position:0};
+}
+
+/** Media elements may retain the previous currentSrc during a replacement.
+ * A late event from that old source must not reset the new recording. */
+export function audioEventMatchesSource(media:Pick<HTMLMediaElement,"getAttribute"|"currentSrc"|"src">,expected:string,allowUnresolved=false):boolean{
+ return Boolean(expected)&&media.getAttribute("src")===expected&&
+  (media.currentSrc===media.src||(allowUnresolved&&!media.currentSrc));
 }

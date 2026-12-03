@@ -81,3 +81,14 @@ assert.ok(audio.includes("updateMetadata(media);"));
 assert.ok(audio.includes("loadedAudio.reload===reloadToken"));
 assert.ok(audio.includes("media.currentSrc!==media.src"));
 assert.ok(audio.includes("media.currentTime=resume;retryPosition.current=null;"));
+
+import {audioEventMatchesSource} from "../src/lib/wave-audio-position";
+assert.deepEqual(rememberAudioRetry({src:"audiodb:one",position:22},"audiodb:one",31),{src:"audiodb:one",position:31});
+{
+ const media={getAttribute:()=> "blob:new",src:"blob:new",currentSrc:"blob:old"};
+ assert.equal(audioEventMatchesSource(media,"blob:new",true),false);
+ assert.equal(audioEventMatchesSource({...media,currentSrc:""},"blob:new",true),true);
+ assert.equal(audioEventMatchesSource({...media,currentSrc:""},"blob:new"),false);
+ assert.equal(audioEventMatchesSource({...media,currentSrc:"blob:new"},"blob:new"),true);
+ assert.equal(audioEventMatchesSource({...media,currentSrc:"blob:new"},""),false);
+}

@@ -1,6 +1,6 @@
 import {useEffect,useMemo,useRef,useState} from "react";
 import type {PointerEvent as ReactPointerEvent} from "react";
-import {appendInkPoint,arrowInkPoints,ellipseInkPoints,inkStrokeAt,inkStrokeIndicesAlong,parseInk,serializeInk,isValidInkEncoding,prepareInkTransform,prepareInkStyle,prepareInkLayerMove,prepareInkScale,type InkLayerMove,prepareInkGroupTranslation,moveInkGroupAt,prepareInkGroupLayerMove,prepareInkGroupScale,prepareInkGroupDuplicate,prepareInkGroupRemoval,prepareInkGroupStyle,moveInkStrokeAt,translateInkStrokes,duplicateInkStrokeAt,type InkTransform,type InkPoint,type InkStroke} from "@/lib/wave-ink";
+import {inkPointerPosition,appendInkPoint,arrowInkPoints,ellipseInkPoints,inkStrokeAt,inkStrokeIndicesAlong,parseInk,serializeInk,isValidInkEncoding,prepareInkTransform,prepareInkStyle,prepareInkLayerMove,prepareInkScale,type InkLayerMove,prepareInkGroupTranslation,moveInkGroupAt,prepareInkGroupLayerMove,prepareInkGroupScale,prepareInkGroupDuplicate,prepareInkGroupRemoval,prepareInkGroupStyle,moveInkStrokeAt,translateInkStrokes,duplicateInkStrokeAt,type InkTransform,type InkPoint,type InkStroke} from "@/lib/wave-ink";
 import {copyWaveInk,pasteWaveInk} from "@/lib/wave-ink-transfer";
 type InkTool="select"|"pen"|"marker"|"line"|"arrow"|"rectangle"|"ellipse"|"eraser";
 
@@ -115,11 +115,8 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
    setHistoryVersion(v=>v+1);
    return true;
  };
- const position=(e:ReactPointerEvent<SVGSVGElement>):InkPoint=>{
-  const rect=e.currentTarget.getBoundingClientRect();
-  return [Math.round(Math.min(1000,Math.max(0,(e.clientX-rect.left)/Math.max(rect.width,1)*1000))),
-    Math.round(Math.min(1000,Math.max(0,(e.clientY-rect.top)/Math.max(rect.height,1)*1000)))];
- };
+ const position=(e:ReactPointerEvent<SVGSVGElement>):InkPoint|null=>
+  inkPointerPosition(e.clientX,e.clientY,e.currentTarget.getBoundingClientRect());
  const erase=(point:InkPoint,previous:InkPoint|null=null)=>{
    // A tap and a continuous swipe should erase the same overlapping strokes.
    // Treat a tap as a zero-length eraser path, keeping one Undo step.
@@ -132,10 +129,12 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
  const start=(e:ReactPointerEvent<SVGSVGElement>)=>{
   if(!editable||!active||!sourceValid||gesture.current!==null||
      (current.current.length>=120&&tool!=="eraser"&&tool!=="select"))return;
-  if(e.pointerType==="mouse"&&e.button!==0)return;
+  if(!e.isPrimary||(e.pointerType==="mouse"&&e.button!==0))return;
+  const point=position(e);
+  if(!point)return;
   if(tool==="select"){
    e.preventDefault();e.stopPropagation();
-   const index=inkStrokeAt(current.current,position(e),28);
+   const index=inkStrokeAt(current.current,point,28);
    if(selectedGroup!==null){
     if(index<0)return;
     if(!selectedGroup.includes(index)){
@@ -147,7 +146,7 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
     try{e.currentTarget.setPointerCapture(e.pointerId);}catch{return;}
     gesture.current=e.pointerId;gestureChanged.current=false;mode.current="select";
     gestureBefore.current={strokes:current.current,past:past.current,future:future.current};
-    selectedDrag.current={index,start:position(e),group:[...selectedGroup],clientStart:[e.clientX,e.clientY],dragged:false};
+    selectedDrag.current={index,start:point,group:[...selectedGroup],clientStart:[e.clientX,e.clientY],dragged:false};
     return;
    }
    setSelectedStroke(index>=0?index:null);
@@ -155,7 +154,7 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
    try{e.currentTarget.setPointerCapture(e.pointerId);}catch{return;}
    gesture.current=e.pointerId;gestureChanged.current=false;mode.current="select";
    gestureBefore.current={strokes:current.current,past:past.current,future:future.current};
-   selectedDrag.current={index,start:position(e)};
+   selectedDrag.current={index,start:point};
    return;
   }
   setSelectedStroke(null);
@@ -163,7 +162,6 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
   try{e.currentTarget.setPointerCapture(e.pointerId);}catch{return;}
   gesture.current=e.pointerId;gestureChanged.current=false;mode.current=tool;
   gestureBefore.current={strokes:current.current,past:past.current,future:future.current};
-  const point=position(e);
   lastEraserPoint.current=point;
   shapeStart.current=point;
   if(tool==="eraser")erase(point);
@@ -175,6 +173,7 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
  const move=(e:ReactPointerEvent<SVGSVGElement>)=>{
   if(gesture.current!==e.pointerId)return;
   e.preventDefault();const point=position(e);
+  if(!point){cancel(e);return;}
   if(mode.current==="select"){
    const drag=selectedDrag.current,before=gestureBefore.current;
    if(!drag||!before)return;
@@ -228,6 +227,7 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
   // Android can deliver the final coordinate only on pointerup (especially
   // for quick strokes and eraser swipes). Apply that segment before saving.
   move(e);
+  if(gesture.current!==e.pointerId)return; // Invalid geometry cancelled the gesture.
   e.preventDefault();gesture.current=null;
   const finishedDrag=selectedDrag.current;
   if(finishedDrag?.group&&!finishedDrag.dragged){

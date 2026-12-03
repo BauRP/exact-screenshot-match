@@ -67,3 +67,19 @@ import {captureWaveFormatSelection,resolveWaveFormatSelection,refreshWaveFormatS
  state=EditorState.create({schema,doc:folded,selection:TextSelection.create(folded,2)});
  assert.equal(captureWaveFormatSelection(state),null);
 }
+
+{
+ const schema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},waveFold:{group:"block",content:"block+",attrs:{collapsed:{default:false}}},text:{}},marks:{strong:{}}});
+ const para=(text:string)=>schema.nodes.paragraph.create(null,schema.text(text));
+ for(const collapsed of [true,false]){
+  const first=para("before"),fold=schema.nodes.waveFold.create({collapsed},[para("hidden")]),last=para("after");
+  const doc=schema.nodes.doc.create(null,[first,fold,last]);
+  const end=first.nodeSize+fold.nodeSize+2;
+  const state=EditorState.create({schema,doc,selection:TextSelection.create(doc,end,2)});
+  const captured=captureWaveFormatSelection(state);
+  if(collapsed)assert.equal(captured,null,"Visible endpoints cannot include a closed subtree");
+  else {assert.ok(captured);assert.equal(captured.anchor,end);assert.equal(captured.head,2);}
+  const cursor=EditorState.create({schema,doc,selection:TextSelection.create(doc,2)});
+  assert.equal(Boolean(resolveWaveFormatSelection(cursor,{doc,from:2,to:end,anchor:end,head:2,marks:null})),!collapsed);
+ }
+}

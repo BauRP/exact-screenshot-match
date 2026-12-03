@@ -55,7 +55,7 @@ assert.ok(canvas.includes("appendInkPoint(last.points,point)"),"Canvas must keep
 assert.ok(canvas.includes('role="alert"'),"An unsaved drawing must show a warning");
 assert.ok(canvas.includes("onLostPointerCapture={cancel}"),"Lost capture must release an interrupted gesture");
 assert.ok(canvas.includes("replace(before.strokes)"),"Cancel must restore the exact previous strokes");
-assert.ok(canvas.includes("  move(e);\n  e.preventDefault();gesture.current=null;"),
+assert.ok(canvas.includes("  move(e);\n  if(gesture.current!==e.pointerId)return;")&&canvas.includes("e.preventDefault();gesture.current=null;"),
  "Pointer-up must incorporate the final finger location before the ink is saved");
 assert.ok(canvas.includes("past.current=before.past;future.current=before.future"),"Cancel must preserve Undo/Redo history");
 assert.ok(canvas.includes('inkStrokeIndicesAlong(current.current,previous??point,point,eraserRadius)'),"Tapped eraser must not leave hidden overlapping strokes");
@@ -243,7 +243,7 @@ assert.equal(duplicateInkStrokeAt([line],1),null);
 
 const selectStart=canvas.slice(canvas.indexOf("const start="),canvas.indexOf("const move="));
 assert.ok(selectStart.includes('tool==="select"'));
-assert.ok(selectStart.includes("inkStrokeAt(current.current,position(e),28)"));
+assert.ok(selectStart.includes("inkStrokeAt(current.current,point,28)"));
 assert.ok(canvas.includes('item==="select"?"Выбрать"'));
 assert.ok(canvas.includes("prepareInkTransform(current.current,operation,indices)"));
 assert.ok(canvas.includes("duplicateInkStrokeAt(current.current,index)"));
@@ -421,3 +421,16 @@ import {copyWaveInk,pasteWaveInk} from "../src/lib/wave-ink-transfer";
  assert.ok(canvas.includes("pasteWaveInk(lastEmitted.current??value)"));
  assert.ok(canvas.includes("setSelectedGroup(next.slice(count).map"));
 }
+
+import {inkPointerPosition} from "../src/lib/wave-ink";
+{
+ const rect={left:10,top:20,width:200,height:100};
+ assert.deepEqual(inkPointerPosition(110,70,rect),[500,500]);
+ assert.deepEqual(inkPointerPosition(-1,500,rect),[0,1000]);
+ for(const invalid of [{...rect,width:0},{...rect,height:-1},{...rect,left:NaN}])
+  assert.equal(inkPointerPosition(110,70,invalid),null);
+ assert.equal(inkPointerPosition(Infinity,70,rect),null);
+}
+
+assert.ok(canvas.includes("if(!point){cancel(e);return;}"),"Invalid geometry cancels without committing the drawing");
+assert.ok(canvas.includes('if(!e.isPrimary||(e.pointerType==="mouse"&&e.button!==0))return;'));

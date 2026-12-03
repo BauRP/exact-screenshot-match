@@ -1,16 +1,29 @@
-import type {Mark,Node as PMNode} from "@tiptap/pm/model";
+import type {Mark,Node as PMNode,ResolvedPos} from "@tiptap/pm/model";
 import {TextSelection,type EditorState,type Transaction} from "@tiptap/pm/state";
 
 export type WaveFormatSelection={doc:PMNode;from:number;to:number;anchor:number;head:number;marks:readonly Mark[]|null};
+
+/** A visible range can have a folded subtree between its endpoints.
+ * Reject it rather than silently styling the hidden children. */
+function visibleFormatRange(doc:PMNode,anchor:ResolvedPos,head:ResolvedPos):boolean{
+ if(!anchor.parent.inlineContent||!head.parent.inlineContent)return false;
+ for(const at of [anchor,head]){
+  for(let d=1;d<=at.depth;d++)if(at.node(d).type.name==="waveFold"&&at.node(d).attrs.collapsed===true)return false;
+ }
+ const from=Math.min(anchor.pos,head.pos),to=Math.max(anchor.pos,head.pos);
+ let visible=true;
+ if(from<to)doc.nodesBetween(from,to,node=>{
+  if(!visible)return false;
+  if(node.type.name==="waveFold"&&node.attrs.collapsed===true){visible=false;return false;}
+ });
+ return visible;
+}
 
 /** Formatting is a text operation, not a conversion of a selected atom
  * into a nearby text selection. Preserve direction and cursor marks. */
 export function captureWaveFormatSelection(state:EditorState):WaveFormatSelection|null{
  const sel=state.selection;
- if(!(sel instanceof TextSelection)||!sel.$anchor.parent.inlineContent||!sel.$head.parent.inlineContent)return null;
- for(const at of [sel.$anchor,sel.$head]){
-  for(let d=1;d<=at.depth;d++)if(at.node(d).type.name==="waveFold"&&at.node(d).attrs.collapsed===true)return null;
- }
+ if(!(sel instanceof TextSelection)||!visibleFormatRange(state.doc,sel.$anchor,sel.$head))return null;
  return {doc:state.doc,from:sel.from,to:sel.to,anchor:sel.anchor,head:sel.head,marks:sel.empty?state.storedMarks:null};
 }
 
@@ -21,7 +34,7 @@ export function resolveWaveFormatSelection(state:EditorState,saved:WaveFormatSel
     saved.from!==Math.min(saved.anchor,saved.head)||saved.to!==Math.max(saved.anchor,saved.head)||
     saved.from<0||saved.to>state.doc.content.size)return null;
  const anchor=state.doc.resolve(saved.anchor),head=state.doc.resolve(saved.head);
- if(!anchor.parent.inlineContent||!head.parent.inlineContent)return null;
+ if(!visibleFormatRange(state.doc,anchor,head))return null;
  return saved;
 }
 

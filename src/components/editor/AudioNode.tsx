@@ -6,7 +6,7 @@ import {
 } from "@tiptap/react";
 import { useEffect, useRef, useState } from "react";
 import { Pause, Play, Trash2 } from "lucide-react";
-import { boundedAudioPosition,claimAudioPlayback,ownsAudioPlayback,releaseAudioPlayback,validAudioRate,formatAudioTime,retryAudioPosition,rememberAudioRetry } from "@/lib/wave-audio-position";
+import { audioEventMatchesSource,boundedAudioPosition,claimAudioPlayback,ownsAudioPlayback,releaseAudioPlayback,validAudioRate,formatAudioTime,retryAudioPosition,rememberAudioRetry } from "@/lib/wave-audio-position";
 import { loadAudioFile } from "@/lib/audio-files";
 
 declare module "@tiptap/core" {
@@ -224,7 +224,7 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
 
   const toggle = async () => {
     const audio = audioRef.current;
-    if (!audio||!playbackSrc||document.hidden||audio.closest('[data-collapsed="true"]')) return;
+    if (!audio||!playbackSrc||document.hidden||audio.closest('[data-collapsed="true"]')||!audioEventMatchesSource(audio,playbackSrc,true)) return;
     const attempt=++playAttempt.current;
     if (!audio.paused||ownsAudioPlayback(audio)) {
       releaseAudioPlayback(audio);audio.pause();setPlaying(false);stopVisualizer();
@@ -369,6 +369,7 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
           }}
           onDurationChange={e=>updateMetadata(e.currentTarget)}
           onError={event=>{
+            if(!audioEventMatchesSource(event.currentTarget,playbackSrc,true))return;
             playAttempt.current++;releaseAudioPlayback(event.currentTarget);event.currentTarget.pause();
             setPlaying(false);stopVisualizer();setAudioError(playbackSrc?"Не удалось прочитать аудиофайл":"");
           }}
@@ -379,6 +380,7 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
             if(Number.isFinite(time)&&time>=0)setProgress(time);
           }}
           onPlay={event => {
+            if(!audioEventMatchesSource(event.currentTarget,playbackSrc))return;
             if(!ownsAudioPlayback(event.currentTarget)||document.hidden||event.currentTarget.closest('[data-collapsed="true"]')){releaseAudioPlayback(event.currentTarget);event.currentTarget.pause();return;}
             setPlaying(true);
             startVisualizer();
@@ -390,6 +392,7 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
             stopVisualizer();
           }}
           onEnded={event => {
+            if(!audioEventMatchesSource(event.currentTarget,playbackSrc)||!event.currentTarget.ended)return;
             releaseAudioPlayback(event.currentTarget);
             setPlaying(false);
             stopVisualizer();
