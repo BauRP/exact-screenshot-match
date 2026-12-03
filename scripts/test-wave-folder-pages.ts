@@ -98,3 +98,29 @@ assert.equal(readRememberedFolderPage("clamped","manual",12),3);
 assert.equal(clampRememberedFolderPage("clamped","manual",12,9),3);
 assert.equal(clampRememberedFolderPage("clamped","manual",12,0),3);
 assert.ok(ui.includes("if(!searchOpen)clampRememberedFolderPage(activeFolder,sort,folderPageSize,pagedNotes.pageCount)"));
+
+{
+ // A failed write with a readable but stale disk must not undo the last
+ // page or page-size choice during the same session.
+ const storage=window.localStorage;
+ const originalSet=storage.setItem;
+ let refuse=true;
+ storage.setItem=(key:string,value:string)=>{if(refuse)throw Error("settings full");originalSet.call(storage,key,value);};
+ try{
+  rememberFolderPage("session-only","manual",12,4);
+  assert.equal(readRememberedFolderPage("session-only","manual",12),4);
+  rememberFolderPage("session-only","manual",12,5);
+  assert.equal(readRememberedFolderPage("session-only","manual",12),5);
+  saveFolderNotePageSize(48);
+  assert.equal(readFolderNotePageSize(),48);
+  forgetFolderPage("session-only");
+  assert.equal(readRememberedFolderPage("session-only","manual",12),1);
+  refuse=false;
+  rememberFolderPage("session-recovered","manual",12,3);
+  saveFolderNotePageSize(24);
+  assert.equal(readRememberedFolderPage("session-recovered","manual",12),3);
+  assert.equal(readFolderNotePageSize(),24);
+  assert.ok(values.get(FOLDER_PAGE_MEMORY_KEY)?.includes("session-recovered"));
+  assert.equal(values.get("wave.folder-page-size.v1"),"24");
+ }finally{storage.setItem=originalSet;}
+}

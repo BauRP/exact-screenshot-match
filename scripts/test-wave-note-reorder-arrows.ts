@@ -3,7 +3,7 @@ import {readFileSync} from "node:fs";
 const card=readFileSync("src/components/NoteCard.tsx","utf8");
 const home=readFileSync("src/routes/index.tsx","utf8");
 for(const term of ["onMoveUp","onMoveDown","canMoveUp","canMoveDown","Переместить заметку выше","Переместить заметку ниже"])assert.ok(card.includes(term),term);
-for(const term of ["onMoveUp={()=>","onMoveDown={()=>","noteOrderNeighbors(notes,note.id)","canMoveUp={!!neighbours.previous}","canMoveDown={!!neighbours.next}","moveNoteBefore(id,target)"])assert.ok(home.includes(term),term);
+for(const term of ["onMoveUp={()=>","onMoveDown={()=>","noteOrderNeighbors(orderNotes,note.id)","canMoveUp={!!neighbours.previous}","canMoveDown={!!neighbours.next}","moveNoteBefore(id,target)"])assert.ok(home.includes(term),term);
 console.log("Accessible reorder controls use same-folder, same-pin saved note order");
 
 assert.ok(card.includes("dragging.current!==e.pointerId"));
@@ -19,3 +19,12 @@ assert.deepEqual(noteOrderNeighbors(interleaved,"p"),{previous:undefined,next:un
 assert.deepEqual(noteOrderNeighbors(interleaved,"missing"),{});
 assert.ok(card.includes('if(e.target!==e.currentTarget)return;'));
 assert.ok(card.includes('Boolean(note.pinned)||Boolean(isPdf&&note.pdf?.favorite)'));
+
+{
+ const all=Array.from({length:30},(_,index)=>make("note-"+index,"work"));
+ const firstPage=all.slice(0,12);
+ assert.equal(noteOrderNeighbors(firstPage,"note-11").next,undefined);
+ assert.equal(noteOrderNeighbors(all,"note-11").next,"note-12");
+ assert.equal(noteOrderNeighbors(all,"note-12").previous,"note-11");
+ assert.ok(home.includes("orderNotes={searchOpen?pagedNotes.items:filteredNotes}"));
+}

@@ -141,3 +141,17 @@ assert.ok(folderNavigationRows(branchFolders,revealFolderPath(branchFolders,bran
 assert.ok(!folderNavigationRows(branchFolders,revealFolderPath(branchFolders,branchCollapsed,"c")).some(row=>row.folder.id==="d"));
 assert.ok(home.includes("revealFolderPath(folders,current,activeFolder)"));
 assert.ok(home.includes("collapseFolderBranch(folders,revealFolderPath(folders,current,activeFolder),activeFolder)"));
+
+import {drawerFolderFocusTarget} from "../src/lib/folder-navigation";
+{
+ const visible=folderNavigationRows(folders,new Set(["a"]));
+ assert.equal(drawerFolderFocusTarget(visible,"a","ArrowDown"),"c","Skip collapsed descendants");
+ assert.equal(drawerFolderFocusTarget(visible,"c","ArrowUp"),"a");
+ assert.equal(drawerFolderFocusTarget(visible,"c","Home"),"all");
+ assert.equal(drawerFolderFocusTarget(visible,"a","End"),"d");
+ assert.equal(drawerFolderFocusTarget(visible,"d","ArrowDown"),"d");
+ assert.equal(drawerFolderFocusTarget(visible,"b","ArrowUp"),null);
+ assert.equal(drawerFolderFocusTarget([],"a","Home"),null);
+ assert.ok(home.includes("drawerFolderFocusTarget(drawerRows,folder.id,key)"));
+ assert.ok(home.includes('button.scrollIntoView({block:"nearest",inline:"nearest"})'));
+}

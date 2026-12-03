@@ -11,13 +11,15 @@ const PAGE_SIZE_STORAGE_KEY="wave.folder-page-size.v1";
  * Keep navigation stable across reopening and process restarts. */
 const FOLDER_PAGE_MEMORY_MAX=100;
 const rememberedPages=new Map<string,number>();
+let pendingPageMemory=false;
+let sessionPageSize:FolderNotePageSize=12;
+let pendingPageSize=false;
 export const FOLDER_PAGE_MEMORY_KEY="wave.folder-page-memory.v1";
 function readFolderPageMemory():Map<string,number>{
- if(typeof window==="undefined")return new Map(rememberedPages);
+ if(typeof window==="undefined"||pendingPageMemory)return new Map(rememberedPages);
  try{
   const raw=window.localStorage.getItem(FOLDER_PAGE_MEMORY_KEY);
-  if(!raw)return new Map();
-  if(raw.length>65536)return new Map();
+  if(!raw||raw.length>65536){rememberedPages.clear();return new Map();}
   const rows:unknown=JSON.parse(raw),result=new Map<string,number>();
   if(Array.isArray(rows))for(const row of rows.slice(-FOLDER_PAGE_MEMORY_MAX)){
    if(!Array.isArray(row)||row.length!==2||typeof row[0]!=="string"||row[0].length>180||
@@ -27,13 +29,20 @@ function readFolderPageMemory():Map<string,number>{
       !FOLDER_NOTE_PAGE_SIZES.includes(Number(parts[2]) as FolderNotePageSize))continue;
    result.set(row[0],row[1]);
   }
+  rememberedPages.clear();
+  for(const [key,value] of result)rememberedPages.set(key,value);
   return result;
  }catch{return new Map(rememberedPages);}
 }
 function writeFolderPageMemory(entries:Map<string,number>):void{
  rememberedPages.clear();
  for(const [key,value] of entries)rememberedPages.set(key,value);
- try{if(typeof window!=="undefined")window.localStorage.setItem(FOLDER_PAGE_MEMORY_KEY,JSON.stringify([...entries]));}catch{/* View preference only. */}
+ try{
+  if(typeof window!=="undefined"){
+   window.localStorage.setItem(FOLDER_PAGE_MEMORY_KEY,JSON.stringify([...entries]));
+   pendingPageMemory=false;
+  }
+ }catch{pendingPageMemory=true;/* Retain the latest in-session preference. */}
 }
 export function forgetFolderPage(folderId:string):void{
  const next=readFolderPageMemory();
@@ -65,14 +74,18 @@ export function validFolderNotePageSize(value:unknown):FolderNotePageSize{
 }
 export function readFolderNotePageSize():FolderNotePageSize{
  if(typeof window==="undefined")return 12;
- try{return validFolderNotePageSize(Number(window.localStorage.getItem(PAGE_SIZE_STORAGE_KEY)));}
- catch{return 12;}
+ if(pendingPageSize)return sessionPageSize;
+ try{
+  sessionPageSize=validFolderNotePageSize(Number(window.localStorage.getItem(PAGE_SIZE_STORAGE_KEY)));
+  return sessionPageSize;
+ }catch{return sessionPageSize;}
 }
 export function saveFolderNotePageSize(value:FolderNotePageSize):FolderNotePageSize{
  const size=validFolderNotePageSize(value);
+ sessionPageSize=size;
  if(typeof window!=="undefined"){
-  try{window.localStorage.setItem(PAGE_SIZE_STORAGE_KEY,String(size));}
-  catch{/* Unavailable settings storage must not prevent browsing notes. */}
+  try{window.localStorage.setItem(PAGE_SIZE_STORAGE_KEY,String(size));pendingPageSize=false;}
+  catch{pendingPageSize=true;/* Keep the choice in this session. */}
  }
  return size;
 }

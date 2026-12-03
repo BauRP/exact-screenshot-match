@@ -378,3 +378,6 @@ cd android
 
 
 **Текущая точка 03.12.2026:** 92,04% кода, 13/36 подтверждённо завершены, №27 99,9%. Исходный HEAD bebb918de8cadf888581911bd56ec4ddc92324e5. APK №1207 [run 47037086237](https://github.com/BauRP/exact-screenshot-match/actions/runs/47037086237), job 144015877815, completed/success, 163/163 шагов, подтверждает 91,86% и исправление теста №1206. Новый APK CI отдельно. Локальные Bun/Android-тесты не запускались. Отдельный Android CI №377 ранее failure на Android 14 WebView timeout, 6/7 jobs success; первопричина не установлена. Новый пакет: вложенные цитаты и callout, форматирование браузера, команды /. См. начало PROGRESS.md. SEC-01 отдельно; main, native ads и PDF runs защищены.
+
+
+**Текущая точка 03.12.2026:** 92,19% кода, 13/36 подтверждённо завершены, №27 99,9%. Исходный HEAD 1c693ff2b9bb4622a7475a7942ad4ed2faf52a56. APK №1208 [run 47040617989](https://github.com/BauRP/exact-screenshot-match/actions/runs/47040617989), job 144027732475, completed/success, 163/163 шагов, подтверждает 92,04%. Новый APK CI отдельно. Локальные Bun/Android-тесты не запускались. Отдельный Android CI №377: WebView callback timeout Android 14, 6/7 jobs success; первопричина не установлена. Новый пакет: перестановка между страницами, навигация и память настроек. См. начало PROGRESS.md. SEC-01 отдельно; main, native ads и PDF runs защищены.

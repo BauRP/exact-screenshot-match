@@ -182,3 +182,12 @@ export function collapseFolderBranch(folders:readonly Folder[],collapsed:Readonl
  }
  return next;
 }
+
+/** Keyboard movement follows only currently visible rows. No saved folder
+ * state is changed, and a collapsed/filtered descendant is never focused. */
+export function drawerFolderFocusTarget(rows:readonly Pick<FolderNavigationRow,"folder">[],id:string,key:"ArrowUp"|"ArrowDown"|"Home"|"End"):string|null{
+ const index=rows.findIndex(row=>row.folder.id===id);
+ if(index<0||!rows.length)return null;
+ const next=key==="Home"?0:key==="End"?rows.length-1:key==="ArrowUp"?Math.max(0,index-1):Math.min(rows.length-1,index+1);
+ return rows[next].folder.id;
+}

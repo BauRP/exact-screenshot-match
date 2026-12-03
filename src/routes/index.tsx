@@ -51,7 +51,7 @@ import {
 import { Input } from "@/components/ui/input";
 import {Sheet,SheetContent,SheetHeader,SheetTitle} from "@/components/ui/sheet";
 import {noteCountsByFolder} from "@/lib/folder-tree-counts";
-import {folderNavigationRows,folderDisplayPath,folderNavigationQuery,parentFolderMoves,expandFolderBranch,revealFolderPath,collapseFolderBranch,readDrawerCollapsed,saveDrawerCollapsed} from "@/lib/folder-navigation";
+import {folderNavigationRows,folderDisplayPath,folderNavigationQuery,parentFolderMoves,expandFolderBranch,revealFolderPath,collapseFolderBranch,readDrawerCollapsed,saveDrawerCollapsed,drawerFolderFocusTarget} from "@/lib/folder-navigation";
 import {folderPageForAnchor,selectFolderPage,folderSelectionSummary,retainFolderResultSelection,selectedFolderPages,paginateFolderNotes,readFolderNotePageSize,saveFolderNotePageSize,readRememberedFolderPage,rememberFolderPage,forgetFolderPage,clampRememberedFolderPage,FOLDER_NOTE_PAGE_SIZES,type FolderNotePageSize} from "@/lib/folder-note-pages";
 import {
   addFolder,
@@ -256,6 +256,15 @@ function Index() {
   const [folderDialog, setFolderDialog] = useState<FolderDialogState>(null);
   const [folderParentSearch,setFolderParentSearch]=useState("");
   const [drawerOpen,setDrawerOpen]=useState(false);
+  const drawerFolderButtons=useRef(new Map<string,HTMLButtonElement>());
+  const scrollDrawerToActive=useRef(false);
+  const revealDrawerActive=()=>{
+    scrollDrawerToActive.current=true;
+    setDrawerCollapsed(current=>revealFolderPath(folders,current,activeFolder));
+  };
+  useEffect(()=>{
+    if(drawerOpen)scrollDrawerToActive.current=true;
+  },[drawerOpen,activeFolder]);
   // Reopen the active folder's parent chain when the drawer is opened. The
   // user's other collapse choices are retained for a compact navigator.
   useEffect(()=>{
@@ -546,6 +555,13 @@ function Index() {
   const previousSelectedPage=earlierSelectedPages[earlierSelectedPages.length-1];
   const nextSelectedPage=selectedPages.find(page=>page>pagedNotes.page);
   const drawerSearching=Boolean(folderNavigationQuery(drawerQuery));
+  useEffect(()=>{
+    if(!drawerOpen||drawerSearching||!scrollDrawerToActive.current)return;
+    const button=drawerFolderButtons.current.get(activeFolder);
+    if(!button)return;
+    scrollDrawerToActive.current=false;
+    button.scrollIntoView({block:"nearest",inline:"nearest"});
+  },[drawerOpen,drawerSearching,drawerRows,activeFolder]);
   // When the final page disappears after moving/deleting notes, clamp the
   // actual page state as well as its displayed slice. Do not clamp while
   // the database is loading. A later insert must not revive an old page.
@@ -1209,7 +1225,7 @@ function Index() {
                 {selectionSummary.outsideResults>0&&<button type="button" className="rounded-md border border-border px-2 py-1.5"
                   onClick={()=>setSelected(current=>retainFolderResultSelection(current,filteredNotes))}>Снять выбор вне результатов</button>}
               </div>}
-              <NotesGrid view={view} notes={pagedNotes.items} selected={selected} searchQuery={searchOpen?searchTerm:""} onToggle={toggleSelected} onOpen={openNote}
+              <NotesGrid view={view} notes={pagedNotes.items} orderNotes={searchOpen?pagedNotes.items:filteredNotes} selected={selected} searchQuery={searchOpen?searchTerm:""} onToggle={toggleSelected} onOpen={openNote}
               onPin={pinCardWithHistory} pinDisabled={copyBusy||transferBusy||status!=="ready"}
               onMove={(id,target)=>{try{reorderWithHistory(()=>moveNoteBefore(id,target),"Порядок заметок сохранён");}catch(error){toast.error(error instanceof Error?error.message:"Не удалось переместить");}}} />
               {pagedNotes.pageCount>1&&<FolderPageControls page={pagedNotes.page} pageCount={pagedNotes.pageCount}
@@ -1244,7 +1260,7 @@ function Index() {
               <button type="button" className="rounded-lg border px-3 py-2 disabled:opacity-40" disabled={drawerSearching} onClick={()=>setDrawerCollapsed(new Set())}>Развернуть все</button>
               {activeFolder!=="all"&&<>
                 <button type="button" className="rounded-lg border px-3 py-2 disabled:opacity-40" disabled={drawerSearching}
-                  onClick={()=>setDrawerCollapsed(current=>revealFolderPath(folders,current,activeFolder))}>Показать текущую</button>
+                  onClick={revealDrawerActive}>Показать текущую</button>
                 <button type="button" className="rounded-lg border px-3 py-2 disabled:opacity-40" disabled={drawerSearching}
                   onClick={()=>setDrawerCollapsed(current=>expandFolderBranch(folders,current,activeFolder))}>Развернуть ветку</button>
                 <button type="button" className="rounded-lg border px-3 py-2 disabled:opacity-40" disabled={drawerSearching}
@@ -1265,6 +1281,15 @@ function Index() {
                       className="grid h-10 w-8 shrink-0 place-items-center rounded-lg border border-border disabled:opacity-40">{expanded?"▾":"▸"}</button>
                   : <span className="w-8 shrink-0" aria-hidden="true"/>}
                 <button type="button" aria-current={activeFolder===folder.id?"page":undefined}
+                  ref={element=>{if(element)drawerFolderButtons.current.set(folder.id,element);else drawerFolderButtons.current.delete(folder.id);}}
+                  onKeyDown={event=>{
+                    if(event.ctrlKey||event.altKey||event.metaKey||event.shiftKey)return;
+                    const key=event.key;
+                    if(key!=="ArrowUp"&&key!=="ArrowDown"&&key!=="Home"&&key!=="End")return;
+                    const target=drawerFolderFocusTarget(drawerRows,folder.id,key);
+                    const button=target?drawerFolderButtons.current.get(target):undefined;
+                    if(button){event.preventDefault();event.stopPropagation();button.focus();}
+                  }}
                   title={path}
                   onClick={()=>{setActiveFolder(folder.id);setDrawerOpen(false);setDrawerQuery("");}}
                   className={"flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl px-2 py-2 text-left text-sm "+
@@ -2003,6 +2028,7 @@ function FolderPageControls({page,pageCount,from,to,total,size,onPageChange,onSi
 function NotesGrid({
   view,
   notes,
+  orderNotes,
   selected,
   searchQuery,
   onToggle,
@@ -2013,6 +2039,7 @@ function NotesGrid({
 }: {
   view: ViewMode;
   notes: Note[];
+  orderNotes: readonly Note[];
   selected: Set<string>;
   searchQuery:string;
   onToggle: (id: string) => void;
@@ -2029,7 +2056,9 @@ function NotesGrid({
         : "flex flex-col gap-3 md:grid md:grid-cols-2 md:gap-4 lg:grid-cols-3"}>
       <div className="col-span-full min-w-0"><NativeAdCard slotKey="home-first" /></div>
       {notes.map((note, index) => {
-        const neighbours=noteOrderNeighbors(notes,note.id);
+        // Arrow controls use the entire unfiltered folder view, not just
+        // the current page. Search retains the old visible-page boundary.
+        const neighbours=noteOrderNeighbors(orderNotes,note.id);
         return <Fragment key={note.id}>
           <NoteCard
             searchQuery={searchQuery}
