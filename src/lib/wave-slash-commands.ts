@@ -24,7 +24,7 @@ const LOCAL_COMMAND_ALIASES:Readonly<Record<string,readonly string[]>>={
  code:["код блогы","бағдарлама","code block"],
  bullets:["маркерлі тізім","bullet list"],
  numbered:["нөмірленген тізім","numbered list"],
- heading:["тақырып","heading"],
+ heading:["тақырып","heading","heading 2","екінші тақырып"],
  paragraph:["мәтін","абзац","paragraph","plain text"],
  quote:["дәйексөз","quote"],
  callout:["маңызды","important"],
@@ -78,7 +78,8 @@ export function slashNestedSection(){
 }
 export function nextSlashIndex(length:number,current:number,direction:-1|1):number{
  if(!Number.isSafeInteger(length)||length<=0)return 0;
- return ((current+direction)%length+length)%length;
+ const at=Number.isSafeInteger(current)?Math.max(0,Math.min(length-1,current)):0;
+ return ((at+direction)%length+length)%length;
 }
 
 /** Jump through long command lists without wrapping at the ends.

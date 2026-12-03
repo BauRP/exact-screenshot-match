@@ -52,7 +52,7 @@ assert.equal(clipboardDirection("auto","",null,"123 שלום"),"rtl");
 assert.equal(clipboardDirection("auto","",null,"123 Қазақша"),"ltr");
 assert.equal(clipboardDirection("rtl","ltr",null,"שלום"),"ltr");
 assert.equal(clipboardDirection("invalid","url(x)",null,"text"),null);
-assert.ok(paste.includes("clean(child,direction)"));
+assert.ok(paste.includes("clean(child,direction,logicalAlign)"));
 
 assert.equal(safeMarkdownInline("[Почта](mailto:notes@example.kz)"),
  '<a href="mailto:notes@example.kz">Почта</a>');
@@ -99,7 +99,7 @@ assert.equal(safeClipboardAlignment("justify","rtl"),"justify");
 assert.equal(safeClipboardAlignment("right","ltr"),"right");
 assert.equal(safeClipboardAlignment("start; color:red","rtl"),"");
 assert.equal(safeClipboardAlignment("var(--align)","rtl"),"");
-assert.ok(paste.includes("safeClipboardAlignment(element.style.textAlign,direction)"));
+assert.ok(paste.includes("safeClipboardAlignment(logicalAlign,direction)"));
 
 for(const [input,expected] of [
  ["#1a2b3cff","#1a2b3c"],["#a3ff","#aa33ff"],["rgb(10 20 30)","#0a141e"],
@@ -120,3 +120,14 @@ for(const input of ["bold","600","650","900","1000"])assert.equal(safeClipboardB
 for(const input of ["normal","500","1001","bolder","6e2","600px"])assert.equal(safeClipboardBold(input),false);
 assert.ok(paste.includes('tag==="FONT"?"span":tag.toLowerCase()'));
 assert.ok(paste.includes('safeClipboardLegacyFontSize(element.getAttribute("size"))'));
+
+import {inheritedClipboardAlignment} from "../src/lib/wave-smart-paste";
+assert.equal(inheritedClipboardAlignment(" START ","center"),"start");
+assert.equal(inheritedClipboardAlignment("","end"),"end");
+assert.equal(inheritedClipboardAlignment("var(--unknown)","center"),"center");
+assert.equal(inheritedClipboardAlignment("left","right"),"left");
+assert.equal(safeClipboardAlignment(inheritedClipboardAlignment("","start"),"rtl"),"right");
+assert.equal(safeClipboardAlignment(inheritedClipboardAlignment("","start"),"ltr"),"left");
+assert.ok(paste.includes("source.documentElement"));
+assert.ok(paste.includes("source.body.style.direction,htmlDirection"));
+assert.ok(paste.includes("clean(child,bodyDirection,bodyAlign)"));

@@ -144,3 +144,8 @@ for(const collapsed of [true,false]){
  for(const [query,id] of [["three pages","page3"],["бес парақ","page5"],["plain text","paragraph"],["page break","page"],["horizontal rule","separator"]])
   assert.deepEqual(matchingSlashCommands(choices,query).map(x=>x.id),[id]);
 }
+
+assert.equal(nextSlashIndex(4,NaN,1),1);
+assert.equal(nextSlashIndex(4,99,1),0);
+assert.equal(nextSlashIndex(4,-2,-1),3);
+assert.deepEqual(matchingSlashCommands([{id:"heading",label:"Заголовок"},{id:"heading1",label:"Заголовок 1"}],"екінші тақырып").map(x=>x.id),["heading"]);

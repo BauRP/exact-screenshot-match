@@ -293,3 +293,16 @@ assert.equal(dirAttribute.parseHTML(parentDir(null,parentDir("ltr",parentDir("rt
 const checklistViewSource=readFileSync("src/lib/wave-checklist.ts","utf8");
 assert.ok(checklistViewSource.includes('root.dir=current.attrs.textDirection==="rtl"?"rtl":"ltr"'));
 assert.ok(checklistViewSource.includes("current=next;paint();return true;"));
+
+import {history,undo} from "@tiptap/pm/history";
+{
+ const original=schema.nodes.doc.create(null,[make("paragraph","مرحبا")]);
+ state=EditorState.create({schema,doc:original,plugins:[history()]});
+ state=state.apply(state.tr.insertText("!",2));
+ const typed=state.doc;
+ assert.equal(setWaveTextDirection(mock,"rtl"),1);
+ assert.equal(undo(state,tr=>{state=state.apply(tr);}),true);
+ assert.ok(state.doc.eq(typed),"Undo direction must preserve the immediately preceding typing");
+ assert.equal(undo(state,tr=>{state=state.apply(tr);}),true);
+ assert.ok(state.doc.eq(original));
+}

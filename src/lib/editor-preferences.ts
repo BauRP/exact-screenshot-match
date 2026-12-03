@@ -58,7 +58,7 @@ export function validToolbarOrder(input:unknown):EditorTool[]{
    ...TOOLBAR_TOOLS.map(tool=>tool.id).filter(id=>id!=="pageActions"&&!unique.includes(id)),
    "pageActions"];
 }
-export function moveToolbarTool(order:readonly EditorTool[],tool:EditorTool,direction:"up"|"down"|"first"|"last"):EditorTool[]{
+export function moveToolbarTool(order:readonly EditorTool[],tool:EditorTool,direction:"up text direction мәтін бағыты"|"down"|"first"|"last"):EditorTool[]{
  const next=validToolbarOrder(order),index=next.indexOf(tool);
  const target=direction==="first"?0:direction==="last"?next.length-2:index+(direction==="up"?-1:1);
  if(tool==="pageActions"||index<0||target<0||target>=next.length-1||target===index)return next;
@@ -159,20 +159,20 @@ export function toolbarToolMatches(tool:typeof TOOLBAR_TOOLS[number],query:strin
  const norm=(value:string)=>value.normalize("NFKC").toLocaleLowerCase().replace(/ё/g,"е").trim();
  const words=norm(query).slice(0,80).split(/\s+/).filter(Boolean);
  const aliases:Record<EditorTool,string>={
-  audio:"звук запись диктофон аудио voice sound recording дыбыс",
-  drawing:"рисунок кисть карандаш эскиз sketch draw сурет",
-  camera:"фото снимок фотография camera photograph",
-  gallery:"изображение картинка фотографии альбом image gallery",
-  outline:"содержание заголовки структура outline contents",
+  audio:"звук запись диктофон аудио voice sound recording дыбыс дыбыс жазу микрофон",
+  drawing:"рисунок кисть карандаш эскиз sketch draw сурет сурет салу қалам",
+  camera:"фото снимок фотография camera photograph фотосурет түсіру",
+  gallery:"изображение картинка фотографии альбом image gallery суреттер галереясы",
+  outline:"содержание заголовки структура outline contents мазмұны тақырыптар",
   search:"найти поиск find search іздеу",
-  checklist:"задачи чеклист галочки todo tasks checklist",
-  insert:"добавить вставка таблица цитата блок insert",
-  pin:"закрепление булавка pin",
-  paperMood:"фон цвет тема бумага background theme",
-  paperRule:"линейка клетка точки разлиновка grid lines ruling",
+  checklist:"задачи чеклист галочки todo tasks checklist тапсырмалар істер тізімі",
+  insert:"добавить вставка таблица цитата блок insert кірістіру дәйексөз",
+  pin:"закрепление булавка pin бекіту",
+  paperMood:"фон цвет тема бумага background theme қағаз түсі",
+  paperRule:"линейка клетка точки разлиновка grid lines ruling торкөз сызықтар",
   direction:"rtl ltr арабский иврит направление справа налево",
-  formatting:"шрифт размер стиль формат текст bold italic underline font",
-  pageActions:"страница лист перенос разрыв разделение page break",
+  formatting:"шрифт размер стиль формат текст bold italic underline font қаріп пішімдеу",
+  pageActions:"страница лист перенос разрыв разделение page break бет парақ",
  };
  const field=norm(tool.label+" "+tool.id+" "+aliases[tool.id]);
  return words.every(word=>field.includes(word));

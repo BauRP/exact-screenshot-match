@@ -55,6 +55,7 @@ export function directionForText(text:string):"ltr"|"rtl"{
 import type {Editor} from "@tiptap/react";
 import type {Node as PMNode} from "@tiptap/pm/model";
 import {topLevelPageRanges} from "./wave-page-actions";
+import {closeHistory} from "@tiptap/pm/history";
 import {selectedFoldSection} from "./wave-section-batch";
 /** Decide automatic text direction from VISIBLE content only. Secret Tape
  * answers stay saved and concealed, but cannot change a heading's direction. */
@@ -123,7 +124,8 @@ export function setWaveTextDirection(editor:Editor,mode:WaveDirectionMode,scope:
   });
  }
  if(!changes.length)return 0;
- let transaction=editor.state.tr;
+ // Keep direction changes separate from recent typing in Undo history.
+ let transaction=closeHistory(editor.state.tr);
  for(const change of changes)transaction=transaction.setNodeMarkup(change.pos,undefined,change.attrs);
  if(selection.empty&&editor.state.storedMarks)transaction.setStoredMarks(editor.state.storedMarks);
  editor.view.dispatch(transaction.scrollIntoView());

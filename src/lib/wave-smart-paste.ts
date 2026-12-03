@@ -73,6 +73,11 @@ export function safeClipboardAlignment(value:string,direction:"ltr"|"rtl"|null):
  if(align==="end")return direction==="rtl"?"left":"right";
  return ["left","right","center","justify"].includes(align)?align:"";
 }
+/** Keep inherited logical alignment until the receiving block resolves its direction. */
+export function inheritedClipboardAlignment(value:string,inherited:string):string{
+ const align=value.trim().toLowerCase();
+ return ["left","right","center","justify","start","end"].includes(align)?align:inherited;
+}
 /** Only fonts already bundled by Wave Notes may survive pasted CSS. */
 export function safeClipboardFont(value:string):string{
  if(typeof value!=="string"||value.length>200||/[();{}\\]/.test(value))return "";
@@ -112,19 +117,20 @@ export function safeBrowserClipboardHtml(html:string):string{
  const source=new DOMParser().parseFromString(html,"text/html");
  if(!clipboardTreeWithinBudget(source.body))return "";
  const target=document.implementation.createHTMLDocument("Wave Notes clipboard");
- const clean=(node:Node,inherited:"ltr"|"rtl"|null=null):Node=>{
+ const clean=(node:Node,inherited:"ltr"|"rtl"|null=null,inheritedAlign=""):Node=>{
   if(node.nodeType===Node.TEXT_NODE)return target.createTextNode(node.textContent||"");
   if(node.nodeType!==Node.ELEMENT_NODE)return target.createDocumentFragment();
   const element=node as HTMLElement,tag=element.tagName;
   if(forbidden.has(tag))return target.createDocumentFragment();
   const dirAttribute=element.getAttribute("dir");
   const direction=clipboardDirection(dirAttribute,element.style.direction,inherited,dirAttribute?.trim().toLowerCase()==="auto"?clipboardVisibleText(element):"");
+  const logicalAlign=inheritedClipboardAlignment(element.style.textAlign,inheritedAlign);
   if(tag==="IMG" || tag==="PICTURE" || tag==="SOURCE"){
    return target.createTextNode(tag==="IMG"?"[Внешнее изображение не вставлено]":"");
   }
   if(!allowed.has(tag)){
    const group=target.createDocumentFragment();
-   Array.from(element.childNodes).forEach(child=>group.appendChild(clean(child,direction)));
+   Array.from(element.childNodes).forEach(child=>group.appendChild(clean(child,direction,logicalAlign)));
    return group;
   }
   const out=target.createElement(tag==="FONT"?"span":tag.toLowerCase());
@@ -163,7 +169,7 @@ export function safeBrowserClipboardHtml(html:string):string{
    if(href)out.setAttribute("href",href);
   }
   if(textBlock.has(tag)){
-   const align=safeClipboardAlignment(element.style.textAlign,direction);
+   const align=safeClipboardAlignment(logicalAlign,direction);
    if(align)out.style.textAlign=align;
    if(direction)out.setAttribute("dir",direction);
   }
@@ -189,13 +195,17 @@ export function safeBrowserClipboardHtml(html:string):string{
    if(line==="underline"||line==="line-through"||line==="underline line-through")
      out.style.textDecorationLine=line;
   }
-  Array.from(element.childNodes).forEach(child=>out.appendChild(clean(child,direction)));
+  Array.from(element.childNodes).forEach(child=>out.appendChild(clean(child,direction,logicalAlign)));
   return out;
  };
  const root=target.createElement("div");
+ const htmlRoot=source.documentElement;
+ const htmlDir=htmlRoot.getAttribute("dir");
+ const htmlDirection=clipboardDirection(htmlDir,htmlRoot.style.direction,null,htmlDir?.trim().toLowerCase()==="auto"?clipboardVisibleText(source.body):"");
  const bodyDir=source.body.getAttribute("dir");
- const bodyDirection=clipboardDirection(bodyDir,source.body.style.direction,null,bodyDir?.trim().toLowerCase()==="auto"?clipboardVisibleText(source.body):"");
- Array.from(source.body.childNodes).forEach(child=>root.appendChild(clean(child,bodyDirection)));
+ const bodyDirection=clipboardDirection(bodyDir,source.body.style.direction,htmlDirection,bodyDir?.trim().toLowerCase()==="auto"?clipboardVisibleText(source.body):"");
+ const bodyAlign=inheritedClipboardAlignment(source.body.style.textAlign,inheritedClipboardAlignment(htmlRoot.style.textAlign,""));
+ Array.from(source.body.childNodes).forEach(child=>root.appendChild(clean(child,bodyDirection,bodyAlign)));
  return root.innerHTML;
 }
 
