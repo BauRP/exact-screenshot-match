@@ -257,13 +257,26 @@ export function nestSelectedWaveBlock(editor:Editor):boolean{
  view.dispatch(tr.scrollIntoView());
  return true;
 }
+/** Resolve direct content inside a single quote. Keep the quote wrapper,
+ * never treat text inside an unrelated list/table/fold as an implicit
+ * selection of the entire quote. */
+function selectedQuoteCalloutRange(editor:Editor):{from:number;to:number;start:number;end:number;parent:PMNode}|undefined{
+ const {selection}=editor.state,{$from,$to}=selection;
+ if(insideCollapsedFold($from)||insideCollapsedFold($to))return undefined;
+ for(const at of [$from,$to]){
+  for(let d=1;d<at.depth;d++)if(!["blockquote","waveFold"].includes(at.node(d).type.name))return undefined;
+ }
+ const range=$from.blockRange($to,parent=>parent.type.name==="blockquote");
+ if(!range||range.parent.type.name!=="blockquote"||range.startIndex>=range.endIndex)return undefined;
+ return {from:range.start,to:range.end,start:range.startIndex,end:range.endIndex,parent:range.parent};
+}
 /** Group selected existing content into a new section or information block.
  * The original rich nodes are retained; no HTML conversion or media copying. */
 export function wrapSelectedWaveBlocks(editor:Editor,kind:"fold"|"callout",callout:"important"|"tip"|"warning"|"info"="important"):boolean{
  if(!editor.isEditable||editor.isDestroyed)return false;
  if(kind!=="fold"&&kind!=="callout")return false;
  if(kind==="callout"&&!["important","tip","warning","info"].includes(callout))return false;
- const range=movableWaveRange(editor);
+ const range=kind==="callout"?(selectedQuoteCalloutRange(editor)??movableWaveRange(editor)):movableWaveRange(editor);
  if(!range)return false;
  const {state,view}=editor,{parent,from,to,start,end}=range;
  const moving=parent.content.cut(waveChildOffset(parent,start),waveChildOffset(parent,end));

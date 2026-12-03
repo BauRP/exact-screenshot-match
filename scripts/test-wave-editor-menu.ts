@@ -21,9 +21,49 @@ assert.ok(actions.includes("tr.setSelection(TextSelection.create(tr.doc,at+1))")
  "The validated command still places the cursor in the newly inserted task");
 console.log("Compact selected actions and Android list continuation wiring verified");
 
-assert.ok(editor.includes("saved.doc === editor.state.doc"),"Toolbar ranges must belong to the current document");
-assert.ok(editor.includes("selectionRef.current = { from, to, doc: editor.state.doc }"));
+assert.ok(editor.includes("resolveWaveFormatSelection(editor.state,selectionRef.current)"));
+assert.ok(editor.includes("selectionRef.current=captureWaveFormatSelection(editor.state)"));
+assert.ok(editor.includes("refreshWaveFormatSelection(editor.state,transaction,selectionRef.current)"));
+assert.ok(editor.includes("TextSelection.create(tr.doc,saved.anchor,saved.head)"));
+assert.ok(editor.includes("tr.setStoredMarks(saved.marks)"));
 
-assert.ok(editor.includes('saved.doc!==editor.state.doc||saved.from<0||saved.to>size||saved.from>saved.to'),"Stale formatting range must fail closed");
-assert.ok(editor.includes('transaction.docChanged&&saved&&saved.doc===transaction.before'),"Mark-only edits refresh the range snapshot");
-assert.ok(editor.includes('if(!positional)selectionRef.current={...saved,doc:editor.state.doc}'));
+
+import {Schema} from "@tiptap/pm/model";
+import {EditorState,TextSelection,NodeSelection} from "@tiptap/pm/state";
+import {captureWaveFormatSelection,resolveWaveFormatSelection,refreshWaveFormatSelection,selectedWaveTextStyle} from "../src/lib/wave-format-selection";
+{
+ const schema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"inline*"},waveImage:{group:"block",atom:true},waveFold:{group:"block",content:"block+",attrs:{collapsed:{default:false}}},text:{group:"inline"}},marks:{textStyle:{attrs:{fontFamily:{default:null},fontSize:{default:null},color:{default:null}}},strong:{}}});
+ const style=schema.marks.textStyle.create({fontFamily:"Inter",fontSize:"24px",color:"#FF0000"});
+ const p=schema.nodes.paragraph.create(null,[schema.text("red",[style]),schema.text(" plain")]);
+ const doc=schema.nodes.doc.create(null,[p,schema.nodes.waveImage.create()]);
+ let state=EditorState.create({schema,doc,selection:TextSelection.create(doc,4,1)});
+ const saved=captureWaveFormatSelection(state)!;
+ assert.equal(saved.anchor,4);assert.equal(saved.head,1);
+ assert.deepEqual(selectedWaveTextStyle(state,"#FFFFFF"),{fontFamily:"Inter",fontSize:24,color:"#FF0000"});
+ const tr=state.tr.addMark(1,4,schema.marks.strong.create());
+ state=state.apply(tr);
+ const refreshed=refreshWaveFormatSelection(state,tr,saved)!;
+ assert.equal(refreshed.doc,state.doc);assert.equal(refreshed.anchor,4);assert.equal(refreshed.head,1);
+ assert.equal(resolveWaveFormatSelection(state,saved),null);
+ assert.ok(resolveWaveFormatSelection(state,refreshed));
+ state=state.apply(state.tr.setSelection(TextSelection.create(state.doc,1,9)));
+ assert.deepEqual(selectedWaveTextStyle(state,"#FFFFFF"),{fontFamily:null,fontSize:null,color:null});
+ state=state.apply(state.tr.setSelection(TextSelection.create(state.doc,7)));
+ assert.deepEqual(selectedWaveTextStyle(state,"#FFFFFF"),{fontFamily:null,fontSize:null,color:"#FFFFFF"});
+ const typing=state.tr.setStoredMarks([style]);
+ const cursor=captureWaveFormatSelection(state)!;
+ state=state.apply(typing);
+ assert.deepEqual(refreshWaveFormatSelection(state,typing,cursor)?.marks,[style]);
+ assert.deepEqual(selectedWaveTextStyle(state,"#FFFFFF"),{fontFamily:"Inter",fontSize:24,color:"#FF0000"});
+ state=state.apply(state.tr.setStoredMarks([]));
+ assert.deepEqual(selectedWaveTextStyle(state,"#FFFFFF"),{fontFamily:null,fontSize:null,color:"#FFFFFF"});
+ const before=captureWaveFormatSelection(state)!;
+ const positional=state.tr.insertText("x",2);
+ state=state.apply(positional);
+ assert.equal(resolveWaveFormatSelection(state,before),null);
+ state=state.apply(state.tr.setSelection(NodeSelection.create(state.doc,state.doc.firstChild!.nodeSize)));
+ assert.equal(captureWaveFormatSelection(state),null);assert.equal(resolveWaveFormatSelection(state,before),null);
+ const folded=schema.nodes.doc.create(null,[schema.nodes.waveFold.create({collapsed:true},[p])]);
+ state=EditorState.create({schema,doc:folded,selection:TextSelection.create(folded,2)});
+ assert.equal(captureWaveFormatSelection(state),null);
+}

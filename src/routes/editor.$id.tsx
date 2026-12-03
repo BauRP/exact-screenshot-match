@@ -83,6 +83,8 @@ import { saveImageFile,deleteImageFile,imageIdsInHtml } from "@/lib/image-files"
 import {verifiedNoteImage,takeNotePhoto,clipboardImage,droppedImage} from "@/lib/note-image-import";
 import {safeBrowserClipboardHtml,structuredPlainClipboardHtml,structuredMarkdownClipboardHtml,literalPlainClipboardHtml} from "@/lib/wave-smart-paste";
 import {DOMParser as PMDOMParser,type Node as PMNode} from "@tiptap/pm/model";
+import {TextSelection} from "@tiptap/pm/state";
+import {captureWaveFormatSelection,resolveWaveFormatSelection,refreshWaveFormatSelection,selectedWaveTextStyle,type WaveFormatSelection} from "@/lib/wave-format-selection";
 import { useFolders, folderExists, type Folder } from "@/lib/folders-store";
 import {folderNavigationRows} from "@/lib/folder-navigation";
 import {matchingSlashCommands,nextSlashIndex,jumpSlashIndex,slashAtSelection,slashBlankPages,slashNestedSection} from "@/lib/wave-slash-commands";
@@ -231,8 +233,8 @@ function EditorPage() {
     else if(row.bottom>bounds.bottom)list.scrollTop+=row.bottom-bounds.bottom;
   },[slashActive,slashText]);
 
-  const [currentFontFamily, setCurrentFontFamily] = useState(FONTS[0].value);
-  const [currentFontSize, setCurrentFontSize] = useState<number>(18);
+  const [currentFontFamily, setCurrentFontFamily] = useState("");
+  const [currentFontSize, setCurrentFontSize] = useState<number|null>(null);
   const [currentColor, setCurrentColor] = useState<string>(editorInk(isNew,note?.style?.color));
   const [canvasBg, setCanvasBg] = useState<string>(editorBackground(isNew,note?.style?.background));
   const {theme:paperTheme}=useTheme();
@@ -290,7 +292,15 @@ function EditorPage() {
   // Last selection inside the editor. On Android WebViews tapping a toolbar
   // button blurs the editor and can collapse/move the selection, so every
   // formatting command restores exactly this range before applying a mark.
-  const selectionRef = useRef<{ from: number; to: number; doc: PMNode } | null>(null);
+  const selectionRef = useRef<WaveFormatSelection|null>(null);
+  const defaultInkRef=useRef(editorInk(isNew,note?.style?.color));
+  defaultInkRef.current=editorInk(isNew,note?.style?.color);
+  const syncFormatting=(currentEditor:Editor)=>{
+    const style=selectedWaveTextStyle(currentEditor.state,defaultInkRef.current);
+    setCurrentFontFamily(style.fontFamily??"");
+    setCurrentFontSize(style.fontSize);
+    setCurrentColor(style.color??"");
+  };
 
   const editor = useEditor({
     extensions: [
@@ -421,32 +431,21 @@ function EditorPage() {
       scheduleTick();
       setSlashText(currentEditor.isEditable?slashAtSelection(currentEditor.state.selection)?.query??null:null);
     },
+    onCreate: ({editor})=>{
+      selectionRef.current=captureWaveFormatSelection(editor.state);
+      syncFormatting(editor);
+    },
     onSelectionUpdate: ({ editor }) => {
-      const { from, to } = editor.state.selection;
-      selectionRef.current = { from, to, doc: editor.state.doc };
+      selectionRef.current=captureWaveFormatSelection(editor.state);
       // The palette belongs to the caret's actual paragraph. Do not keep
       // a stale slash query when the user taps elsewhere or selects text.
       const currentSelection=editor.state.selection;
       setSlashText(editor.isEditable?slashAtSelection(currentSelection)?.query??null:null);
-      const attrs = editor.getAttributes("textStyle");
-      if (attrs.fontFamily) setCurrentFontFamily(attrs.fontFamily);
-      if (attrs.fontSize) {
-        const n = parseInt(String(attrs.fontSize), 10);
-        if (!isNaN(n)) setCurrentFontSize(n);
-      }
-      if (attrs.color) setCurrentColor(attrs.color);
       scheduleTick();
     },
     onTransaction: ({editor,transaction}) => {
-      // Mark-only transactions keep positions intact. Refresh the cached
-      // snapshot so successive formatting actions on one range still work.
-      const saved=selectionRef.current,selection=editor.state.selection;
-      if(transaction.docChanged&&saved&&saved.doc===transaction.before&&
-         saved.from===selection.from&&saved.to===selection.to){
-        let positional=false;
-        for(const map of transaction.mapping.maps)map.forEach(()=>{positional=true;});
-        if(!positional)selectionRef.current={...saved,doc:editor.state.doc};
-      }
+      selectionRef.current=refreshWaveFormatSelection(editor.state,transaction,selectionRef.current);
+      if(transaction.docChanged||transaction.selectionSet||transaction.storedMarksSet)syncFormatting(editor);
       scheduleTick();
     },
   });
@@ -893,34 +892,24 @@ function EditorPage() {
    */
   const scoped = () => {
     if (!editor||editor.isDestroyed||!editor.isEditable) return null;
-    const saved = selectionRef.current;
-    const size = editor.state.doc.content.size;
-    if(saved&&(saved.doc!==editor.state.doc||saved.from<0||saved.to>size||saved.from>saved.to)){
-      toast("Выделение изменилось. Выделите текст ещё раз");
+    if(editor.view.composing)return null;
+    const saved=resolveWaveFormatSelection(editor.state,selectionRef.current);
+    if(!saved){
+      toast("Выделите текст или поставьте курсор в обычный текст");
       return null;
     }
-    const chain = editor.chain().focus(undefined, { scrollIntoView: false });
-    // Never restore numeric positions belonging to an older document.
-    if (saved && saved.doc === editor.state.doc && saved.from >= 0 && saved.to <= size) {
-      const sel = editor.state.selection;
-      // Collapsed cursor already in place: keep the pending (stored) marks so
-      // Bold/Italic/Underline/Strike stack as independent toggles.
-      if (saved.from === saved.to && sel.from === saved.from && sel.to === saved.to) return chain;
-      const stored = editor.state.storedMarks;
-      const next = chain.setTextSelection({ from: saved.from, to: saved.to });
-      if (saved.from === saved.to && stored) {
-        return next.command(({ tr }) => {
-          tr.setStoredMarks(stored);
-          return true;
-        });
-      }
-      return next;
-    }
-    return chain;
+    const chain=editor.chain().focus(undefined,{scrollIntoView:false});
+    const sel=editor.state.selection;
+    if(sel instanceof TextSelection&&sel.anchor===saved.anchor&&sel.head===saved.head)return chain;
+    return chain.command(({tr})=>{
+      tr.setSelection(TextSelection.create(tr.doc,saved.anchor,saved.head));
+      if(saved.from===saved.to)tr.setStoredMarks(saved.marks);
+      return true;
+    });
   };
 
   const applyFontSize = (s: number) => {
-    if(scoped()?.setFontSize(`${s}px`).run())setCurrentFontSize(s);
+    scoped()?.setFontSize(`${s}px`).run();
   };
 
   const localizedFolderName = (f: Folder) => {
@@ -2138,8 +2127,7 @@ function EditorPage() {
             <div className="glass grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-1.5 rounded-xl p-1.5">
               <ToolbarPopover
                 label={
-                  (FONTS.find((f) => f.value === currentFontFamily)?.label ?? fontNameFromCss(currentFontFamily)) ??
-                  "Шрифт"
+                  currentFontFamily?(FONTS.find((f)=>f.value===currentFontFamily)?.label??fontNameFromCss(currentFontFamily)):"Шрифт"
                 }
                 icon={<Type className="h-4 w-4" />}
               >
@@ -2149,7 +2137,7 @@ function EditorPage() {
                       key={f.value}
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => {
-                        if(scoped()?.setFontFamily(f.value).run())setCurrentFontFamily(f.value);
+                        scoped()?.setFontFamily(f.value).run();
                       }}
                       style={{ fontFamily: f.value }}
                       className={`rounded-lg px-3 py-2 text-left text-base hover:bg-secondary ${
@@ -2163,7 +2151,7 @@ function EditorPage() {
               </ToolbarPopover>
 
               <ToolbarPopover
-                label={`${currentFontSize}px`}
+                label={currentFontSize===null?"Размер":`${currentFontSize}px`}
                 icon={<CaseUpper className="h-4 w-4" />}
               >
                 <div className="no-scrollbar flex max-h-72 flex-col overflow-y-auto p-1">
@@ -2188,14 +2176,14 @@ function EditorPage() {
               <ToolbarPopover
                 label="Цвет"
                 icon={
-                  <Palette className="h-4 w-4" style={{ color: currentColor }} />
+                  <Palette className="h-4 w-4" style={{ color: currentColor||"currentColor" }} />
                 }
               >
                 <ColorGrid
                   colors={PALETTE}
                   value={currentColor}
                   onChange={(c) => {
-                    if(scoped()?.setColor(c).run())setCurrentColor(c);
+                    scoped()?.setColor(c).run();
                   }}
                 />
               </ToolbarPopover>

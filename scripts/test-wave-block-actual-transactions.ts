@@ -285,3 +285,27 @@ import {history,undo,redo} from "@tiptap/pm/history";
  s=EditorState.create({schema:richSchema,doc:hidden,selection:TextSelection.create(hidden,2,4)});
  assert.equal(applySelectedCallout(fake,"info"),false);assert.equal(s.doc,hidden);
 }
+
+
+// Existing information-box action inside a quotation, preserving the
+// quotation, unselected siblings, rich text and reverse selection.
+{
+ const schema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},blockquote:{group:"block",content:"block+"},waveCallout:{group:"block",content:"block+",attrs:{kind:{default:"important"}}},waveFold:{group:"block",content:"block+",attrs:{collapsed:{default:false}}},wavePageBreak:{group:"block",atom:true},text:{group:"inline"}},marks:{strong:{}}});
+ const p=(text:string)=>schema.nodes.paragraph.create(null,schema.text(text,[schema.marks.strong.create()]));
+ const first=p("before"),middle=p("selected"),last=p("after");
+ const quote=schema.nodes.blockquote.create(null,[first,middle,last]);
+ const original=schema.nodes.doc.create(null,[quote,p("outside")]);
+ const start=2+first.nodeSize;
+ let s=EditorState.create({schema,doc:original,selection:TextSelection.create(original,start+6,start+1),plugins:[history()]});
+ const fake={isEditable:true,isDestroyed:false,get state(){return s;},view:{dispatch(tr:any){s=s.apply(tr);}}} as any;
+ assert.equal(applySelectedCallout(fake,"tip"),true);
+ const wrapped=s.doc.child(0);
+ assert.equal(wrapped.type.name,"blockquote");assert.ok(wrapped.child(0).eq(first));
+ assert.equal(wrapped.child(1).type.name,"waveCallout");assert.equal(wrapped.child(1).attrs.kind,"tip");
+ assert.ok(wrapped.child(1).firstChild!.eq(middle));assert.ok(wrapped.child(2).eq(last));
+ assert.equal(s.selection.anchor,start+7);assert.equal(s.selection.head,start+2);
+ assert.equal(s.doc.textContent,original.textContent);s.doc.check();
+ assert.equal(unwrapSelectedCallout(fake),true);assert.ok(s.doc.eq(original));
+ assert.equal(undo(s,tr=>{s=s.apply(tr);}),true);assert.equal(s.doc.child(0).child(1).type.name,"waveCallout");
+ assert.equal(undo(s,tr=>{s=s.apply(tr);}),true);assert.ok(s.doc.eq(original));
+}
