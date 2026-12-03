@@ -1136,6 +1136,11 @@ import {measuredParagraphBoundaryFilter} from "../src/lib/wave-page-actions";
  let st=EditorState.create({schema:protectedSchema,doc:original,selection:TextSelection.create(original,para.nodeSize-1),plugins:[history()]});
  const fake={isEditable:true,isDestroyed:false,get state(){return st;},view:{get state(){return st;},composing:false,dom:{clientWidth:210},nodeDOM(pos:number){return pos===0?{nodeType:1,getBoundingClientRect:()=>({top:0,bottom:660,width:210,height:660})}:null;},coordsAtPos(pos:number){const top=(pos-1)*20;return {top,bottom:top+15};},dispatch(tr:any){st=st.apply(tr);}}} as any;
  assert.equal(splitPageAtCaret(fake,13,true),false,"Measured cuts cannot divide a Tape answer");
+ const initial=st.selection.from;
+ st=st.apply(st.tr.setSelection(TextSelection.create(st.doc,13)));
+ assert.equal(splitPageAtCaret(fake),false,"Explicit cuts cannot divide a Tape answer");
+ assert.ok(st.doc.eq(original));
+ st=st.apply(st.tr.setSelection(TextSelection.create(st.doc,initial)));
  assert.deepEqual(splitWavePageByMeasuredHeight(fake,"page",true),{added:2,oversized:0});
  assert.equal(st.doc.child(0).textContent,"lead ");
  assert.ok(st.doc.child(2).content.eq(para.content.cut(5,19)));
@@ -1150,3 +1155,33 @@ import {measuredParagraphBoundaryFilter} from "../src/lib/wave-page-actions";
 assert.equal(measuredParagraphOffset("one\u00a0two three",5,n=>n),null);
 assert.equal(measuredParagraphOffset("one two\u202fthree",100,n=>n),4);
 assert.equal(measuredParagraphOffset("a \u0301b c",2,n=>n),null);
+
+
+// The explicit page command preserves nested quote/callout wrappers,
+// their rich children, the manual boundary and the pending typing marks.
+{
+ const para=cp("one two three"),before=cp("before"),after=cp("after");
+ const quote=containerSchema.nodes.blockquote.create(null,[before,para,after]);
+ const root=containerSchema.nodes.waveCallout.create({kind:"tip"},[quote]);
+ const original=containerSchema.nodes.doc.create(null,[root]);
+ const pos=3+before.nodeSize+4;
+ let st=EditorState.create({schema:containerSchema,doc:original,selection:TextSelection.create(original,pos),plugins:[history()]});
+ const mark=containerSchema.marks.strong.create();
+ st=st.apply(st.tr.setStoredMarks([mark]));
+ const fake={isEditable:true,isDestroyed:false,get state(){return st;},view:{composing:false,dispatch(tr:any){st=st.apply(tr);}}} as any;
+ assert.equal(splitPageAtCaret(fake),true);
+ assert.equal(st.doc.childCount,3);
+ const left=st.doc.child(0),right=st.doc.child(2);
+ assert.equal(left.attrs.kind,"tip");assert.equal(right.attrs.kind,"tip");
+ assert.ok(left.firstChild!.firstChild!.eq(before));
+ assert.equal(left.firstChild!.lastChild!.textContent,"one ");
+ assert.equal(right.firstChild!.firstChild!.textContent,"two three");
+ assert.ok(right.firstChild!.lastChild!.eq(after));
+ assert.equal(st.doc.child(1).type.name,"wavePageBreak");
+ assert.equal(st.doc.child(1).attrs.autoLayout,false);
+ assert.equal(st.selection.$from.parent.textContent,"two three");
+ assert.equal(st.selection.$from.parentOffset,0);
+ assert.ok(st.storedMarks?.some(m=>m.eq(mark)));
+ assert.equal(st.doc.textContent,original.textContent);
+ assert.equal(undo(st,tr=>{st=st.apply(tr);}),true);assert.ok(st.doc.eq(original));
+}

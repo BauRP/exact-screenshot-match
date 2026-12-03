@@ -312,26 +312,30 @@ export function insertBlankPagesAfter(editor:Editor,count:number):boolean{
  return true;
 }
 
-/** Split a top-level text paragraph at the caret into two pages.
+/** Split an ordinary paragraph at the caret into two pages.
  * The original rich ProseMirror fragments are reused verbatim. Everything
  * after the caret (including inline marks) stays on the new page, and the
- * operation remains one undoable transaction. Refuse nested/table selections. */
+ * operation remains one undoable transaction. Only quote/callout wrappers
+ * may continue across a page; never split folds, tasks, lists or tables. */
 export function splitPageAtCaret(editor:Editor,measuredPosition?:number,automatic=false):boolean{
  if(!editor.isEditable||editor.isDestroyed)return false;
  const {state,view}=editor,{doc,schema,selection}=state;
- if(!selection.empty)return false;
+ if(!selection.empty||view.composing)return false;
  if(measuredPosition!==undefined&&(!Number.isSafeInteger(measuredPosition)||measuredPosition<0||measuredPosition>doc.content.size))return false;
  const $pos=measuredPosition===undefined?selection.$from:doc.resolve(measuredPosition);
  if(measuredPosition!==undefined&&(!$pos.sameParent(selection.$from)||view.composing))return false;
  // Page splitting is for normal paragraphs only. Never turn one checked task
  // into two separate checked tasks or split a heading by accident.
- if($pos.depth!==1||$pos.parent.type.name!=="paragraph")return false;
+ if($pos.depth<1||$pos.depth>8||$pos.parent.type.name!=="paragraph")return false;
+ for(let d=1;d<$pos.depth;d++)if(!["blockquote","waveCallout"].includes($pos.node(d).type.name))return false;
  const paragraph=$pos.parent;
  const offset=$pos.parentOffset;
  // Splitting at a boundary creates an unexpected blank page. Use the
  // explicit "before" / "after" actions instead.
  if(offset<=0||offset>=paragraph.content.size)return false;
- if(measuredPosition!==undefined&&!measuredParagraphBoundaryFilter(paragraph)?.(offset))return false;
+ // Explicit and measured cuts must both keep each concealed answer and
+ // inline code run intact. Explicit cuts may surround an inline atom.
+ if(!measuredParagraphBoundaryFilter(paragraph,measuredPosition===undefined)?.(offset))return false;
  const divider=schema.nodes.wavePageBreak;
  if(!divider)return false;
  // ProseMirror positions count UTF-16 units. A programmatic selection
@@ -339,6 +343,8 @@ export function splitPageAtCaret(editor:Editor,measuredPosition?:number,automati
  const before=paragraph.textBetween(offset-1,offset,"","\uFFFC");
  const after=paragraph.textBetween(offset,offset+1,"","\uFFFC");
  if(/[\uD800-\uDBFF]$/.test(before)&&/^[\uDC00-\uDFFF]/.test(after))return false;
+ if(/^[\p{M}\u200D]/u.test(after)||before==="\u200D")return false;
+ if($pos.depth>1)return splitNestedWaveParagraph(editor,$pos.pos,automatic,measuredPosition===undefined);
  const left=paragraph.copy(paragraph.content.cut(0,offset));
  const right=paragraph.copy(paragraph.content.cut(offset));
  if(!left.type.validContent(left.content)||!right.type.validContent(right.content))return false;
@@ -355,7 +361,7 @@ export function splitPageAtCaret(editor:Editor,measuredPosition?:number,automati
  const cursor=automatic?(originalOffset<offset?from+1+originalOffset:continuation+originalOffset-offset):continuation;
  if(cursor<=tr.doc.content.size){
   tr.setSelection(TextSelection.create(tr.doc,cursor));
-  if(automatic&&state.storedMarks)tr.setStoredMarks(state.storedMarks);
+  if(state.storedMarks)tr.setStoredMarks(state.storedMarks);
  }
  view.dispatch(tr.scrollIntoView());
  return true;
@@ -889,12 +895,13 @@ export function isLivePageInput(inputType:string,isComposing:boolean):boolean{
  * with some Tape/code may still continue at an ordinary boundary OUTSIDE it.
  * Unknown inline atoms remain indivisible; never interpret their text as
  * document offsets. Adjacent protected fragments are conservatively joined. */
-export function measuredParagraphBoundaryFilter(para:PMNode):((offset:number)=>boolean)|null{
+export function measuredParagraphBoundaryFilter(para:PMNode,explicit=false):((offset:number)=>boolean)|null{
  const spans:{from:number;to:number}[]=[];
  let unsupported=false;
  para.forEach((child,offset)=>{
-  if(!child.isText&&child.type.name!=="hardBreak"){unsupported=true;return;}
-  if(!child.marks.some(mark=>mark.type.name==="waveTape"||mark.type.name==="code"||mark.type.spec.code))return;
+  const unknown=!child.isText&&child.type.name!=="hardBreak";
+  if(unknown&&!explicit){unsupported=true;return;}
+  if(!unknown&&!child.marks.some(mark=>mark.type.name==="waveTape"||mark.type.name==="code"||mark.type.spec.code))return;
   const to=offset+child.nodeSize,last=spans[spans.length-1];
   if(last&&last.to===offset)last.to=to;
   else spans.push({from:offset,to});
@@ -950,13 +957,13 @@ export function measuredParagraphOffset(text:string,limitY:number,topAt:(offset:
 /** A nested ordinary paragraph may continue inside quote/callout wrappers.
  * Refuse folds, list items and other semantic containers: duplicating their
  * wrappers could change a task state, heading or ordered-list meaning. */
-function splitNestedWaveParagraph(editor:Editor,position:number,automatic:boolean):boolean{
+function splitNestedWaveParagraph(editor:Editor,position:number,automatic:boolean,explicit=false):boolean{
  const {state,view}=editor,{doc,selection,schema}=state;
  const at=doc.resolve(position),depth=at.depth,divider=schema.nodes.wavePageBreak;
  if(!divider||depth<2||depth>8||!at.sameParent(selection.$from)||at.parent.type.name!=="paragraph"||
     at.parentOffset<=0||at.parentOffset>=at.parent.content.size)return false;
  for(let d=1;d<depth;d++)if(!["blockquote","waveCallout"].includes(at.node(d).type.name))return false;
- if(!measuredParagraphBoundaryFilter(at.parent)?.(at.parentOffset)||!canSplit(doc,position,depth))return false;
+ if(!measuredParagraphBoundaryFilter(at.parent,explicit)?.(at.parentOffset)||!canSplit(doc,position,depth))return false;
  const start=at.before(1),tr=closeHistory(state.tr).split(position,depth);
  const left=tr.doc.nodeAt(start);
  if(!left)return false;
@@ -972,6 +979,7 @@ function splitNestedWaveParagraph(editor:Editor,position:number,automatic:boolea
   const next=Selection.findFrom(tr.doc.resolve(edge+tr.doc.nodeAt(edge)!.nodeSize),1,true);
   if(!next||!next.$from.parent.inlineContent)return false;
   tr.setSelection(next);
+  if(state.storedMarks)tr.setStoredMarks(state.storedMarks);
  }
  if(!tr.doc.type.validContent(tr.doc.content))return false;
  view.dispatch(tr.scrollIntoView());return true;

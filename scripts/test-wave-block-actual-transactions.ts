@@ -249,3 +249,39 @@ assert.equal(callState.doc.child(0).textContent,"same");
 assert.equal(callState.doc.child(1).attrs.kind,"info");
 assert.equal(callState.doc.child(2).textContent,"keep");
 assert.equal(callState.doc.check(),undefined);
+
+
+import {applySelectedCallout} from "../src/lib/wave-block-motion";
+import {history,undo,redo} from "@tiptap/pm/history";
+{
+ const richSchema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},waveCallout:{group:"block",content:"block+",attrs:{kind:{default:"important"}}},waveFold:{group:"block",content:"block+",attrs:{collapsed:{default:false}}},wavePageBreak:{group:"block",atom:true},text:{group:"inline"}},marks:{strong:{}}});
+ const strong=richSchema.marks.strong.create();
+ const first=richSchema.nodes.paragraph.create(null,richSchema.text("first",[strong]));
+ const second=richSchema.nodes.paragraph.create(null,richSchema.text("second"));
+ const boundary=richSchema.nodes.wavePageBreak.create();
+ const last=richSchema.nodes.paragraph.create(null,richSchema.text("outside"));
+ const original=richSchema.nodes.doc.create(null,[first,second,boundary,last]);
+ let s=EditorState.create({schema:richSchema,doc:original,selection:TextSelection.create(original,first.nodeSize+3,2),plugins:[history()]});
+ const fake={isEditable:true,isDestroyed:false,get state(){return s;},view:{dispatch(tr:any){s=s.apply(tr);}}} as any;
+ assert.equal(applySelectedCallout(fake,"tip"),true);
+ assert.equal(s.doc.child(0).attrs.kind,"tip");
+ assert.ok(s.doc.child(0).child(0).eq(first));assert.ok(s.doc.child(0).child(1).eq(second));
+ assert.ok(s.doc.child(1).eq(boundary));assert.ok(s.doc.child(2).eq(last));
+ assert.equal(s.selection.anchor,first.nodeSize+4);assert.equal(s.selection.head,3);
+ assert.equal(applySelectedCallout(fake,"warning"),true);
+ assert.equal(s.doc.child(0).attrs.kind,"warning");
+ assert.equal(s.selection.anchor,first.nodeSize+4);assert.equal(s.selection.head,3);
+ const changed=s.doc;
+ assert.equal(applySelectedCallout(fake,"warning"),true);assert.equal(s.doc,changed);
+ assert.equal(undo(s,tr=>{s=s.apply(tr);}),true);assert.equal(s.doc.child(0).attrs.kind,"tip");
+ assert.equal(undo(s,tr=>{s=s.apply(tr);}),true);assert.ok(s.doc.eq(original));
+ assert.equal(redo(s,tr=>{s=s.apply(tr);}),true);
+ assert.ok(s.doc.child(0).child(0).eq(first));
+ const cross=s.doc.child(0).nodeSize+s.doc.child(1).nodeSize+2;
+ s=s.apply(s.tr.setSelection(TextSelection.create(s.doc,3,cross)));
+ const unchanged=s.doc;
+ assert.equal(applySelectedCallout(fake,"info"),false);assert.equal(s.doc,unchanged);
+ const hidden=richSchema.nodes.doc.create(null,[richSchema.nodes.waveFold.create({collapsed:true},[first])]);
+ s=EditorState.create({schema:richSchema,doc:hidden,selection:TextSelection.create(hidden,2,4)});
+ assert.equal(applySelectedCallout(fake,"info"),false);assert.equal(s.doc,hidden);
+}

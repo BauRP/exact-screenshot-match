@@ -22,3 +22,6 @@ for(const name of ["WaveCallout,","WaveFold,","WaveTape,","Вставить бл
 }
 assert.ok(e.includes("onClick={handleSave}"));
 console.log("Wave callout, folding, reveal tape and slash UI checks passed");
+
+assert.ok(e.includes('if(kind==="callout"&&!fromSlash&&!editor.state.selection.empty)'));
+assert.ok(e.includes('if(!applySelectedCallout(editor,callout))'));

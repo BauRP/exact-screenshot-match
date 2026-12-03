@@ -76,7 +76,7 @@ import {WaveBlockDrag} from "@/components/editor/WaveBlockDrag";
 import {WavePageBreak} from "@/lib/wave-page-break";
 import {WaveTextDirection,setWaveTextDirection} from "@/lib/wave-text-direction";
 import {collectNoteOutline,filterNoteOutline,outlineOnPage,currentOutlinePosition,type OutlineFilter,notePagePositions,noteCurrentPage,renameCurrentPage,normalizePageLabel,pageDisplayNames,findNamedPages} from "@/lib/note-outline";
-import {moveSelectedWaveBlock,moveWaveBlocksToAdjacentPage,moveWaveBlocksToPage,copyWaveBlocksToPage,moveWaveBlocksToPageEdge,liftSelectedWaveBlocks,wrapSelectedWaveBlocks,nestSelectedWaveBlock,duplicateSelectedWaveBlock,setSelectedCalloutKind,unwrapSelectedCallout,transferWaveBlocksToNewPage,moveContainingWaveSection,duplicateContainingWaveSection,moveWaveBlocksToSectionEdge} from "@/lib/wave-block-motion";
+import {moveSelectedWaveBlock,moveWaveBlocksToAdjacentPage,moveWaveBlocksToPage,copyWaveBlocksToPage,moveWaveBlocksToPageEdge,liftSelectedWaveBlocks,wrapSelectedWaveBlocks,nestSelectedWaveBlock,duplicateSelectedWaveBlock,setSelectedCalloutKind,applySelectedCallout,unwrapSelectedCallout,transferWaveBlocksToNewPage,moveContainingWaveSection,duplicateContainingWaveSection,moveWaveBlocksToSectionEdge} from "@/lib/wave-block-motion";
 import {navigateWavePage,duplicateCurrentPage,duplicateCurrentPageMultiple,moveCurrentPage,moveCurrentPageToEdge,moveCurrentPageToIndex,insertBlankPageAfter,insertBlankPagesAfter,insertBlankPageBefore,insertBlankPagesBefore,mergeCurrentPageWithPrevious,mergeCurrentPageWithNext,mergeFollowingWavePages,mergePrecedingWavePages,removeAllEmptyPages,removeEmptyCurrentPage,splitPageAtCaret,splitPageBeforeBlock,validWavePageRange,mergeWavePageRange,duplicateWavePageRange,moveWavePageRange,removeEmptyWavePageRange,splitWavePageByBlocks,splitWavePageByMeasuredHeight,splitOversizedWaveParagraph,splitOversizedWaveContainer,isLivePageInput,isLivePageDeletion,mergeFittingAutoPage,rememberNotePage,restoreRememberedNotePage,type WavePageRangeAction} from "@/lib/wave-page-actions";
 import {revealOutlinePosition} from "@/lib/wave-outline-navigation";
 import { saveImageFile,deleteImageFile,imageIdsInHtml } from "@/lib/image-files";
@@ -614,6 +614,13 @@ function EditorPage() {
     if(kind==="tape"&&editor.state.selection.empty){
       setSlashText(null);
       toast("Сначала выделите слова, которые нужно скрыть");
+      return;
+    }
+    // A chosen information-box style must preserve already selected text.
+    // Do not fall back to inserting an empty node when wrapping is unsafe.
+    if(kind==="callout"&&!fromSlash&&!editor.state.selection.empty){
+      setSlashText(null);
+      if(!applySelectedCallout(editor,callout))toast("Выберите текст одной страницы и одного раздела");
       return;
     }
     const {$from}=editor.state.selection;
@@ -1699,10 +1706,10 @@ function EditorPage() {
             className="rounded-md border px-2 py-1 text-xs"
             onClick={()=>{if(!insertBlankPagesBefore(editor,5))toast("Выберите текст одной страницы");}}>Перед +5</button>
           <button type="button" aria-label="Разделить страницу в месте курсора"
-            title="Создать следующую страницу с текста после курсора"
+            title="Создать следующую страницу с текста после курсора, включая цитату или информационный блок"
             className="rounded-md border px-2 py-1 text-xs"
             onMouseDown={event=>event.preventDefault()}
-            onClick={()=>{if(!splitPageAtCaret(editor))toast("Поставьте курсор внутри обычного абзаца страницы");}}>Разделить здесь</button>
+            onClick={()=>{if(!splitPageAtCaret(editor))toast("Поставьте курсор внутри обычного абзаца или цитаты, вне защищённого текста");}}>Разделить здесь</button>
           <button type="button" aria-label="Начать новую страницу с выбранного блока или группы"
             onMouseDown={event=>event.preventDefault()}
             className="rounded-md border px-2 py-1 text-xs"

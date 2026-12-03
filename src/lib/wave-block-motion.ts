@@ -277,8 +277,9 @@ export function wrapSelectedWaveBlocks(editor:Editor,kind:"fold"|"callout",callo
  if(kind==="fold"&&moving.content.some(node=>depth+1+maxWaveFoldLevels(node)>5))return false;
  const wrapper=type.create(kind==="fold"?{title:"Новый раздел",collapsed:false}:{kind:callout},moving);
  if(!parent.canReplace(start,end,Fragment.from(wrapper)))return false;
- const tr=state.tr.replaceWith(from,to,wrapper);
+ const tr=(kind==="callout"?closeHistory(state.tr):state.tr).replaceWith(from,to,wrapper);
  retainMovedSelection(tr,state.selection,from,to,from+1);
+ if(kind==="callout"&&tr.selection.empty&&state.storedMarks)tr.setStoredMarks(state.storedMarks);
  view.dispatch(tr.scrollIntoView());
  return true;
 }
@@ -342,12 +343,23 @@ export function setSelectedCalloutKind(editor:Editor,kind:"important"|"tip"|"war
  const selected=selectedCallout(editor);
  if(!selected||selected.node.attrs.kind===kind)return false;
  const {node,pos}=selected,{state,view}=editor;
- const tr=state.tr.setNodeMarkup(pos,undefined,{...node.attrs,kind});
- if(state.selection instanceof NodeSelection&&state.selection.from===pos)
-  tr.setSelection(NodeSelection.create(tr.doc,pos));
+ const tr=closeHistory(state.tr).setNodeMarkup(pos,undefined,{...node.attrs,kind});
+ retainMovedSelection(tr,state.selection,pos,pos+node.nodeSize,pos);
+ if(tr.selection.empty&&state.storedMarks)tr.setStoredMarks(state.storedMarks);
  view.dispatch(tr.scrollIntoView());
  return true;
 }
+/** Apply a chosen information-box type to existing selected content instead
+ * of replacing it with an empty block. A selection inside a single existing
+ * callout changes that box; mixed or protected selections fail unchanged. */
+export function applySelectedCallout(editor:Editor,kind:"important"|"tip"|"warning"|"info"):boolean{
+ if(!editor.isEditable||editor.isDestroyed||editor.state.selection.empty||
+    !["important","tip","warning","info"].includes(kind))return false;
+ const existing=selectedCallout(editor);
+ if(existing)return existing.node.attrs.kind===kind||setSelectedCalloutKind(editor,kind);
+ return wrapSelectedWaveBlocks(editor,"callout",kind);
+}
+
 /** Remove just the information-box wrapper, keeping every child block,
  * mark and attachment. Never turn a nested divider into a page boundary. */
 export function unwrapSelectedCallout(editor:Editor):boolean{
@@ -358,13 +370,14 @@ export function unwrapSelectedCallout(editor:Editor):boolean{
  if(node.content.content.some(child=>child.type.name==="wavePageBreak"))return false;
  const $at=state.doc.resolve(pos),index=$at.index();
  if(!$at.parent.canReplace(index,index+1,node.content))return false;
- const tr=state.tr.replaceWith(pos,pos+node.nodeSize,node.content);
+ const tr=closeHistory(state.tr).replaceWith(pos,pos+node.nodeSize,node.content);
  const sel=state.selection;
  if(sel instanceof TextSelection&&sel.from>=pos+1&&sel.to<=pos+node.nodeSize-1)
   tr.setSelection(TextSelection.create(tr.doc,sel.anchor-1,sel.head-1));
  else if(sel instanceof NodeSelection&&sel.from>pos&&sel.to<pos+node.nodeSize)
   tr.setSelection(NodeSelection.create(tr.doc,sel.from-1));
  else tr.setSelection(Selection.near(tr.doc.resolve(pos),1));
+ if(tr.selection.empty&&state.storedMarks)tr.setStoredMarks(state.storedMarks);
  view.dispatch(tr.scrollIntoView());
  return true;
 }
