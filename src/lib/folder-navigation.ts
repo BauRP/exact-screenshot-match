@@ -19,7 +19,7 @@ function normalizeFolderTerm(s:string):string{
  return s.normalize("NFKC").toLocaleLowerCase().replace(/ё/g,"е").replace(/\s+/g," ").trim();
 }
 export function folderNavigationQuery(search:string):string{
- return normalizeFolderTerm(search.replace(/[\\/]+/g," ")).slice(0,120).trim();
+ return normalizeFolderTerm(search.normalize("NFKC").replace(/[\\/]+/g," ")).slice(0,120).trim();
 }
 export function folderNavigationRows(
  folders:readonly Folder[],
@@ -137,19 +137,39 @@ export function expandFolderBranch(folders:readonly Folder[],collapsed:ReadonlyS
 
 /** Drawer collapse is a local display preference, not folder structure. */
 export const DRAWER_COLLAPSE_KEY="wave.folder-drawer-collapse.v1";
+// 1000 custom folders plus WORK/HOME. IDs in saved folder metadata
+// contain only ASCII word characters and hyphens, at most 128 bytes.
+const MAX_DRAWER_IDS=1002,MAX_DRAWER_BYTES=MAX_DRAWER_IDS*131+2;
+let sessionDrawerCollapsed=new Set<string>(),pendingDrawerCollapse=false;
+function normalizedDrawerCollapsed(ids:readonly unknown[]):Set<string>{
+ const valid=new Set<string>();
+ for(const id of ids){
+  if(typeof id!=="string"||id==="all"||!/^[\w-]{1,128}$/.test(id))continue;
+  valid.add(id);
+  if(valid.size>=MAX_DRAWER_IDS)break;
+ }
+ return valid;
+}
 export function readDrawerCollapsed():Set<string>{
+ if(typeof window==="undefined")return new Set();
+ if(pendingDrawerCollapse)return new Set(sessionDrawerCollapsed);
  try{
-  if(typeof window==="undefined")return new Set();
   const raw=window.localStorage.getItem(DRAWER_COLLAPSE_KEY);
-  if(!raw||raw.length>65536)return new Set();
-  const parsed:unknown=JSON.parse(raw);
-  return new Set(Array.isArray(parsed)?parsed.filter((id):id is string=>typeof id==="string"&&id!=="all"&&id.length>0&&id.length<=128).slice(0,500):[]);
- }catch{return new Set();}
+  if(!raw||raw.length>MAX_DRAWER_BYTES){sessionDrawerCollapsed=new Set();return new Set();}
+  let parsed:unknown;
+  try{parsed=JSON.parse(raw);}catch{sessionDrawerCollapsed=new Set();return new Set();}
+  sessionDrawerCollapsed=normalizedDrawerCollapsed(Array.isArray(parsed)?parsed:[]);
+  return new Set(sessionDrawerCollapsed);
+ }catch{return new Set(sessionDrawerCollapsed);}
 }
 export function saveDrawerCollapsed(ids:ReadonlySet<string>):void{
+ if(typeof window==="undefined")return;
+ sessionDrawerCollapsed=normalizedDrawerCollapsed([...ids]);
+ pendingDrawerCollapse=true;
  try{
-  if(typeof window!=="undefined")window.localStorage.setItem(DRAWER_COLLAPSE_KEY,JSON.stringify([...ids].filter(id=>id!=="all"&&id.length>0&&id.length<=128).slice(0,500)));
- }catch{/* Navigation remains usable if storage is unavailable. */}
+  window.localStorage.setItem(DRAWER_COLLAPSE_KEY,JSON.stringify([...sessionDrawerCollapsed]));
+  pendingDrawerCollapse=false;
+ }catch{/* Keep current navigation state until persistence is available. */}
 }
 
 /** Reveal the current folder without expanding its children or siblings.

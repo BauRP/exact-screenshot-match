@@ -54,16 +54,19 @@ export function descendantFolderIds(folders:readonly Folder[],parentId:string):S
 }
 /** Breadcrumbs always terminate, even if old backup data was cyclic. */
 export function folderAncestors(folders:readonly Folder[],id:string):Folder[]{
- const result:Folder[]=[],seen=new Set<string>();
+ const result:Folder[]=[],seen=new Set<string>(),byId=new Map<string,Folder>();
+ // Keep the first occurrence just as the previous find() did, even
+ // when inspecting an invalid imported list with duplicate IDs.
+ for(const folder of folders)if(!byId.has(folder.id))byId.set(folder.id,folder);
  let current=id;
  while(current!=="all"&&!seen.has(current)){
   seen.add(current);
-  const folder=folders.find(item=>item.id===current);
+  const folder=byId.get(current);
   if(!folder)break;
-  result.unshift(folder);
+  result.push(folder);
   current=folderParent(folder);
  }
- return result;
+ return result.reverse();
 }
 export function canNestFolder(folders:readonly Folder[],id:string,parentId:string):boolean{
  return id!==parentId&&(parentId==="all"||folders.some(folder=>folder.id===parentId))&&

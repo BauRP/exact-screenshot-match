@@ -46,8 +46,9 @@ function writeFolderPageMemory(entries:Map<string,number>):void{
 }
 export function forgetFolderPage(folderId:string):void{
  const next=readFolderPageMemory();
+ const size=next.size;
  for(const key of next.keys())if(key.split("\u0000")[0]===folderId)next.delete(key);
- writeFolderPageMemory(next);
+ if(next.size!==size||pendingPageMemory)writeFolderPageMemory(next);
 }
 function folderPageKey(folderId:string,sort:string,size:FolderNotePageSize):string|null{
  if(!folderId||folderId.length>128||folderId.includes("\u0000")||!sort||sort.length>48||sort.includes("\u0000"))return null;
@@ -62,6 +63,9 @@ export function rememberFolderPage(folderId:string,sort:string,size:FolderNotePa
  const key=folderPageKey(folderId,sort,validFolderNotePageSize(size));
  if(key){
   const next=readFolderPageMemory();
+  // A repeated request for the most recent unchanged page does not
+  // need another disk write; a failed prior write still gets retried.
+  if(!pendingPageMemory&&next.get(key)===normalized&&[...next.keys()].pop()===key)return normalized;
   next.delete(key);
   if(next.size>=FOLDER_PAGE_MEMORY_MAX)next.delete(next.keys().next().value!);
   next.set(key,normalized);

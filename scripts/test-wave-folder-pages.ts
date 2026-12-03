@@ -138,3 +138,21 @@ import {folderPageForNote} from "../src/lib/folder-note-pages";
  assert.equal(folderPageForNote([],"missing",12),null);
  assert.equal(ordered[11].id,"card-11");
 }
+
+{
+ const storage=window.localStorage,originalSet=storage.setItem;
+ let writes=0;
+ storage.setItem=(key:string,value:string)=>{if(key===FOLDER_PAGE_MEMORY_KEY)writes++;originalSet.call(storage,key,value);};
+ try{
+  rememberFolderPage("no-duplicate-write","manual",12,3);
+  assert.equal(writes,1);
+  rememberFolderPage("no-duplicate-write","manual",12,3);
+  assert.equal(writes,1);
+  forgetFolderPage("not-present");
+  assert.equal(writes,1);
+  rememberFolderPage("no-duplicate-write","manual",12,4);
+  assert.equal(writes,2);
+  forgetFolderPage("no-duplicate-write");
+  assert.equal(writes,3);
+ }finally{storage.setItem=originalSet;}
+}

@@ -155,3 +155,26 @@ import {drawerFolderFocusTarget} from "../src/lib/folder-navigation";
  assert.ok(home.includes("drawerFolderFocusTarget(drawerRows,folder.id,key)"));
  assert.ok(home.includes('button.scrollIntoView({block:"nearest",inline:"nearest"})'));
 }
+
+assert.deepEqual(folderNavigationRows(folders,new Set(),"Работа／Проекты／Android").map(row=>row.folder.id),["all","work","a","b"]);
+{
+ const previous=Object.getOwnPropertyDescriptor(globalThis,"window");
+ let stored:string|null=null,blocked=false;
+ Object.defineProperty(globalThis,"window",{configurable:true,value:{localStorage:{
+  getItem:()=>{if(blocked)throw Error("blocked");return stored;},
+  setItem:(_key:string,value:string)=>{if(blocked)throw Error("blocked");stored=value;}
+ }}});
+ try{
+  const allIds=new Set(["work","home",...Array.from({length:1000},(_,i)=>"folder-"+String(i).padStart(4,"0")+"x".repeat(117))]);
+  saveDrawerCollapsed(allIds);
+  assert.deepEqual([...readDrawerCollapsed()],[...allIds]);
+  blocked=true;
+  saveDrawerCollapsed(new Set(["work","a"]));
+  const snapshot=readDrawerCollapsed();snapshot.clear();
+  assert.deepEqual([...readDrawerCollapsed()],["work","a"]);
+  blocked=false;
+  assert.deepEqual([...readDrawerCollapsed()],["work","a"]);
+  saveDrawerCollapsed(new Set(["a","b"]));
+  assert.deepEqual([...readDrawerCollapsed()],["a","b"]);
+ }finally{if(previous)Object.defineProperty(globalThis,"window",previous);else Reflect.deleteProperty(globalThis,"window");}
+}

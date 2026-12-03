@@ -68,3 +68,7 @@ const deep:Folder[]=Array.from({length:1000},(_,i)=>({
 }));
 assert.equal(orderedFolderTree(deep).length,1000);
 assert.equal(descendantFolderIds(deep,"deep0").size,1000);
+
+assert.deepEqual(folderAncestors(deep,"deep999").map(x=>x.id),deep.map(x=>x.id));
+assert.deepEqual(folderAncestors(shuffled,"cycle-a").map(x=>x.id),["cycle-b","cycle-a"]);
+assert.deepEqual(folderAncestors([{id:"duplicate",name:"first"},{id:"duplicate",name:"second"}],"duplicate").map(x=>x.name),["first"]);
