@@ -354,7 +354,9 @@ function selectedCallout(editor:Editor):{node:PMNode;pos:number}|undefined{
 export function setSelectedCalloutKind(editor:Editor,kind:"important"|"tip"|"warning"|"info"):boolean{
  if(!editor.isEditable||editor.isDestroyed||!["important","tip","warning","info"].includes(kind))return false;
  const selected=selectedCallout(editor);
- if(!selected||selected.node.attrs.kind===kind)return false;
+ if(!selected)return false;
+ // Selecting the existing type is a successful no-op, not an error.
+ if(selected.node.attrs.kind===kind)return true;
  const {node,pos}=selected,{state,view}=editor;
  const tr=closeHistory(state.tr).setNodeMarkup(pos,undefined,{...node.attrs,kind});
  retainMovedSelection(tr,state.selection,pos,pos+node.nodeSize,pos);

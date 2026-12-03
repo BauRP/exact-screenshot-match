@@ -109,9 +109,12 @@ export function safeClipboardBold(value:string):boolean{
  * styles and other forbidden elements must not determine dir=auto. */
 export function clipboardVisibleText(element:HTMLElement):string{
  if(element.hasAttribute("data-wave-tape")||forbidden.has(element.tagName)||
+    ["PICTURE","SOURCE"].includes(element.tagName)||
     (element.tagName==="DIV"&&element.hasAttribute("data-wave-page-break")))return "";
- // Atomic page dividers discard their children during sanitizing too.
- const removed=Array.from(forbidden).join(",")+",DIV[data-wave-page-break]";
+ // Exclude discarded media children and concealed sections from the
+ // first visible letter, without altering their original DOM or contents.
+ // A folded root still resolves its OWN text direction for reopening.
+ const removed=Array.from(forbidden).join(",")+",DIV[data-wave-page-break],PICTURE,SOURCE,SECTION[data-wave-fold][data-collapsed='true']";
  if(!element.querySelector("[data-wave-tape],"+removed))return element.textContent||"";
  const copy=element.cloneNode(true) as HTMLElement;
  copy.querySelectorAll("[data-wave-tape]").forEach(node=>node.remove());
@@ -179,6 +182,11 @@ export function safeBrowserClipboardHtml(html:string):string{
    if(align)out.style.textAlign=align;
    if(direction)out.setAttribute("dir",direction);
   }
+  // A browser often puts bare inline text directly in li/td/th. Tiptap
+  // creates a paragraph there; retain dir on the allowed ancestor so the
+  // generated paragraph can inherit it rather than defaulting to LTR.
+  if(direction&&["UL","OL","LI","TABLE","THEAD","TBODY","TFOOT","TR","TD","TH","SECTION","ASIDE"].includes(tag))
+   out.setAttribute("dir",direction);
   if(tag==="OL"&&/^\d{1,5}$/.test(element.getAttribute("start")||""))out.setAttribute("start",element.getAttribute("start")!);
  if(tag==="TH"||tag==="TD"){
   for(const attr of ["rowspan","colspan"]){const raw=element.getAttribute(attr)||"";if(/^\d{1,2}$/.test(raw)&&Number(raw)>=1&&Number(raw)<=20)out.setAttribute(attr,raw);}

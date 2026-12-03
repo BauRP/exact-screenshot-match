@@ -167,3 +167,17 @@ assert.ok(editor.includes('fontNameFromCss(currentFontFamily)??"Шрифт"'));
  } as unknown as HTMLElement;
  assert.equal(clipboardDirection("auto","",null,clipboardVisibleText(pageFragment)),"rtl");
  assert.equal(pageFragment.textContent,"English שלום");
+
+assert.equal(clipboardVisibleText({tagName:"PICTURE",hasAttribute:()=>false} as unknown as HTMLElement),"");
+const hiddenFoldRemoved=new Set<string>();
+const foldedFragment={
+ tagName:"DIV",hasAttribute:()=>false,textContent:"English hidden שלום",
+ querySelector:()=>({}),
+ cloneNode:()=>({
+  querySelectorAll:(selector:string)=>selector.includes("SECTION[data-wave-fold]")?[{remove:()=>hiddenFoldRemoved.add("fold")}]:[],
+  get textContent(){return hiddenFoldRemoved.has("fold")?"שלום":"English hidden שלום";}
+ })
+} as unknown as HTMLElement;
+assert.equal(clipboardDirection("auto","",null,clipboardVisibleText(foldedFragment)),"rtl");
+assert.equal(foldedFragment.textContent,"English hidden שלום");
+assert.ok(paste.includes('["UL","OL","LI","TABLE","THEAD","TBODY","TFOOT","TR","TD","TH","SECTION","ASIDE"].includes(tag)'));

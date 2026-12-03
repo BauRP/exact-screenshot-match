@@ -130,7 +130,7 @@ export function continueSelectedChecklistItem(editor:Editor):boolean{
  if(!editor.isEditable||editor.isDestroyed)return false;
  const {state}=editor;
  const {from,to,$from,$to}=state.selection;
- if($from.parent.type.name!=="waveChecklistItem"||
+ if(editor.view.composing||$from.parent.type.name!=="waveChecklistItem"||
     $to.parent.type.name!=="waveChecklistItem"||
     $from.before()!==$to.before())return false;
  const tr=state.tr;
@@ -267,6 +267,7 @@ export function continueSelectedChecklistRows(editor:Editor):number{
  }
  if(!tr.doc.type.validContent(tr.doc.content))return 0;
  tr.setSelection(TextSelection.create(tr.doc,rows[0].pos+rows[0].node.nodeSize+1));
+ keepTaskTypingMarks(editor.state,tr);
  editor.view.dispatch(tr.scrollIntoView());
  return rows.length;
 }
@@ -419,7 +420,7 @@ export function convertSelectedChecklistBlocks(
  * lists. A selected range is never deleted by this explicit toolbar action.
  * Keep paragraph attributes and typing marks when splitting an ordinary item. */
 export function continueSelectedListItem(editor:Editor):boolean{
- if(!editor.isEditable||editor.isDestroyed||!editor.state.selection.empty)return false;
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing||!editor.state.selection.empty)return false;
  const {state}=editor,{$from}=state.selection,paragraph=$from.parent;
  if(paragraph.type.name==="waveChecklistItem")return continueSelectedChecklistItem(editor);
  if(!(state.selection instanceof TextSelection)||paragraph.type.name!=="paragraph"||$from.depth<3)return false;

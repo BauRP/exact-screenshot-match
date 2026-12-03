@@ -312,3 +312,25 @@ assert.equal(richState.doc.firstChild?.type.name,"waveChecklistItem");
 assert.equal(richState.doc.firstChild?.firstChild?.type.name,"hardBreak");
 assert.equal(richState.doc.lastChild?.type.name,"waveChecklistItem");
 assert.equal(richState.doc.check(),undefined);
+
+import {continueSelectedListItem} from "../src/lib/wave-checklist-actions";
+{
+ const listSchema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*",attrs:{textDirection:{default:"ltr"}}},orderedList:{group:"block",content:"listItem+",attrs:{start:{default:1}}},listItem:{content:"paragraph block*"},text:{}},marks:{strong:{},waveTape:{},link:{}}});
+ const marks=[listSchema.marks.strong.create(),listSchema.marks.waveTape.create(),listSchema.marks.link.create()];
+ const paragraph=listSchema.nodes.paragraph.create({textDirection:"rtl"},listSchema.text("שלום",marks));
+ const list=listSchema.nodes.orderedList.create({start:7},[listSchema.nodes.listItem.create(null,paragraph)]);
+ const doc=listSchema.nodes.doc.create(null,[list]);
+ let state=EditorState.create({schema:listSchema,doc,selection:TextSelection.create(doc,7),storedMarks:marks});
+ const view={composing:true,dispatch(tr:any){state=state.apply(tr);}};
+ const fake={isEditable:true,isDestroyed:false,get state(){return state;},view} as any;
+ assert.equal(continueSelectedListItem(fake),false);
+ assert.equal(state.doc,doc);
+ view.composing=false;
+ assert.equal(continueSelectedListItem(fake),true);
+ assert.equal(state.doc.firstChild!.attrs.start,7);
+ assert.equal(state.doc.firstChild!.childCount,2);
+ assert.equal(state.doc.textContent,"שלום");
+ assert.equal(state.selection.$from.parent.attrs.textDirection,"rtl");
+ assert.deepEqual(state.storedMarks?.map(mark=>mark.type.name),["strong"]);
+ assert.equal(state.doc.check(),undefined);
+}

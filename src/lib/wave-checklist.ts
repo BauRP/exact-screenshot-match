@@ -1,5 +1,5 @@
 import { Node, mergeAttributes } from "@tiptap/core";
-import {continueSelectedChecklistItem,insertUncheckedChecklistAfter,toggleWaveChecklistAtPosition,toggleSelectedChecklistItems} from "./wave-checklist-actions";
+import {continueSelectedChecklistItem,continueSelectedListItem,insertUncheckedChecklistAfter,toggleWaveChecklistAtPosition,toggleSelectedChecklistItems} from "./wave-checklist-actions";
 export type CheckShape="square"|"circle"|"diamond"|"check";
 const valid=(shape:string):shape is CheckShape=>["square","circle","diamond","check"].includes(shape);
 /** The checkbox is real saved document data. The DOM marker is only its UI.
@@ -12,7 +12,10 @@ export const WaveChecklistItem=Node.create({
   return {"Mod-Shift-Enter":()=>insertUncheckedChecklistAfter(this.editor),
    "Mod-Enter":()=>toggleSelectedChecklistItems(this.editor),Enter:()=>{
     const {$from}=this.editor.state.selection;
-    if($from.parent.type.name!=="waveChecklistItem")return false;
+    if(this.editor.view.composing)return false;
+    // Ordinary list Enter uses the same mark-preserving continuation as
+    // the touch toolbar; unsupported selections keep the native fallback.
+    if($from.parent.type.name!=="waveChecklistItem")return continueSelectedListItem(this.editor);
     // Use the same single-transaction command for the keyboard and the
    // touch toolbar. It rejects selections crossing different task rows and
    // converts a truly empty task into a paragraph without rebuilding HTML.

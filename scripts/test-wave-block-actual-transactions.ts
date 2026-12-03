@@ -309,3 +309,14 @@ import {history,undo,redo} from "@tiptap/pm/history";
  assert.equal(undo(s,tr=>{s=s.apply(tr);}),true);assert.equal(s.doc.child(0).child(1).type.name,"waveCallout");
  assert.equal(undo(s,tr=>{s=s.apply(tr);}),true);assert.ok(s.doc.eq(original));
 }
+
+{
+ const schema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},waveCallout:{group:"block",content:"block+",attrs:{kind:{default:"important"}}},text:{}}});
+ const doc=schema.nodes.doc.create(null,[schema.nodes.waveCallout.create({kind:"tip"},[schema.nodes.paragraph.create(null,schema.text("keep"))])]);
+ let state=EditorState.create({schema,doc,selection:TextSelection.create(doc,3)});
+ let dispatches=0;
+ const fake={isEditable:true,isDestroyed:false,get state(){return state;},view:{dispatch(tr:any){dispatches++;state=state.apply(tr);}}} as any;
+ assert.equal(setSelectedCalloutKind(fake,"tip"),true);
+ assert.equal(dispatches,0);
+ assert.equal(state.doc,doc);
+}
