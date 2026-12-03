@@ -51,7 +51,7 @@ import {
 import { Input } from "@/components/ui/input";
 import {Sheet,SheetContent,SheetHeader,SheetTitle} from "@/components/ui/sheet";
 import {noteCountsByFolder} from "@/lib/folder-tree-counts";
-import {folderNavigationRows,folderDisplayPath,folderNavigationQuery,parentFolderMoves,expandFolderBranch,readDrawerCollapsed,saveDrawerCollapsed} from "@/lib/folder-navigation";
+import {folderNavigationRows,folderDisplayPath,folderNavigationQuery,parentFolderMoves,expandFolderBranch,revealFolderPath,collapseFolderBranch,readDrawerCollapsed,saveDrawerCollapsed} from "@/lib/folder-navigation";
 import {folderPageForAnchor,selectFolderPage,folderSelectionSummary,retainFolderResultSelection,selectedFolderPages,paginateFolderNotes,readFolderNotePageSize,saveFolderNotePageSize,readRememberedFolderPage,rememberFolderPage,forgetFolderPage,clampRememberedFolderPage,FOLDER_NOTE_PAGE_SIZES,type FolderNotePageSize} from "@/lib/folder-note-pages";
 import {
   addFolder,
@@ -1242,8 +1242,14 @@ function Index() {
             <div className="flex flex-wrap gap-2 text-xs">
               <button type="button" className="rounded-lg border px-3 py-2 disabled:opacity-40" disabled={drawerSearching} onClick={()=>setDrawerCollapsed(new Set(folders.filter(f=>f.id!=="all").map(f=>f.id)))}>Свернуть все</button>
               <button type="button" className="rounded-lg border px-3 py-2 disabled:opacity-40" disabled={drawerSearching} onClick={()=>setDrawerCollapsed(new Set())}>Развернуть все</button>
-              {activeFolder!=="all"&&<button type="button" className="rounded-lg border px-3 py-2 disabled:opacity-40" disabled={drawerSearching}
-                onClick={()=>setDrawerCollapsed(current=>expandFolderBranch(folders,current,activeFolder))}>Развернуть ветку</button>}
+              {activeFolder!=="all"&&<>
+                <button type="button" className="rounded-lg border px-3 py-2 disabled:opacity-40" disabled={drawerSearching}
+                  onClick={()=>setDrawerCollapsed(current=>revealFolderPath(folders,current,activeFolder))}>Показать текущую</button>
+                <button type="button" className="rounded-lg border px-3 py-2 disabled:opacity-40" disabled={drawerSearching}
+                  onClick={()=>setDrawerCollapsed(current=>expandFolderBranch(folders,current,activeFolder))}>Развернуть ветку</button>
+                <button type="button" className="rounded-lg border px-3 py-2 disabled:opacity-40" disabled={drawerSearching}
+                  onClick={()=>setDrawerCollapsed(current=>collapseFolderBranch(folders,revealFolderPath(folders,current,activeFolder),activeFolder))}>Свернуть ветку</button>
+              </>}
             </div>
           </div>
           <nav aria-label="Дерево папок" className="mt-3 min-h-0 flex-1 space-y-1 overflow-y-auto">

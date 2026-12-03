@@ -151,3 +151,34 @@ export function saveDrawerCollapsed(ids:ReadonlySet<string>):void{
   if(typeof window!=="undefined")window.localStorage.setItem(DRAWER_COLLAPSE_KEY,JSON.stringify([...ids].filter(id=>id!=="all"&&id.length>0&&id.length<=128).slice(0,500)));
  }catch{/* Navigation remains usable if storage is unavailable. */}
 }
+
+/** Reveal the current folder without expanding its children or siblings.
+ * A drawer display action never modifies the saved folder hierarchy. */
+export function revealFolderPath(folders:readonly Folder[],collapsed:ReadonlySet<string>,id:string):Set<string>{
+ const next=new Set(collapsed);
+ if(!folders.some(folder=>folder.id===id))return next;
+ for(const ancestor of folderAncestors(folders,id))if(ancestor.id!==id)next.delete(ancestor.id);
+ return next;
+}
+
+/** Collapse the selected branch and remember the state of all nested
+ * subfolders. Leave unrelated branches unchanged. */
+export function collapseFolderBranch(folders:readonly Folder[],collapsed:ReadonlySet<string>,root:string):Set<string>{
+ const next=new Set(collapsed);
+ if(root==="all"||!folders.some(folder=>folder.id===root))return next;
+ const children=new Map<string,string[]>();
+ for(const folder of folders){
+  const parent=folderParent(folder);
+  if(folder.id==="all"||folder.id===parent)continue;
+  const list=children.get(parent)??[];list.push(folder.id);children.set(parent,list);
+ }
+ const pending=[root],visited=new Set<string>();
+ while(pending.length){
+  const id=pending.pop()!;
+  if(visited.has(id))continue;
+  visited.add(id);
+  const branch=children.get(id);
+  if(branch?.length){next.add(id);pending.push(...branch);}
+ }
+ return next;
+}

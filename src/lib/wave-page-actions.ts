@@ -699,27 +699,44 @@ export function planMeasuredWavePages(blocks:readonly MeasuredWaveBlock[],height
 /** Plan repeated word-boundary cuts in a measured ordinary paragraph.
  * Only the explicit reflow command uses this planner. No selection-dependent
  * rewriting, and an unmeasurable or protected paragraph stays whole. */
-function planLongParagraphCuts(editor:Editor,block:MeasuredWaveBlock,height:number,budget:number):number[]|null{
- const node=editor.state.doc.nodeAt(block.pos);
+function planLongParagraphCuts(editor:Editor,block:MeasuredWaveBlock,height:number,budget:number):MeasuredPageEdit[]|null{
+ let node=editor.state.doc.nodeAt(block.pos),pos=block.pos,depth=1;
+ // Only single-child quote/callout chains can be continued without
+ // duplicating semantic items or independently positioned siblings.
+ while(node&&["blockquote","waveCallout"].includes(node.type.name)&&node.childCount===1&&depth<8){
+  node=node.firstChild;pos++;depth++;
+ }
  if(!node||node.type.name!=="paragraph"||budget<1)return null;
+ let measuredTop=block.top,measuredBottom=block.bottom;
+ if(depth>1){
+  const element=editor.view.nodeDOM(pos);
+  if(!element||element.nodeType!==1)return null;
+  const rect=(element as Element).getBoundingClientRect();
+  if(![rect.top,rect.bottom,rect.width,rect.height].every(Number.isFinite)||rect.width<=0||rect.height<=0||
+     rect.top<block.top||rect.bottom>block.bottom||rect.bottom<=rect.top)return null;
+  measuredTop=rect.top;measuredBottom=rect.bottom;
+ }
+ // Reserve the wrapper's vertical overhead on each continued page.
+ const available=height-(measuredTop-block.top)-(block.bottom-measuredBottom);
+ if(!Number.isFinite(available)||available<100)return null;
  const text=node.textBetween(0,node.content.size,"","\n");
  if(!text||text.length!==node.content.size||text.length>100000)return null;
  let protectedContent=false;
  node.forEach(child=>{if((!child.isText&&child.type.name!=="hardBreak")||child.marks.some(mark=>mark.type.name==="waveTape"||mark.type.name==="code"||mark.type.spec.code))protectedContent=true;});
  if(protectedContent)return null;
- const at=(offset:number)=>editor.view.coordsAtPos(block.pos+1+offset,1);
- const result:number[]=[];
- let offset=0,top=block.top;
+ const at=(offset:number)=>editor.view.coordsAtPos(pos+1+offset,1);
+ const result:MeasuredPageEdit[]=[];
+ let offset=0,top=measuredTop;
  try{
-  while(block.bottom-top>height){
+  while(measuredBottom-top>available){
    if(result.length>=budget)return null;
    const first=at(offset),line=Math.max(12,first.bottom-first.top);
-   if(!Number.isFinite(line)||line>=height)return null;
-   const cut=measuredParagraphOffset(text.slice(offset),top+height-line,n=>at(offset+n).top);
+   if(!Number.isFinite(line)||line>=available)return null;
+   const cut=measuredParagraphOffset(text.slice(offset),top+available-line,n=>at(offset+n).top);
    if(cut===null||cut<=0||offset+cut>=text.length)return null;
    const next=offset+cut,nextTop=at(next).top;
-   if(!Number.isFinite(nextTop)||nextTop<=top||nextTop>top+height)return null;
-   result.push(block.pos+1+next);offset=next;top=nextTop;
+   if(!Number.isFinite(nextTop)||nextTop<=top||nextTop>top+available)return null;
+   result.push({pos:pos+1+next,depth});offset=next;top=nextTop;
   }
   return result.length?result:null;
  }catch{return null;}
@@ -796,7 +813,7 @@ export function splitWavePageByMeasuredHeight(editor:Editor,scope:"page"|"docume
   for(const blocks of blocksByPage)for(const block of blocks){
    if(block.bottom-block.top<=height)continue;
    const cuts=planLongParagraphCuts(editor,block,height,100-edits.length);
-   const inside=cuts?cuts.map(pos=>({pos,depth:1})):planLongContainerCuts(editor,block,height,100-edits.length);
+   const inside=cuts??planLongContainerCuts(editor,block,height,100-edits.length);
    if(!inside)continue;
    edits.push(...inside);
    plan.oversized--;

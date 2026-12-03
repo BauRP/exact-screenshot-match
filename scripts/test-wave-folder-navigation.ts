@@ -128,3 +128,16 @@ assert.deepEqual([...readDrawerCollapsed()],["a"]);
 drawerStorage.set(DRAWER_COLLAPSE_KEY,"not-json");
 assert.equal(readDrawerCollapsed().size,0);
 if(oldWindow)Object.defineProperty(globalThis,"window",oldWindow);else Reflect.deleteProperty(globalThis,"window");
+
+import {revealFolderPath,collapseFolderBranch} from "../src/lib/folder-navigation";
+const branchFolders:Folder[]=[{id:"all",name:"All"},{id:"a",name:"A"},{id:"b",name:"B",parentId:"a"},{id:"c",name:"C",parentId:"b"},{id:"d",name:"D",parentId:"c"},{id:"other",name:"Other"},{id:"otherChild",name:"Child",parentId:"other"}];
+const branchCollapsed=new Set(["a","b","c","other"]);
+assert.deepEqual([...revealFolderPath(branchFolders,branchCollapsed,"c")],["c","other"]);
+assert.deepEqual([...branchCollapsed],["a","b","c","other"]);
+assert.deepEqual([...collapseFolderBranch(branchFolders,new Set(["other"]),"b")],["other","b","c"]);
+assert.deepEqual([...collapseFolderBranch(branchFolders,new Set(["other"]),"missing")],["other"]);
+assert.deepEqual([...collapseFolderBranch(cyclic,new Set(["other"]),"x")].sort(),["other","x","y"]);
+assert.ok(folderNavigationRows(branchFolders,revealFolderPath(branchFolders,branchCollapsed,"c")).some(row=>row.folder.id==="c"));
+assert.ok(!folderNavigationRows(branchFolders,revealFolderPath(branchFolders,branchCollapsed,"c")).some(row=>row.folder.id==="d"));
+assert.ok(home.includes("revealFolderPath(folders,current,activeFolder)"));
+assert.ok(home.includes("collapseFolderBranch(folders,revealFolderPath(folders,current,activeFolder),activeFolder)"));

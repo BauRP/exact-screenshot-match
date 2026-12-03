@@ -983,3 +983,29 @@ for(const nested of [false,true]){
  assert.deepEqual(splitWavePageByMeasuredHeight(fake,"document"),{added:0,oversized:1});
  assert.ok(st.doc.eq(original));
 }
+
+ // A long paragraph in safe quote/callout wrappers can continue through
+ // several pages, even with the caret on a different manually named page.
+{
+ const text="word ".repeat(30).trim();
+ const root=containerSchema.nodes.waveCallout.create({kind:"tip"},[containerSchema.nodes.blockquote.create(null,[cp(text)])]);
+ const original=containerSchema.nodes.doc.create(null,[root,containerSchema.nodes.wavePageBreak.create({label:"Manual"}),cp("end")]);
+ const after=root.nodeSize+original.child(1).nodeSize;
+ let st=EditorState.create({schema:containerSchema,doc:original,selection:TextSelection.create(original,after+2),plugins:[history()]});
+ const bounds=new Map([[0,{top:0,bottom:620}],[2,{top:10,bottom:610}],[after,{top:650,bottom:680}]]);
+ const fake={isEditable:true,isDestroyed:false,get state(){return st;},view:{get state(){return st;},composing:false,dom:{clientWidth:210},nodeDOM(pos:number){const rect=bounds.get(pos);return rect?{nodeType:1,getBoundingClientRect:()=>({...rect,width:210,height:rect.bottom-rect.top})}:null;},coordsAtPos(pos:number){const top=10+(pos-3)*4;return {top,bottom:top+15};},dispatch(tr:any){st=st.apply(tr);}}} as any;
+ assert.deepEqual(splitWavePageByMeasuredHeight(fake,"document"),{added:2,oversized:0});
+ assert.equal(st.doc.child(0).textContent+st.doc.child(2).textContent+st.doc.child(4).textContent,text);
+ for(const i of [0,2,4]){
+  assert.equal(st.doc.child(i).attrs.kind,"tip");
+  assert.equal(st.doc.child(i).firstChild!.firstChild!.firstChild!.marks[0].type.name,"strong");
+ }
+ assert.equal(st.doc.child(5).attrs.label,"Manual");
+ assert.equal(st.selection.$from.parent.textContent,"end");
+ assert.equal(st.selection.$from.parentOffset,1);
+ assert.equal(undo(st,tr=>{st=st.apply(tr);}),true);
+ assert.ok(st.doc.eq(original));
+ bounds.delete(2);
+ assert.deepEqual(splitWavePageByMeasuredHeight(fake,"document"),{added:0,oversized:1});
+ assert.ok(st.doc.eq(original));
+}
