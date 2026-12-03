@@ -66,6 +66,10 @@ export function captureNoteLinkSelection(editor:Editor):NoteLinkSelection|null{
   if(matches.length!==1)return null;
   from=matches[0].from;to=matches[0].to;
  }
+ return validatedNoteLinkRange(doc,from,to);
+}
+function validatedNoteLinkRange(doc:PMNode,from:number,to:number):NoteLinkSelection|null{
+ if(!Number.isSafeInteger(from)||!Number.isSafeInteger(to)||from<1||to<=from||to>doc.content.size)return null;
  const $from=doc.resolve(from),$to=doc.resolve(to);
  if(!$from.sameParent($to)||!$from.parent.isTextblock||$from.parent.type.spec.code)return null;
  for(let depth=1;depth<=$from.depth;depth++){
@@ -83,12 +87,12 @@ export function captureNoteLinkSelection(editor:Editor):NoteLinkSelection|null{
 export function editSelectedNoteLink(editor:Editor,target:NoteLinkSelection,value:string):boolean{
  if(!editor.isEditable||editor.isDestroyed||editor.state.doc!==target.doc)return false;
  const {state,view}=editor,type=state.schema.marks.link;
- if(!type||!Number.isSafeInteger(target.from)||!Number.isSafeInteger(target.to)||target.from<1||target.to<=target.from||target.to>state.doc.content.size)return false;
+ if(!type||!validatedNoteLinkRange(state.doc,target.from,target.to))return false;
  const href=value===""?"":normalizedSafeNoteLink(value.trim());
  if(value!==""&&!href)return false;
  const tr=closeHistory(state.tr).removeMark(target.from,target.to,type);
  if(href)tr.addMark(target.from,target.to,type.create({href}));
- if(!tr.docChanged)return false;
+ if(!tr.docChanged||tr.doc.eq(state.doc))return false;
  tr.setMeta("preventAutolink",true);
  view.dispatch(tr);
  return true;

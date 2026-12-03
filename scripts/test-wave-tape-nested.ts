@@ -34,3 +34,27 @@ assert.equal(closeRevealedTape({...mock,isDestroyed:true}),0);
 assert.equal(queries,2);
 const toolbar=readFileSync("src/routes/editor.$id.tsx","utf8");
 assert.ok(toolbar.includes("closeRevealedTape(editor)"));
+
+import {Schema} from "@tiptap/pm/model";
+import {tapeAnswerRange} from "../src/lib/wave-blocks";
+{
+ const schema=new Schema({nodes:{doc:{content:"paragraph+"},paragraph:{content:"text*"},text:{}},marks:{waveTape:{},strong:{},link:{attrs:{href:{}}}}});
+ const mark=schema.marks.waveTape.create(),bold=schema.marks.strong.create(),link=schema.marks.link.create({href:"https://example.org/"});
+ const first=schema.nodes.paragraph.create(null,[
+  schema.text("a ",[mark]),schema.text("bold",[mark,bold]),schema.text(" link",[mark,link]),schema.text(" gap "),schema.text("other",[mark])
+ ]);
+ const second=schema.nodes.paragraph.create(null,schema.text("next",[mark]));
+ const doc=schema.nodes.doc.create(null,[first,second]);
+ assert.deepEqual(tapeAnswerRange(doc,1),{from:1,to:12,block:0});
+ assert.deepEqual(tapeAnswerRange(doc,5),{from:1,to:12,block:0});
+ assert.deepEqual(tapeAnswerRange(doc,11),{from:1,to:12,block:0});
+ assert.equal(tapeAnswerRange(doc,12),null);
+ assert.deepEqual(tapeAnswerRange(doc,17),{from:17,to:22,block:0});
+ assert.deepEqual(tapeAnswerRange(doc,first.nodeSize+1),{from:first.nodeSize+1,to:first.nodeSize+5,block:first.nodeSize});
+ assert.equal(tapeAnswerRange(doc,0),null);
+ assert.equal(tapeAnswerRange(doc,NaN),null);
+}
+const tapeSource=readFileSync("src/lib/wave-blocks.ts","utf8");
+assert.ok(tapeSource.includes('owner.addEventListener("visibilitychange",hide)'));
+assert.ok(tapeSource.includes('owner.removeEventListener("visibilitychange",hide)'));
+assert.ok(tapeSource.includes("from>=range.from&&to<=range.to&&to>from"));

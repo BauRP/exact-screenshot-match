@@ -1,5 +1,6 @@
 import { Node, Mark, mergeAttributes } from "@tiptap/core";
 import { Plugin } from "@tiptap/pm/state";
+import type {Node as PMNode} from "@tiptap/pm/model";
 import {appendLiveFoldChild,setLiveFoldAttributes,selectLiveFold} from "./wave-section-batch";
 
 export type CalloutKind = "important" | "tip" | "warning" | "info";
@@ -149,6 +150,22 @@ export function closeRevealedTape(editor:{isDestroyed:boolean;view:{dom:HTMLElem
  return opened.length;
 }
 
+/** Find the continuous answer in one textblock. Bold, links and other
+ * marks may split its DOM into multiple spans; a gap or atom ends the answer. */
+export function tapeAnswerRange(doc:PMNode,pos:number):{from:number;to:number;block:number}|null{
+ if(!Number.isSafeInteger(pos)||pos<1||pos>=doc.content.size)return null;
+ const at=doc.resolve(pos);
+ if(!at.parent.isTextblock||at.depth<1)return null;
+ const ranges:{from:number;to:number;block:number}[]=[];
+ at.parent.forEach((node,offset)=>{
+  if(!node.isText||!node.marks.some(mark=>mark.type.name==="waveTape"))return;
+  const from=at.start()+offset,to=from+node.nodeSize,last=ranges[ranges.length-1];
+  if(last&&last.to===from)last.to=to;
+  else ranges.push({from,to,block:at.before()});
+ });
+ return ranges.find(range=>pos>=range.from&&pos<range.to)??null;
+}
+
 /** Tape is a revision-safe mark around real text. Clicking reveals only on
  * screen, without mutating or stripping the underlying note content.
  */
@@ -157,14 +174,44 @@ export const WaveTape=Mark.create({
  parseHTML(){return [{tag:'span[data-wave-tape]'}];},
  renderHTML({HTMLAttributes}){return ["span",mergeAttributes(HTMLAttributes,{"data-wave-tape":"true","class":"wave-tape"}),0];},
  addProseMirrorPlugins(){
-  return [new Plugin({props:{
-   handleClick(_view,_pos,event){
-    const target=event.target instanceof Element?event.target:null;
-    const tape=target?.closest("[data-wave-tape]");
-    if(!tape)return false;
-    tape.classList.toggle("wave-tape-open");
-    return true;
+  return [new Plugin({
+   view(view){
+    // Revealed answers are temporary. Hide them on app backgrounding,
+    // without changing document content, selection or history.
+    const owner=view.dom.ownerDocument;
+    const hide=()=>{
+     if(owner.hidden)closeRevealedTape({isDestroyed:false,view});
+    };
+    owner.addEventListener("visibilitychange",hide);
+    return {destroy(){owner.removeEventListener("visibilitychange",hide);}};
    },
-  }})];
+   props:{
+    handleClick(view,_pos,event){
+     const target=event.target instanceof Element?event.target:null;
+     const tape=target?.closest("[data-wave-tape]");
+     if(!tape||!view.dom.contains(tape))return false;
+     event.preventDefault();
+     let group:Element[]=[tape];
+     try{
+      const range=tapeAnswerRange(view.state.doc,view.posAtDOM(tape,0));
+      const block=range?view.nodeDOM(range.block):null;
+      if(range&&block?.nodeType===1){
+       const parts=(block as Element).querySelectorAll("[data-wave-tape]");
+       // Only spans wholly inside this answer may be opened together.
+       if(parts.length<=1000){
+        const matched=Array.from(parts).filter(part=>{
+         const from=view.posAtDOM(part,0),to=view.posAtDOM(part,part.childNodes.length);
+         return from>=range.from&&to<=range.to&&to>from;
+        });
+        if(matched.includes(tape))group=matched;
+       }
+      }
+     }catch{/* A stale DOM mapping must not reveal unrelated answers. */}
+     const open=!tape.classList.contains("wave-tape-open");
+     for(const part of group)part.classList.toggle("wave-tape-open",open);
+     return true;
+    },
+   }
+  })];
  },
 });

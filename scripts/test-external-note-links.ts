@@ -89,3 +89,15 @@ const adjacentDoc=linkSchema.nodes.doc.create(null,[linkSchema.nodes.paragraph.c
 ])]);
 linkState=EditorState.create({schema:linkSchema,doc:adjacentDoc,selection:TextSelection.create(adjacentDoc,4)});
 assert.equal(captureNoteLinkSelection(linkEditor),null);
+
+ // Validate the captured range again at the mutation boundary, even if a
+ // caller supplies a fabricated target for the current document.
+ linkState=EditorState.create({schema:linkSchema,doc:secretDoc,selection:TextSelection.create(secretDoc,3)});
+ assert.equal(editSelectedNoteLink(linkEditor,{doc:secretDoc,from:1,to:7,href:""},"https://example.org/new"),false);
+ assert.equal(editSelectedNoteLink(linkEditor,{doc:secretDoc,from:1,to:7,href:""},""),false);
+ assert.ok(linkState.doc.eq(secretDoc));
+ const sameHrefDoc=linkSchema.nodes.doc.create(null,[linkSchema.nodes.paragraph.create(null,linkSchema.text("same",[cursorLink]))]);
+ linkState=EditorState.create({schema:linkSchema,doc:sameHrefDoc,selection:TextSelection.create(sameHrefDoc,2)});
+ const sameTarget=captureNoteLinkSelection(linkEditor)!;
+ assert.equal(editSelectedNoteLink(linkEditor,sameTarget,"https://example.org/old"),false);
+ assert.equal(linkState.doc,sameHrefDoc);
