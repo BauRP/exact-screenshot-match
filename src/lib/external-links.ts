@@ -43,10 +43,12 @@ export async function openExternalUrl(input:string):Promise<void>{
 import type {Editor} from "@tiptap/react";
 import type {Node as PMNode,Mark} from "@tiptap/pm/model";
 import {closeHistory} from "@tiptap/pm/history";
+import {TextSelection} from "@tiptap/pm/state";
 export type NoteLinkSelection={doc:PMNode;from:number;to:number;href:string};
 export function captureNoteLinkSelection(editor:Editor):NoteLinkSelection|null{
  if(!editor.isEditable||editor.isDestroyed)return null;
  const {doc,selection}=editor.state;
+ if(!(selection instanceof TextSelection))return null;
  let {from,to}=selection;
  if(selection.empty){
   const caret=selection.$from,parent=caret.parent;
@@ -90,6 +92,15 @@ export function editSelectedNoteLink(editor:Editor,target:NoteLinkSelection,valu
  if(!type||!validatedNoteLinkRange(state.doc,target.from,target.to))return false;
  const href=value===""?"":normalizedSafeNoteLink(value.trim());
  if(value!==""&&!href)return false;
+ // A normalized-equivalent address is a no-op. Do not rewrite the
+ // existing link's attributes (target, rel, class, etc.) or add Undo.
+ let unchanged=true;
+ state.doc.nodesBetween(target.from,target.to,node=>{
+  if(!node.isText)return;
+  const mark=node.marks.find(item=>item.type===type);
+  if(href?(!mark||normalizedSafeNoteLink(String(mark.attrs.href??""))!==href):Boolean(mark))unchanged=false;
+ });
+ if(unchanged)return false;
  const tr=closeHistory(state.tr).removeMark(target.from,target.to,type);
  if(href)tr.addMark(target.from,target.to,type.create({href}));
  if(!tr.docChanged||tr.doc.eq(state.doc))return false;

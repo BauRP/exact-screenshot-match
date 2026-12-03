@@ -58,3 +58,13 @@ const tapeSource=readFileSync("src/lib/wave-blocks.ts","utf8");
 assert.ok(tapeSource.includes('owner.addEventListener("visibilitychange",hide)'));
 assert.ok(tapeSource.includes('owner.removeEventListener("visibilitychange",hide)'));
 assert.ok(tapeSource.includes("from>=range.from&&to<=range.to&&to>from"));
+
+{
+ const schema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},waveFold:{group:"block",content:"block+",attrs:{collapsed:{default:false}}},text:{}},marks:{waveTape:{}}});
+ const p=schema.nodes.paragraph.create(null,schema.text("answer",[schema.marks.waveTape.create()]));
+ for(const collapsed of [true,false]){
+  const doc=schema.nodes.doc.create(null,[schema.nodes.waveFold.create({collapsed},[p])]);
+  assert.deepEqual(tapeAnswerRange(doc,3),collapsed?null:{from:2,to:8,block:1});
+ }
+}
+assert.ok(tapeSource.includes("if(tape.closest('[data-collapsed=\"true\"]'))return true;"));

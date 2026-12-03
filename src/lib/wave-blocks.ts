@@ -156,6 +156,10 @@ export function tapeAnswerRange(doc:PMNode,pos:number):{from:number;to:number;bl
  if(!Number.isSafeInteger(pos)||pos<1||pos>=doc.content.size)return null;
  const at=doc.resolve(pos);
  if(!at.parent.isTextblock||at.depth<1)return null;
+ for(let depth=1;depth<=at.depth;depth++){
+  const ancestor=at.node(depth);
+  if(ancestor.type.name==="waveFold"&&ancestor.attrs.collapsed===true)return null;
+ }
  const ranges:{from:number;to:number;block:number}[]=[];
  at.parent.forEach((node,offset)=>{
   if(!node.isText||!node.marks.some(mark=>mark.type.name==="waveTape"))return;
@@ -191,6 +195,9 @@ export const WaveTape=Mark.create({
      const tape=target?.closest("[data-wave-tape]");
      if(!tape||!view.dom.contains(tape))return false;
      event.preventDefault();
+     // A hidden answer in a collapsed section must not be revealed by
+     // a stale/synthetic click. Keep the saved mark untouched.
+     if(tape.closest('[data-collapsed="true"]'))return true;
      let group:Element[]=[tape];
      try{
       const range=tapeAnswerRange(view.state.doc,view.posAtDOM(tape,0));

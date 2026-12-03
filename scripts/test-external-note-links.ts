@@ -101,3 +101,19 @@ assert.equal(captureNoteLinkSelection(linkEditor),null);
  const sameTarget=captureNoteLinkSelection(linkEditor)!;
  assert.equal(editSelectedNoteLink(linkEditor,sameTarget,"https://example.org/old"),false);
  assert.equal(linkState.doc,sameHrefDoc);
+
+import {AllSelection} from "@tiptap/pm/state";
+{
+ const schema=new Schema({nodes:{doc:{content:"paragraph+"},paragraph:{content:"text*"},text:{}},marks:{link:{attrs:{href:{},target:{default:"_blank"},rel:{default:"noopener noreferrer"}}}}});
+ const mark=schema.marks.link.create({href:"https://example.org",target:"_self",rel:"nofollow"});
+ const doc=schema.nodes.doc.create(null,[schema.nodes.paragraph.create(null,schema.text("same", [mark]))]);
+ let state=EditorState.create({schema,doc,selection:TextSelection.create(doc,2)});
+ let writes=0;
+ const fake={isEditable:true,isDestroyed:false,get state(){return state;},view:{dispatch(tr:any){writes++;state=state.apply(tr);}}} as any;
+ const target=captureNoteLinkSelection(fake)!;
+ assert.equal(editSelectedNoteLink(fake,target,"https://example.org/"),false);
+ assert.equal(writes,0);assert.equal(state.doc,doc);
+ assert.equal(state.doc.firstChild!.firstChild!.marks[0].attrs.target,"_self");
+ state=EditorState.create({schema,doc,selection:new AllSelection(doc)});
+ assert.equal(captureNoteLinkSelection(fake),null);
+}

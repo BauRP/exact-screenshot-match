@@ -2,11 +2,11 @@
  * note. Original size and pointer start are captured on pointerdown.
  * Numbers are clamped to the same 120..720 px and 10 px step as before. */
 export function imageWidthForDrag(width:number,startX:number,currentX:number,align:"left"|"center"|"right"="left",renderedWidth?:number):number{
- const base=Number.isFinite(width)?width:320;
+ const base=Math.max(120,Math.min(720,Number.isFinite(width)?Math.round(width):320));
  if(!Number.isFinite(startX)||!Number.isFinite(currentX))
   return Math.max(120,Math.min(720,base));
  const delta=currentX-startX;
- if(delta===0)return Math.max(120,Math.min(720,base));
+ if(!Number.isFinite(delta)||Math.abs(delta)<3)return base;
  // Right-aligned photos keep their right edge fixed; centered photos
  // grow equally on both sides. Left-aligned photos keep their left edge.
  const change=delta*(align==="right"?-1:align==="center"?2:1);
@@ -17,7 +17,11 @@ export function imageWidthForDrag(width:number,startX:number,currentX:number,ali
  const constrained=typeof renderedWidth==="number"&&Number.isFinite(renderedWidth)&&renderedWidth>=120&&renderedWidth<base-1;
  if(constrained&&(change>=0||Math.abs(delta)<3))return Math.max(120,Math.min(720,base));
  const origin=constrained?renderedWidth!:base;
- return Math.max(120,Math.min(720,Math.round((origin+change)/10)*10));
+ const rounded=Math.round((origin+change)/10)*10;
+ // Exact widths (e.g. 323 px) must not shrink when dragged outward,
+ // or grow when dragged inward just because of absolute step rounding.
+ const directional=change>0?Math.max(base,rounded):Math.min(base,rounded);
+ return Math.max(120,Math.min(720,directional));
 }
 
 export const PHOTO_WIDTH_PRESETS=[

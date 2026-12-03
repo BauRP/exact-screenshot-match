@@ -14,6 +14,11 @@ export function commitLiveWaveInk(
  let pos:number|undefined;
  try{pos=getPos();}catch{return false;}
  if(typeof pos!=="number"||!Number.isSafeInteger(pos)||pos<0||pos>=state.doc.content.size)return false;
+ const at=state.doc.resolve(pos);
+ for(let depth=1;depth<=at.depth;depth++){
+  const ancestor=at.node(depth);
+  if(ancestor.type.name==="waveFold"&&ancestor.attrs.collapsed===true)return false;
+ }
  const current=state.doc.nodeAt(pos),key=kind==="waveImage"?"ink":"strokes";
  if(!current||current.type.name!==kind||
     (kind==="waveImage"&&(!imageId||current.attrs.imageId!==imageId))||

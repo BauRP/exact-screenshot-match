@@ -70,3 +70,15 @@ assert.equal(safeImageDescription("a".repeat(158)+"😀"),"a".repeat(158)+"😀"
 assert.equal(safeImageDescription("a".repeat(159)+"😀"),"a".repeat(159));
 assert.equal(safeImageDescription("a\uD800b"),"a\uFFFDb");
 assert.ok(node.includes("descriptionStart.current=null;\n              event.currentTarget.value=currentDescription;"));
+
+{
+ const schema=new Schema({nodes:{doc:{content:"block+"},waveFold:{group:"block",content:"block+",attrs:{collapsed:{default:false}}},waveImage:{group:"block",atom:true,attrs:{imageId:{default:"A"},width:{default:320},align:{default:"center"},ink:{default:"[]"}}},text:{}}});
+ const image=schema.nodes.waveImage.create();
+ for(const collapsed of [true,false]){
+  const doc=schema.nodes.doc.create(null,[schema.nodes.waveFold.create({collapsed},[image])]);
+  let state=EditorState.create({schema,doc});let writes=0;
+  const fake={isEditable:true,isDestroyed:false,get state(){return state;},view:{dispatch(tr:any){writes++;state=state.apply(tr);}}} as any;
+  assert.equal(commitLivePhotoAttributes(fake,()=>1,image,{width:480}),!collapsed);
+  assert.equal(writes,collapsed?0:1);
+ }
+}

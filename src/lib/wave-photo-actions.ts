@@ -14,6 +14,11 @@ export function commitLivePhotoAttributes(editor:Editor,getPos:()=>number|undefi
  let pos:number|undefined;
  try{pos=getPos();}catch{return false;}
  if(typeof pos!=="number"||!Number.isSafeInteger(pos)||pos<0||pos>=state.doc.content.size)return false;
+ const $pos=state.doc.resolve(pos);
+ for(let depth=1;depth<=$pos.depth;depth++){
+  const ancestor=$pos.node(depth);
+  if(ancestor.type.name==="waveFold"&&ancestor.attrs.collapsed===true)return false;
+ }
  const live=state.doc.nodeAt(pos);
  if(!live||live.type!==expected.type||live.attrs.imageId!==expected.attrs.imageId)return false;
  let key:"width"|"align"|"alt",value:number|string;

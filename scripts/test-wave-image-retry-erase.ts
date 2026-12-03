@@ -93,3 +93,11 @@ assert.ok(image.includes("onFocus={()=>{exactWidthStart.current=node;}}"));
 assert.ok(image.includes("commitPhoto({width:next},expected)"),"Exact width must use the focused node, not a later render");
 assert.ok(image.includes("if(!expected||next===null"));
 assert.ok(image.includes("exactWidthStart.current=null;event.currentTarget.value=String(width)"));
+
+assert.equal(imageWidthForDrag(323,100,101),323);
+assert.equal(imageWidthForDrag(327,100,97),320);
+assert.equal(imageWidthForDrag(323,100,103),330);
+assert.equal(imageWidthForDrag(328,100,97),328); // inward, never grow
+assert.equal(imageWidthForDrag(327,100,98,"right"),327);
+assert.equal(imageWidthForDrag(323.6,100,100),324);
+assert.equal(imageWidthForDrag(320,-Number.MAX_VALUE,Number.MAX_VALUE),320);

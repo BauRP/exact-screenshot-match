@@ -112,3 +112,15 @@ assert.ok(image.includes('storedInkEncoding(el.getAttribute("data-ink"))'));
 assert.ok(canvas.includes("synchronizedValue.current=value;"));
 assert.ok(canvas.includes("lastEmitted.current=null;\n   // A genuine parent edit"));
 assert.ok(canvas.includes("value!==synchronizedValue.current&&value!==lastEmitted.current"));
+
+{
+ const schema=new Schema({nodes:{doc:{content:"block+"},waveFold:{group:"block",content:"block+",attrs:{collapsed:{default:false}}},waveDrawing:{group:"block",atom:true,attrs:{strokes:{default:"[]"}}},waveImage:{group:"block",atom:true,attrs:{imageId:{default:"A"},ink:{default:"[]"}}},text:{}}});
+ for(const collapsed of [true,false]){
+  const doc=schema.nodes.doc.create(null,[schema.nodes.waveFold.create({collapsed},[schema.nodes.waveDrawing.create(),schema.nodes.waveImage.create()])]);
+  let state=EditorState.create({schema,doc});let writes=0;
+  const fake={isEditable:true,isDestroyed:false,get state(){return state;},view:{dispatch(tr:any){writes++;state=state.apply(tr);}}} as any;
+  assert.equal(commitLiveWaveInk(fake,()=>1,"waveDrawing","[]",ink1),!collapsed);
+  assert.equal(commitLiveWaveInk(fake,()=>2,"waveImage","[]",ink1,"A"),!collapsed);
+  assert.equal(writes,collapsed?0:2);
+ }
+}
