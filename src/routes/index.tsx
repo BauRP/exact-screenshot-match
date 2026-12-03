@@ -796,14 +796,25 @@ function Index() {
   };
   const doExportSelected=async(format:NoteExportFormat)=>{
     if(transferLock.current||copyLock.current||!selectedNotes.length||selectedNotes.length>10||selectedNotes.some(note=>note.kind==="pdf"))return;
+    if(selectedNotes.length!==selected.size){toast.error("Выбор заметок изменился");return;}
     transferLock.current=true;setTransferBusy(true);
+    const operation=new NoteCopyOperation(),sources=[...selectedNotes];
+    shareOperation.current=operation;
+    setShareProgress({done:0,total:sources.length,handoff:false,cancelling:false});
+    const control={
+      checkpoint:()=>operation.checkpoint(),
+      onProgress:(done:number,total:number)=>setShareProgress(current=>current?{...current,done,total}:current),
+      onHandoff:()=>{operation.publish(()=>{});setShareProgress(current=>current?{...current,handoff:true}:current);}
+    };
     try{
-      if(selectedNotes.length===1)await shareNoteExport(selectedNotes[0],format);
-      else await shareNoteExportBundle(selectedNotes,format);
+      if(sources.length===1)await shareNoteExport(sources[0],format,control);
+      else await shareNoteExportBundle(sources,format,control);
       setExportDialog(false);
-      toast.success(selectedNotes.length===1?"Файл подготовлен для экспорта":"Архив подготовлен: "+selectedNotes.length+" заметок");
-    }catch(error){toast.error(error instanceof Error?error.message:"Ошибка экспорта");}
-    finally{transferLock.current=false;setTransferBusy(false);}
+      toast.success(sources.length===1?"Файл подготовлен для экспорта":"Архив подготовлен: "+sources.length+" заметок");
+    }catch(error){
+      if(operation.isCancelled)toast("Экспорт отменён. Исходные заметки сохранены.");
+      else toast.error(error instanceof Error?error.message:"Ошибка экспорта");
+    }finally{shareOperation.current=null;setShareProgress(null);transferLock.current=false;setTransferBusy(false);}
   };
   const doShareSelected=async()=>{
     if(!selectedNotes.length||transferLock.current||copyLock.current)return;
@@ -1212,7 +1223,7 @@ function Index() {
                   </div>)}
                 </div>
               </section>}
-              {shareProgress&&<section role="status" aria-label="Подготовка передачи заметок" className="mb-2 grid gap-2 rounded-lg border p-2 text-xs">
+              {!exportDialog&&shareProgress&&<section role="status" aria-label="Подготовка передачи заметок" className="mb-2 grid gap-2 rounded-lg border p-2 text-xs">
                 <span>{shareProgress.handoff?"Файл передан системному меню":shareProgress.cancelling?"Отмена подготовки…":"Подготовлено: "+shareProgress.done+" из "+shareProgress.total}</span>
                 <progress className="w-full" max={shareProgress.total} value={shareProgress.done}/>
                 <button type="button" disabled={shareProgress.handoff||shareProgress.cancelling} className="rounded-md border p-2"
@@ -1472,6 +1483,12 @@ function Index() {
             <Button disabled={transferBusy} variant="outline" onClick={()=>void doExportSelected("png")}>PNG — изображение заметки</Button>
             <Button disabled={transferBusy} variant="outline" onClick={()=>void doExportSelected("pdf")}>PDF — многостраничный документ</Button>
           </div>
+          {shareProgress&&<section role="status" aria-label="Подготовка экспорта" className="grid gap-2 rounded-lg border p-2 text-xs">
+            <span>{shareProgress.handoff?"Файл передан системному меню":shareProgress.cancelling?"Отмена подготовки…":"Подготовлено: "+shareProgress.done+" из "+shareProgress.total}</span>
+            <progress className="w-full" max={shareProgress.total} value={shareProgress.done}/>
+            <Button type="button" variant="outline" disabled={shareProgress.handoff||shareProgress.cancelling}
+              onClick={()=>{if(shareOperation.current?.cancel())setShareProgress(current=>current?{...current,cancelling:true}:current);}}>Отменить экспорт</Button>
+          </section>}
           <p className="text-xs text-muted-foreground">PNG сохраняет читаемый текст, но не интерактивные элементы. Для полного оформления и вложений используйте .wnote.</p>
         </DialogContent>
       </Dialog>

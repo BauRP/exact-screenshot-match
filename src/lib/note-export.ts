@@ -5,6 +5,7 @@
  */
 import {zip} from "fflate";
 import type {Note} from "./notes-store";
+import type {WaveShareControl} from "./note-transfer";
 import {loadImageFile} from "./image-files";
 import {paintInk} from "./wave-ink";
 import {directionForText} from "./wave-text-direction";
@@ -521,27 +522,39 @@ export function validateNoteExportBundle(notes:readonly Note[]):void{
 }
 /** Each note retains its existing format-specific export rules, including
  * concealed Tape handling. Prepare everything before opening Share. */
-export async function buildNoteExportBundle(notes:readonly Note[],format:NoteExportFormat):Promise<Exported>{
+export async function buildNoteExportBundle(notes:readonly Note[],format:NoteExportFormat,control?:WaveShareControl):Promise<Exported>{
+ control?.checkpoint();
  validateNoteExportBundle(notes);
  const files:Record<string,Uint8Array>={};
  let total=0;
  for(let i=0;i<notes.length;i++){
+  control?.checkpoint();
   const item=await buildNoteExport(notes[i],format);
+  control?.checkpoint();
   if(item.blob.size>EXPORT_BUNDLE_LIMIT-total)throw Error("Архив экспорта превышает 80 МБ");
   total+=item.blob.size;
   files[noteExportBundleEntryName(i,notes[i].title,format)]=new Uint8Array(await item.blob.arrayBuffer());
+  control?.checkpoint();
+  control?.onProgress?.(i+1,notes.length);
  }
+ control?.checkpoint();
  const packed=await new Promise<Uint8Array>((resolve,reject)=>zip(files,{level:0},(error,data)=>error?reject(error):resolve(data)));
+ control?.checkpoint();
  if(packed.byteLength>EXPORT_BUNDLE_LIMIT)throw Error("Архив экспорта превышает 80 МБ");
  return {blob:new Blob([packed.slice().buffer],{type:"application/zip"}),mime:"application/zip",name:"WaveNotes-"+Date.now()+".zip"};
 }
-export async function shareNoteExportBundle(notes:readonly Note[],format:NoteExportFormat):Promise<void>{
- await shareExported(await buildNoteExportBundle(notes,format),"Заметки Wave Notes");
+export async function shareNoteExportBundle(notes:readonly Note[],format:NoteExportFormat,control?:WaveShareControl):Promise<void>{
+ await shareExported(await buildNoteExportBundle(notes,format,control),"Заметки Wave Notes",control);
 }
-export async function shareNoteExport(note:Note,format:NoteExportFormat):Promise<void>{
- await shareExported(await buildNoteExport(note,format),note.title);
+export async function shareNoteExport(note:Note,format:NoteExportFormat,control?:WaveShareControl):Promise<void>{
+ control?.checkpoint();
+ const file=await buildNoteExport(note,format);
+ control?.checkpoint();
+ control?.onProgress?.(1,1);
+ await shareExported(file,note.title,control);
 }
-async function shareExported({blob,name,mime}:Exported,title:string):Promise<void>{
+async function shareExported({blob,name,mime}:Exported,title:string,control?:WaveShareControl):Promise<void>{
+  control?.checkpoint();
   const {Capacitor}=await import("@capacitor/core");
   if(Capacitor.isNativePlatform()&&Capacitor.getPlatform()==="android"){
     const [{Filesystem,Directory},{Share}]=await Promise.all([
@@ -553,10 +566,20 @@ async function shareExported({blob,name,mime}:Exported,title:string):Promise<voi
       reader.onload=()=>resolve(String(reader.result||"").split(",")[1]||"");
       reader.readAsDataURL(blob);
     });
+    control?.checkpoint();
     const output=await Filesystem.writeFile({directory:Directory.Cache,path:name,data:encoded});
-    await Share.share({title,url:output.uri,dialogTitle:"Экспорт Wave Notes"});
+    try{
+      control?.checkpoint();
+      control?.onHandoff?.();
+      await Share.share({title,url:output.uri,dialogTitle:"Экспорт Wave Notes"});
+    }catch(error){
+      await Filesystem.deleteFile({directory:Directory.Cache,path:name}).catch(()=>undefined);
+      throw error;
+    }
     return;
   }
+  control?.checkpoint();
+  control?.onHandoff?.();
   const url=URL.createObjectURL(blob);
   const a=document.createElement("a");a.href=url;a.download=name;a.type=mime;
   document.body.append(a);a.click();a.remove();

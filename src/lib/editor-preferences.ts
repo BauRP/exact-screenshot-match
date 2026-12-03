@@ -58,7 +58,7 @@ export function validToolbarOrder(input:unknown):EditorTool[]{
    ...TOOLBAR_TOOLS.map(tool=>tool.id).filter(id=>id!=="pageActions"&&!unique.includes(id)),
    "pageActions"];
 }
-export function moveToolbarTool(order:readonly EditorTool[],tool:EditorTool,direction:"up text direction мәтін бағыты"|"down"|"first"|"last"):EditorTool[]{
+export function moveToolbarTool(order:readonly EditorTool[],tool:EditorTool,direction:"up"|"down"|"first"|"last"):EditorTool[]{
  const next=validToolbarOrder(order),index=next.indexOf(tool);
  const target=direction==="first"?0:direction==="last"?next.length-2:index+(direction==="up"?-1:1);
  if(tool==="pageActions"||index<0||target<0||target>=next.length-1||target===index)return next;
@@ -170,7 +170,7 @@ export function toolbarToolMatches(tool:typeof TOOLBAR_TOOLS[number],query:strin
   pin:"закрепление булавка pin бекіту",
   paperMood:"фон цвет тема бумага background theme қағаз түсі",
   paperRule:"линейка клетка точки разлиновка grid lines ruling торкөз сызықтар",
-  direction:"rtl ltr арабский иврит направление справа налево",
+  direction:"rtl ltr арабский иврит направление справа налево text direction мәтін бағыты",
   formatting:"шрифт размер стиль формат текст bold italic underline font қаріп пішімдеу",
   pageActions:"страница лист перенос разрыв разделение page break бет парақ",
  };

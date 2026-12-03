@@ -50,3 +50,7 @@ assert.equal(TOOLBAR_TOOLS.filter(tool=>toolbarToolMatches(tool,"диктофо�
 
 for(const [query,id] of [["дыбыс жазу","audio"],["мазмұны","outline"],["істер тізімі","checklist"],["қағаз түсі","paperMood"],["торкөз","paperRule"],["мәтін бағыты","direction"],["қаріп","formatting"],["парақ","pageActions"],["бекіту","pin"]] as const)
  assert.ok(TOOLBAR_TOOLS.some(tool=>tool.id===id&&toolbarToolMatches(tool,query)),query);
+
+import {moveToolbarTool} from "../src/lib/editor-preferences";
+assert.equal(moveToolbarTool(validToolbarOrder(null),"drawing","up")[0],"drawing");
+assert.ok(TOOLBAR_TOOLS.some(tool=>tool.id==="direction"&&toolbarToolMatches(tool,"мәтін бағыты")));

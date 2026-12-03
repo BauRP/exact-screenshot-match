@@ -5,7 +5,7 @@ const home=readFileSync("src/routes/index.tsx","utf8");
 for(const marker of ["plainNoteText","noteHtmlDocument","docxBlob","[Content_Types].xml","_rels/.rels","word/document.xml","escapeXml","sanitizedBody","shareNoteExport","buildNoteExport","pngBlob","image/png","maxHeight=12000","canvas.toBlob","paintInk","loadExportImage","data-wave-image","data-wave-drawing","Directory.Cache","Share.share"]){
  assert.ok(exp.includes(marker),marker);
 }
-for(const marker of ['doExportSelected("txt")','doExportSelected("html")','doExportSelected("docx")','doExportSelected("png")','aria-label="Дополнительные действия с заметкой"','Экспорт в файл','setExportDialog','shareNoteExport(selectedNotes[0],format)']){
+for(const marker of ['doExportSelected("txt")','doExportSelected("html")','doExportSelected("docx")','doExportSelected("png")','aria-label="Дополнительные действия с заметкой"','Экспорт в файл','setExportDialog','shareNoteExport(sources[0],format,control)']){
  assert.ok(home.includes(marker),marker);
 }
 assert.ok(exp.includes("if(note.kind===\"pdf\")throw"),"PDF notes should not be incorrectly exported as text");
@@ -26,7 +26,7 @@ assert.throws(()=>validateNoteExportBundle([sample("a"),{...sample("b"),kind:"pd
 assert.throws(()=>validateNoteExportBundle([sample("a")]),/от 2 до 10/);
 assert.ok(exp.includes("await buildNoteExport(notes[i],format)"));
 assert.ok(exp.includes("EXPORT_BUNDLE_LIMIT-total"));
-assert.ok(home.includes("shareNoteExportBundle(selectedNotes,format)"));
+assert.ok(home.includes("shareNoteExportBundle(sources,format,control)"));
 
 assert.equal(noteExportBlockLabel(true,"  План работы  ",null),"План работы");
 assert.equal(noteExportBlockLabel(true,"   ","warning"),"Раздел");
@@ -51,3 +51,17 @@ assert.ok(exp.includes('traverse(part.node,pending)'));
 assert.ok(exp.includes('visit(part.node,pending)'));
 assert.ok(exp.includes('const hex=exportColorHex(v)'));
 assert.ok(exp.includes('xmlSafeExportText(s)'));
+
+import {buildNoteExportBundle} from "../src/lib/note-export";
+import {NoteCopyOperation} from "../src/lib/note-copy";
+{
+ const operation=new NoteCopyOperation();
+ operation.cancel();
+ await assert.rejects(buildNoteExportBundle([sample("a"),sample("b")],"txt",{checkpoint:()=>operation.checkpoint()}),/отменено/);
+ assert.ok(!operation.isPublished);
+}
+assert.ok(exp.includes("control?.onProgress?.(i+1,notes.length)"));
+assert.ok(exp.includes("control?.onHandoff?.();"));
+assert.ok(exp.includes("Filesystem.deleteFile({directory:Directory.Cache,path:name})"));
+assert.ok(home.includes('aria-label="Подготовка экспорта"'));
+assert.ok(home.includes("Отменить экспорт"));
