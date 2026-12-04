@@ -1,0 +1,75 @@
+/** Appearance choices are visual-only and separate from the text colour.
+ * Paper rulings may layer with pastel themes; choosing a solid palette colour
+ * automatically disables the pastel theme while preserving the paper ruling.
+ */
+import {noteCaretColor,validNotePaperColor} from "./note-caret-color";
+
+export type PaperMood="solid"|"mist"|"warm"|"sage"|"sky"|"lavender";
+export type PaperRule="plain"|"lined"|"grid"|"dots"|"margin"|"linedWide"|"gridFine"|"gridWide"|"linedFine"|"dotsFine"|"marginRight";
+export const PAPER_MOODS:{id:PaperMood;name:string;background:string;gradient:string}[]=[
+ {id:"solid",name:"Обычный цвет",background:"#FDE68A",gradient:""},
+ {id:"mist",name:"Мягкий туман",background:"#E8E6DD",gradient:"radial-gradient(ellipse at 45% 5%,rgba(255,255,255,.6),transparent 75%)"},
+ {id:"warm",name:"Тёплая бумага",background:"#EFE8DF",gradient:"linear-gradient(140deg,rgba(255,255,255,.18),rgba(204,187,165,.15))"},
+ {id:"sage",name:"Пастельный зелёный",background:"#DCE8E1",gradient:"radial-gradient(ellipse at 80% 20%,rgba(255,255,255,.45),transparent 70%)"},
+ {id:"sky",name:"Спокойный голубой",background:"#DCE6F3",gradient:"linear-gradient(150deg,rgba(255,255,255,.45),rgba(186,205,231,.15))"},
+ {id:"lavender",name:"Сиреневая бумага",background:"#E9E2F4",gradient:"radial-gradient(ellipse at 25% 0%,rgba(255,255,255,.48),transparent 75%)"},
+];
+export const PAPER_RULES:{id:PaperRule;name:string}[]=[
+ {id:"plain",name:"Чистый лист"},{id:"lined",name:"В линейку"},
+ {id:"grid",name:"В клетку"},{id:"dots",name:"В точку"},
+ {id:"margin",name:"Линейка с полем"},
+ {id:"linedWide",name:"Широкая линейка"},{id:"gridFine",name:"Мелкая клетка"},{id:"gridWide",name:"Крупная клетка"},
+ {id:"linedFine",name:"Узкая линейка"},{id:"dotsFine",name:"Мелкие точки"},
+ {id:"marginRight",name:"Линейка с правым полем"},
+];
+export const validPaperMood=(value:unknown):value is PaperMood=>PAPER_MOODS.some(m=>m.id===value);
+export const validPaperRule=(value:unknown):value is PaperRule=>PAPER_RULES.some(m=>m.id===value);
+/** Dark custom paper needs brighter ruling, without modifying stored styles. */
+export function paperAppearance(mood:PaperMood,rule:PaperRule,background?:string,backdrop?:string):{backgroundImage?:string;backgroundSize?:string}{
+ const active=PAPER_MOODS.find(m=>m.id===mood);
+ const theme=active?.gradient||"";
+ const paperColor=background||active?.background||"#FDE68A";
+ const dark=(backdrop===undefined?noteCaretColor(paperColor):noteCaretColor(paperColor,backdrop))==="#FFFFFF";
+ const line=dark?"rgba(226,232,240,.26)":"rgba(66,84,112,.15)";
+ const dot=dark?"rgba(226,232,240,.34)":"rgba(66,84,112,.22)";
+ const marginInk=dark?"rgba(251,113,133,.56)":"rgba(216,79,90,.3)";
+ const margin=`linear-gradient(to ${rule==="marginRight"?"left":"right"},transparent 0,transparent 35px,${marginInk} 35px,${marginInk} 37px,transparent 37px)`;
+ // One exact period per row (28/20/36 CSS px), rather than accumulating
+ // an extra pixel on every line. Grid spacing and notebook margins stay unchanged.
+ const ruled=(step:number)=>`repeating-linear-gradient(to bottom,transparent 0,transparent ${step-1}px,${line} ${step-1}px,${line} ${step}px)`;
+ const overlay=rule==="margin"||rule==="marginRight"
+  ? margin+","+ruled(28)
+  :rule==="lined"?ruled(28)
+  :rule==="linedFine"?ruled(20)
+  :rule==="linedWide"?ruled(36)
+  :rule==="grid"||rule==="gridFine"||rule==="gridWide"
+  ? `linear-gradient(to right,${line} 1px,transparent 1px),linear-gradient(to bottom,${line} 1px,transparent 1px)`
+  :rule==="dots"||rule==="dotsFine"?`radial-gradient(${dot} 1px,transparent 1.3px)`:"";
+ const layers=[overlay,theme].filter(Boolean);
+ // Keep each overlay on its own size. In particular the notebook margin
+ // must not repeat at the ruling interval, and the gradient is full-page.
+ const gridSize=rule==="gridFine"?"16px 16px":rule==="gridWide"?"36px 36px":"24px 24px";
+ const sizes=rule==="grid"||rule==="gridFine"||rule==="gridWide"?[gridSize,gridSize]:rule==="dots"||rule==="dotsFine"?[rule==="dotsFine"?"12px 12px":"20px 20px"]:
+  rule==="margin"||rule==="marginRight"?["auto","auto"]:rule==="lined"||rule==="linedWide"||rule==="linedFine"?["auto"]:[];
+ if(theme)sizes.push("auto");
+ return {backgroundImage:layers.length?layers.join(","):undefined,
+   backgroundSize:sizes.length?sizes.join(","):undefined};
+}
+
+/** Switching to a decorative mood must not forget a custom solid colour
+ * chosen earlier during the same editor session. No storage-schema change. */
+export function paperMoodBackground(mood:PaperMood,solidBackground:string):string{
+ if(mood==="solid")return solidBackground;
+ return PAPER_MOODS.find(item=>item.id===mood)?.background??solidBackground;
+}
+
+/** Old notes lack a remembered color. Keep their existing appearance and
+ * use the established background as a fallback, rather than inventing it. */
+export function rememberedSolidPaperColor(mood:PaperMood,background:string,saved:unknown):string{
+ return mood!=="solid"&&validNotePaperColor(saved)?saved:background;
+}
+/** Save a separate solid color only when needed. An old themed note saved
+ * unchanged acquires no new field and does not get a spurious edit timestamp. */
+export function solidPaperColorForSave(mood:PaperMood,background:string,solid:string):string|undefined{
+ return mood!=="solid"&&solid!==background&&validNotePaperColor(solid)?solid:undefined;
+}

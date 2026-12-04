@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import {editedPickerHex,colorPickerPoint} from "@/lib/note-appearance";
 import type React from "react";
 
 /** Curated tonal palette: neutrals, then muted → vivid tones per hue. */
@@ -20,10 +21,13 @@ export function ColorGrid({
   onChange: (c: string) => void;
 }) {
   const [hex, setHex] = useState(value.toUpperCase());
-  useEffect(() => setHex(value.toUpperCase()), [value]);
+  const hexDirty=useRef(false);
+  useEffect(() => {hexDirty.current=false;setHex(value.toUpperCase());}, [value]);
   const commitHex = (raw: string) => {
-    const v = raw.trim().replace(/^#?/, "#");
-    if (/^#[0-9a-fA-F]{6}$/.test(v)) onChange(v.toUpperCase());
+    const next=editedPickerHex(raw,hexDirty.current);
+    hexDirty.current=false;
+    if(next){setHex(next);onChange(next);}
+    else setHex(value.toUpperCase());
   };
   const [custom, setCustom] = useState(false);
   return (
@@ -70,9 +74,13 @@ export function ColorGrid({
         />
         <input
           value={hex}
-          onChange={(e) => setHex(e.target.value)}
-          onBlur={() => commitHex(hex)}
-          onKeyDown={(e) => e.key === "Enter" && commitHex(hex)}
+          onChange={(e) => {hexDirty.current=true;setHex(e.target.value);}}
+          onBlur={(e) => commitHex(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if(e.nativeEvent.isComposing||e.keyCode===229)return;
+            if(e.key==="Enter"){e.preventDefault();commitHex(e.currentTarget.value);}
+            if(e.key==="Escape"){e.preventDefault();hexDirty.current=false;setHex(value.toUpperCase());}
+          }}
           maxLength={7}
           spellCheck={false}
           className="h-8 min-w-0 flex-1 rounded-lg border border-border bg-secondary/40 px-2 font-mono text-xs uppercase outline-none focus:border-primary"
@@ -112,26 +120,46 @@ function HsvPicker({ value, onChange }: { value: string; onChange: (c: string) =
     setHsv(next);
     onChange(hsvToHex(...next));
   };
-  const drag = (el: HTMLElement, e: React.PointerEvent, apply: (x: number, y: number) => void) => {
-    e.preventDefault();
-    el.setPointerCapture(e.pointerId);
-    const move = (ev: PointerEvent | React.PointerEvent) => {
-      const r = el.getBoundingClientRect();
-      apply(
-        Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)),
-        Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height)),
-      );
-    };
-    move(e);
-    const up = () => {
-      el.removeEventListener("pointermove", move);
-      el.removeEventListener("pointerup", up);
-      el.removeEventListener("pointercancel", up);
-    };
-    el.addEventListener("pointermove", move);
-    el.addEventListener("pointerup", up);
-    el.addEventListener("pointercancel", up);
+  const gesture=useRef<{id:number;kind:"sv"|"hue";lastColor?:string}|null>(null);
+  const currentHsv=useRef(hsv);
+  currentHsv.current=hsv;
+  const updatePointer=(e:React.PointerEvent<HTMLDivElement>,kind:"sv"|"hue")=>{
+    const point=colorPickerPoint(e.clientX,e.clientY,e.currentTarget.getBoundingClientRect());
+    if(!point)return;
+    const [h,s,v]=currentHsv.current;
+    const next:[number,number,number]=kind==="sv"?[h,point[0],1-point[1]]:[Math.min(359.9,point[0]*360),s,v];
+    const color=hsvToHex(...next);
+    if(!gesture.current||gesture.current.lastColor===color)return;
+    gesture.current.lastColor=color;
+    currentHsv.current=next;
+    set(next);
   };
+  const pointerHandlers=(kind:"sv"|"hue")=>({
+    onPointerDown:(e:React.PointerEvent<HTMLDivElement>)=>{
+      if(gesture.current||!e.isPrimary||(e.pointerType==="mouse"&&e.button!==0))return;
+      e.preventDefault();
+      try{e.currentTarget.setPointerCapture(e.pointerId);}catch{return;}
+      gesture.current={id:e.pointerId,kind};
+      updatePointer(e,kind);
+    },
+    onPointerMove:(e:React.PointerEvent<HTMLDivElement>)=>{
+      if(gesture.current?.id!==e.pointerId||gesture.current.kind!==kind)return;
+      e.preventDefault();updatePointer(e,kind);
+    },
+    onPointerUp:(e:React.PointerEvent<HTMLDivElement>)=>{
+      if(gesture.current?.id!==e.pointerId||gesture.current.kind!==kind)return;
+      updatePointer(e,kind);gesture.current=null;
+      if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);
+    },
+    onPointerCancel:(e:React.PointerEvent<HTMLDivElement>)=>{
+      if(gesture.current?.id!==e.pointerId||gesture.current.kind!==kind)return;
+      gesture.current=null;
+      if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);
+    },
+    onLostPointerCapture:(e:React.PointerEvent<HTMLDivElement>)=>{
+      if(gesture.current?.id===e.pointerId&&gesture.current.kind===kind)gesture.current=null;
+    }
+  });
   const [h, s, v] = hsv;
   return (
     <div className="space-y-2 rounded-xl border border-border bg-secondary/30 p-2">
@@ -140,7 +168,7 @@ function HsvPicker({ value, onChange }: { value: string; onChange: (c: string) =
         style={{
           background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(${h} 100% 50%))`,
         }}
-        onPointerDown={(e) => drag(e.currentTarget, e, (x, y) => set([h, x, 1 - y]))}
+        {...pointerHandlers("sv")}
       >
         <span
           className="pointer-events-none absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-foreground shadow"
@@ -150,7 +178,7 @@ function HsvPicker({ value, onChange }: { value: string; onChange: (c: string) =
       <div
         className="relative h-4 w-full cursor-pointer touch-none rounded-full"
         style={{ background: "linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)" }}
-        onPointerDown={(e) => drag(e.currentTarget, e, (x) => set([Math.min(359.9, x * 360), s, v]))}
+        {...pointerHandlers("hue")}
       >
         <span
           className="pointer-events-none absolute top-1/2 h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-foreground shadow"

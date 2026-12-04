@@ -1,0 +1,60 @@
+/** Clamp playback controls to known, finite media duration. Never seek an
+ * unloaded recording or turn malformed metadata into a media exception. */
+export function boundedAudioPosition(requested:number,duration:number):number|null{
+ if(!Number.isFinite(requested)||!Number.isFinite(duration)||duration<=0)return null;
+ return Math.max(0,Math.min(duration,requested));
+}
+
+/** One active player per app. Set the owner before pausing the previous
+ * player: its asynchronous pause event must not release the new owner. */
+type AudioPlayer={pause():void};
+let activePlayer:AudioPlayer|null=null;
+export function claimAudioPlayback(player:AudioPlayer):void{
+ if(activePlayer===player)return;
+ const previous=activePlayer;activePlayer=player;
+ previous?.pause();
+}
+export function ownsAudioPlayback(player:AudioPlayer):boolean{return activePlayer===player;}
+export function releaseAudioPlayback(player:AudioPlayer):void{
+ if(activePlayer===player)activePlayer=null;
+}
+export function validAudioRate(rate:unknown):rate is number{
+ return typeof rate==="number"&&[0.75,1,1.25,1.5,2].includes(rate);
+}
+
+/** Media can report Infinity or NaN until metadata is available. Show an
+ * unambiguous time for long recordings and never render negative time. */
+export function formatAudioTime(seconds:number):string{
+ if(!Number.isFinite(seconds)||seconds<0)return "0:00";
+ const whole=Math.floor(seconds),hours=Math.floor(whole/3600),minutes=Math.floor(whole/60)%60,remainder=whole%60;
+ const two=(n:number)=>String(n).padStart(2,"0");
+ return hours?hours+":"+two(minutes)+":"+two(remainder):minutes+":"+two(remainder);
+}
+
+/** Monotonic clock for the live recording indicator; not file metadata. */
+export function elapsedRecordingSeconds(start:number,now:number):number{
+ if(!Number.isFinite(start)||!Number.isFinite(now)||now<start)return 0;
+ return Math.floor((now-start)/1000);
+}
+
+/** Resume a retried attachment only when its identity still matches.
+ * A retry must never seek into a newly selected or replaced recording. */
+export function retryAudioPosition(retry:{src:string;position:number}|null,src:string,duration:number):number|null{
+ if(!retry||retry.src!==src||retry.position<=0)return null;
+ return boundedAudioPosition(retry.position,duration);
+}
+
+/** A failed reload resets the visible progress to zero. Preserve the pending
+ * position for the same attachment, not a newly opened recording. */
+export function rememberAudioRetry(previous:{src:string;position:number}|null,src:string,position:number):{src:string;position:number}{
+ if(Number.isFinite(position)&&position>0)return {src,position};
+ if(previous?.src===src&&Number.isFinite(previous.position)&&previous.position>0)return previous;
+ return {src,position:0};
+}
+
+/** Media elements may retain the previous currentSrc during a replacement.
+ * A late event from that old source must not reset the new recording. */
+export function audioEventMatchesSource(media:Pick<HTMLMediaElement,"getAttribute"|"currentSrc"|"src">,expected:string,allowUnresolved=false):boolean{
+ return Boolean(expected)&&media.getAttribute("src")===expected&&
+  (media.currentSrc===media.src||(allowUnresolved&&!media.currentSrc));
+}
