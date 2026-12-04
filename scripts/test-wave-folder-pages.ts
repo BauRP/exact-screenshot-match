@@ -184,3 +184,20 @@ import {folderPageForNote} from "../src/lib/folder-note-pages";
   assert.equal(readRememberedFolderPage("local","manual",12),6);
  }finally{storage.getItem=read;storage.setItem=write;}
 }
+
+ // A deletion during a read outage covers unseen sort and page-size entries.
+{
+ const storage=window.localStorage,read=storage.getItem;
+ try{
+  values.set(FOLDER_PAGE_MEMORY_KEY,JSON.stringify([["remove-all\u0000manual\u000012",2]]));
+  assert.equal(readRememberedFolderPage("remove-all","manual",12),2);
+  storage.getItem=()=>{throw Error("read unavailable");};
+  forgetFolderPage("remove-all");
+  values.set(FOLDER_PAGE_MEMORY_KEY,JSON.stringify([["remove-all\u0000manual\u000012",2],["remove-all\u0000alpha\u000024",9],["keep-other\u0000manual\u000012",3]]));
+  storage.getItem=read;
+  assert.equal(readRememberedFolderPage("remove-all","alpha",24),1);
+  assert.equal(readRememberedFolderPage("keep-other","manual",12),3);
+  rememberFolderPage("keep-other","manual",12,3);
+  assert.ok(!values.get(FOLDER_PAGE_MEMORY_KEY)?.includes("remove-all"));
+ }finally{storage.getItem=read;}
+}

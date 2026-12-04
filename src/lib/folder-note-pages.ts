@@ -12,6 +12,7 @@ const PAGE_SIZE_STORAGE_KEY="wave.folder-page-size.v1";
 const FOLDER_PAGE_MEMORY_MAX=100;
 const rememberedPages=new Map<string,number>();
 const pendingPageChanges=new Map<string,number|null>();
+const pendingForgottenFolders=new Set<string>();
 let pageMemoryReadable=false;
 let sessionPageSize:FolderNotePageSize=12;
 let pendingPageSize=false;
@@ -33,6 +34,7 @@ function readFolderPageMemory():Map<string,number>{
    // Last occurrence wins both value and LRU ordering.
    result.delete(row[0]);result.set(row[0],row[1]);
   }
+  for(const key of result.keys())if(pendingForgottenFolders.has(key.split("\u0000")[0]))result.delete(key);
   for(const [key,value] of pendingPageChanges){
    result.delete(key);if(value!==null)result.set(key,value);
   }
@@ -48,15 +50,20 @@ function writeFolderPageMemory(entries:Map<string,number>):void{
  try{
   if(typeof window!=="undefined"&&pageMemoryReadable){
    window.localStorage.setItem(FOLDER_PAGE_MEMORY_KEY,JSON.stringify([...entries]));
-   pendingPageChanges.clear();
+   pendingPageChanges.clear();pendingForgottenFolders.clear();
   }
  }catch{/* Retain only the pending local changes for the next readable snapshot. */}
 }
 export function forgetFolderPage(folderId:string):void{
+ if(!folderId||folderId.length>128||folderId.includes("\u0000"))return;
  const next=readFolderPageMemory();
  const size=next.size;
- for(const key of next.keys())if(key.split("\u0000")[0]===folderId){next.delete(key);pendingPageChanges.set(key,null);}
- if(next.size!==size||pendingPageChanges.size)writeFolderPageMemory(next);
+ // Forget the entire folder even when its other sort/page-size entries
+ // cannot currently be read. New explicit remembers may follow the deletion.
+ for(const key of pendingPageChanges.keys())if(key.split("\u0000")[0]===folderId)pendingPageChanges.delete(key);
+ for(const key of next.keys())if(key.split("\u0000")[0]===folderId)next.delete(key);
+ if(!pageMemoryReadable||next.size!==size)pendingForgottenFolders.add(folderId);
+ if(pendingForgottenFolders.size||pendingPageChanges.size)writeFolderPageMemory(next);
 }
 function folderPageKey(folderId:string,sort:string,size:FolderNotePageSize):string|null{
  if(!folderId||folderId.length>128||folderId.includes("\u0000")||!sort||sort.length>48||sort.includes("\u0000"))return null;
@@ -73,7 +80,7 @@ export function rememberFolderPage(folderId:string,sort:string,size:FolderNotePa
   const next=readFolderPageMemory();
   // A repeated request for the most recent unchanged page does not
   // need another disk write; a failed prior write still gets retried.
-  if(!pendingPageChanges.size&&next.get(key)===normalized&&[...next.keys()].pop()===key)return normalized;
+  if(!pendingPageChanges.size&&!pendingForgottenFolders.size&&next.get(key)===normalized&&[...next.keys()].pop()===key)return normalized;
   next.delete(key);
   if(next.size>=FOLDER_PAGE_MEMORY_MAX)next.delete(next.keys().next().value!);
   next.set(key,normalized);
