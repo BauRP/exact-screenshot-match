@@ -32,8 +32,9 @@ export function moveWaveBlock(
   getPos: () => number | undefined,
   direction: "up" | "down",
 ): boolean {
-  if (!editor.isEditable || editor.isDestroyed) return false;
-  const position = getPos();
+  if (!editor.isEditable || editor.isDestroyed || (direction!=="up"&&direction!=="down")) return false;
+  let position:number|undefined;
+  try{position=getPos();}catch{return false;}
   if (typeof position !== "number" || !Number.isSafeInteger(position)) return false;
 
   const { state, view } = editor;
@@ -142,7 +143,7 @@ export function selectedWaveSiblingRange(editor:Editor):{from:number;to:number;s
 /** Move a contiguous multi-block selection without splitting rich nodes,
  * changing attachment IDs or rearranging top-level page boundaries. */
 export function moveSelectedWaveBlock(editor:Editor,direction:"up"|"down"):boolean{
- if(!editor.isEditable||editor.isDestroyed)return false;
+ if(!editor.isEditable||editor.isDestroyed||(direction!=="up"&&direction!=="down"))return false;
  const range=selectedWaveSiblingRange(editor);
  if(range&&range.end-range.start>1){
   const {state,view}=editor,{doc}=state;
@@ -179,7 +180,8 @@ export function moveSelectedWaveBlock(editor:Editor,direction:"up"|"down"):boole
  * attached to their original ProseMirror nodes. */
 export function liftWaveBlock(editor:Editor,getPos:()=>number|undefined):boolean{
  if(!editor.isEditable||editor.isDestroyed)return false;
- const pos=getPos();
+ let pos:number|undefined;
+ try{pos=getPos();}catch{return false;}
  if(typeof pos!=="number"||!Number.isSafeInteger(pos)||pos<0||pos>=editor.state.doc.content.size)return false;
  const $pos=editor.state.doc.resolve(pos),index=$pos.index();
  if(index>=$pos.parent.childCount||waveChildOffset($pos.parent,index)!==$pos.parentOffset)return false;
@@ -192,6 +194,7 @@ function liftWaveSiblingRange(editor:Editor,from:number,to:number):boolean{
  const {state,view}=editor,{doc,schema}=state;
  if(!Number.isSafeInteger(from)||!Number.isSafeInteger(to)||from<0||to<=from||to>doc.content.size)return false;
  const $from=doc.resolve(from),$to=doc.resolve(to),section=$from.parent;
+ if(insideCollapsedFold($from)||insideCollapsedFold($to))return false;
  if(section.type.name!=="waveFold"||$from.depth<1||$from.depth!==$to.depth||section!==$to.parent||$from.start()!==$to.start())return false;
  const first=$from.index(),last=$to.index();
  if(first>=last||waveChildOffset(section,first)!==$from.parentOffset||waveChildOffset(section,last)!==$to.parentOffset)return false;
