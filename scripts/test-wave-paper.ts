@@ -156,3 +156,11 @@ assert.ok(!colorGrid.includes('addEventListener("pointermove"'));
 for(const invalid of ["rgb(0\u00a00 0)","hsl(0\u20030% 0%)","\u00a0#ffffff","rgb(0\u000b0 0)"])
  assert.equal(validNotePaperColor(invalid),false,invalid);
 assert.equal(validNotePaperColor("rgb(0\t0 0)"),true);
+
+// ASCII line breaks are valid CSS separators, unlike Unicode whitespace.
+for(const [input,expected] of [["rgb(255\n255\n255)","#000000"],["hsl(0\n0%\n0%)","#FFFFFF"],["rgba(0,\r\n0,0,1)","#FFFFFF"],["hsla(0,\n0%,100%,1)","#000000"]] as const){
+ assert.equal(validNotePaperColor(input),true,input);
+ assert.equal(noteCaretColor(input),expected);
+}
+assert.equal(validNotePaperColor("rgb(2\n55 0 0)"),false);
+assert.equal(validNotePaperColor("hsl(0 0\n% 0%)"),false);

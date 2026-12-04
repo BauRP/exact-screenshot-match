@@ -32,7 +32,7 @@ function parsePaperColor(value:string):RGBA|undefined{
   const h=hex[1],full=h.length<=4?h.split("").map(c=>c+c).join(""):h;
   return [parseInt(full.slice(0,2),16),parseInt(full.slice(2,4),16),parseInt(full.slice(4,6),16),full.length===8?parseInt(full.slice(6,8),16)/255:1];
  }
- const hsl=/^hsla?\((.*)\)$/.exec(input);
+ const hsl=/^hsla?\(([\s\S]*)\)$/.exec(input);
  if(hsl){
   const parts=paperColorParts(hsl[1]);
   if(!parts)return undefined;
@@ -47,7 +47,7 @@ function parsePaperColor(value:string):RGBA|undefined{
   const channel=(n:number)=>{const k=(n+h/30)%12;return 255*(l-s*Math.min(l,1-l)*Math.max(-1,Math.min(k-3,9-k,1)));};
   return [channel(0),channel(8),channel(4),a];
  }
- const rgb=/^rgba?\((.*)\)$/.exec(input);
+ const rgb=/^rgba?\(([\s\S]*)\)$/.exec(input);
  if(!rgb)return undefined;
  const raw=paperColorParts(rgb[1]);
  if(!raw)return undefined;
