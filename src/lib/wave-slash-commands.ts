@@ -12,10 +12,10 @@ export function slashCommandAtCaret(textBefore:string):{query:string;length:numb
 }
 /** Search-only aliases for the already supported app languages. */
 const LOCAL_COMMAND_ALIASES:Readonly<Record<string,readonly string[]>>={
- checklist:["тапсырма","тізім","task"],
- checklist3:["үш тапсырма","three tasks"],
- checklist5:["бес тапсырма","five tasks"],
- checklist10:["он тапсырма","ten tasks"],
+ checklist:["тапсырма","тізім","task","to-do list","checkbox","құсбелгі"],
+ checklist3:["үш тапсырма","three tasks","3 tasks","3 тапсырма"],
+ checklist5:["бес тапсырма","five tasks","5 tasks","5 тапсырма"],
+ checklist10:["он тапсырма","ten tasks","10 tasks","10 тапсырма"],
  heading1:["бірінші тақырып","heading 1"],
  heading3:["үшінші тақырып","heading 3"],
  heading4:["төртінші тақырып","heading 4"],
@@ -31,19 +31,19 @@ const LOCAL_COMMAND_ALIASES:Readonly<Record<string,readonly string[]>>={
  tip:["кеңес","tip"],
  warning:["ескерту","warning"],
  info:["ақпарат","information"],
- fold:["бөлім","section"],
+ fold:["бөлім","section","collapsible section","жиналмалы бөлім"],
  foldnested:["ішкі бөлім","nested section"],
- gallery:["сурет","photo"],
+ gallery:["сурет","photo","gallery","image","фотогалерея"],
  camera:["фотосурет","camera"],
  drawing:["сурет салу","drawing"],
- tape:["жасырын жауап","hidden answer"],
+ tape:["жасырын жауап","hidden answer","hide answer","жауапты жасыру"],
  date:["күн","date"],
  separator:["бөлгіш","separator","horizontal rule"],
  page:["бет","парақ","page break","new page"],
- page3:["үш бет","үш парақ","three pages","3 pages"],
- page5:["бес бет","бес парақ","five pages","5 pages"],
+ page3:["үш бет","үш парақ","three pages","3 pages","3 бет","3 парақ"],
+ page5:["бес бет","бес парақ","five pages","5 pages","5 бет","5 парақ"],
 };
-const normalizeTerm=(value:string)=>value.normalize("NFKC").toLocaleLowerCase().replace(/ё/g,"е").replace(/[\s\p{Pd}]+/gu," ").trim();
+const normalizeTerm=(value:string)=>value.normalize("NFKC").toLowerCase().replace(/ё/g,"е").replace(/[\s\p{Pd}]+/gu," ").trim();
 export function matchingSlashCommands<T extends SlashCommand>(
  commands:readonly T[], query:string
 ):T[]{
@@ -54,7 +54,7 @@ export function matchingSlashCommands<T extends SlashCommand>(
  if(!phrase)return [...commands];
  const words=phrase.split(/\s+/);
  return commands.map((item,index)=>{
-  const fields=[item.label,item.id,...(item.keywords??[]),...(LOCAL_COMMAND_ALIASES[item.id]??[])].map(value=>normalizeTerm(value));
+  const fields=[item.label,item.id,...(item.keywords??[]),...(Object.prototype.hasOwnProperty.call(LOCAL_COMMAND_ALIASES,item.id)?LOCAL_COMMAND_ALIASES[item.id]:[])].map(value=>normalizeTerm(value));
   if(!words.every(word=>fields.some(field=>field.includes(word))))return null;
   const rank=fields.some(field=>field===phrase)?0:
    fields.some(field=>field.startsWith(phrase))?1:

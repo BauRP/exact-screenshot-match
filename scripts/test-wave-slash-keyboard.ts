@@ -178,3 +178,9 @@ assert.deepEqual(slashCommandAtCaret("/"+ligatureQuery),{query:ligatureQuery,len
 assert.deepEqual(matchingSlashCommands([{id:"ligature",label:"ffi".repeat(20)}],ligatureQuery).map(x=>x.id),["ligature"]);
 assert.equal(slashCommandAtCaret("/"+" ".repeat(41)),null);
 assert.deepEqual(matchingSlashCommands(list," ".repeat(41)),[]);
+
+ // Existing commands remain discoverable with common English/Kazakh wording and digits.
+ const additionalAliases=[{id:"checklist",label:"Список дел"},{id:"checklist3",label:"Три задачи"},{id:"checklist5",label:"Пять задач"},{id:"checklist10",label:"Десять задач"},{id:"fold",label:"Раздел"},{id:"gallery",label:"Фото"},{id:"tape",label:"Скрыть ответ"},{id:"page3",label:"Три страницы"},{id:"page5",label:"Пять страниц"}];
+ for(const [query,id] of [["checkbox","checklist"],["3 tasks","checklist3"],["5 тапсырма","checklist5"],["10 тапсырма","checklist10"],["collapsible section","fold"],["IMAGE","gallery"],["жауапты жасыру","tape"],["3 бет","page3"],["5 парақ","page5"]])
+  assert.equal(matchingSlashCommands(additionalAliases,query)[0]?.id,id,query);
+ assert.deepEqual(matchingSlashCommands([{id:"constructor",label:"Example"}],"example").map(x=>x.id),["constructor"]);

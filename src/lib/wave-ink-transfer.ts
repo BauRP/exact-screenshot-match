@@ -8,9 +8,11 @@ export function copyWaveInk(encoded:unknown,indices?:readonly number[]):number{
  if(!strokes.length)return 0;
  let chosen=strokes;
  if(indices!==undefined){
-  if(!indices.length||new Set(indices).size!==indices.length||
-     indices.some(i=>!Number.isSafeInteger(i)||i<0||i>=strokes.length))return 0;
-  const selected=new Set(indices);
+  if(!indices.length||indices.length>strokes.length)return 0;
+  const snapshot=Array.from(indices);
+  if(snapshot.length!==indices.length||new Set(snapshot).size!==snapshot.length||
+     snapshot.some(i=>!Number.isSafeInteger(i)||i<0||i>=strokes.length))return 0;
+  const selected=new Set(snapshot);
   chosen=strokes.filter((_,i)=>selected.has(i));
  }
  try{savedInk=serializeInk(chosen);return chosen.length;}catch{return 0;}

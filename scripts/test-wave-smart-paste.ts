@@ -181,3 +181,12 @@ const foldedFragment={
 assert.equal(clipboardDirection("auto","",null,clipboardVisibleText(foldedFragment)),"rtl");
 assert.equal(foldedFragment.textContent,"English hidden שלום");
 assert.ok(paste.includes('["UL","OL","LI","TABLE","THEAD","TBODY","TFOOT","TR","TD","TH","SECTION","ASIDE"].includes(tag)'));
+
+ // Preserve exactly representable opaque percentage colours, not rounded or mixed legacy values.
+ for(const [input,expected] of [
+  ["rgb(20%,40%,60%)","#336699"],["rgb(100% 0% 20% / 100%)","#ff0033"],
+  ["rgba(20%, 40%, 60%, 100%)","#336699"],["rgb(20% 102 60%)","#336699"],
+  ["rgb(10.0 20.0 30.0)","#0a141e"]
+ ])assert.equal(safeClipboardColor(input),expected,input);
+ for(const input of ["rgb(10%,20%,30%)","rgb(20%,102,60%)","rgb(20% 40% 60% / 99%)","rgb(10.1 20 30)","rgb(20%\u00a040% 60%)","rgb(101% 0% 0%)"])
+  assert.equal(safeClipboardColor(input),"",input);

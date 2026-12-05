@@ -45,13 +45,20 @@ export function safeClipboardColor(value:string):string{
  if(/^#[0-9a-f]{3}f$/.test(input))return "#"+input.slice(1,4).split("").map(ch=>ch+ch).join("");
  if(/^#[0-9a-f]{3}$/.test(input))
   return "#"+input.slice(1).split("").map(ch=>ch+ch).join("");
- const legacy=/^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*(1(?:\.0+)?))?\s*\)$/.exec(input);
- const modern=/^rgba?\(\s*(\d{1,3})\s+(\d{1,3})\s+(\d{1,3})(?:\s*\/\s*(1(?:\.0+)?|100%))?\s*\)$/.exec(input);
+ // Exact percentage channels can be represented without changing their
+ // colour. Reject fractional byte values instead of rounding them.
+ const channel=String.raw`(\d{1,3}(?:\.\d{1,6})?%?)`;
+ const alpha=String.raw`(1(?:\.0+)?|100(?:\.0+)?%)`;
+ const ws=String.raw`[\x20\t\r\n\f]`;
+ const legacy=new RegExp("^rgba?\\("+ws+"*"+channel+ws+"*,"+ws+"*"+channel+ws+"*,"+ws+"*"+channel+"(?:"+ws+"*,"+ws+"*"+alpha+")?"+ws+"*\\)$").exec(input);
+ const modern=new RegExp("^rgba?\\("+ws+"*"+channel+ws+"+"+channel+ws+"+"+channel+"(?:"+ws+"*/"+ws+"*"+alpha+")?"+ws+"*\\)$").exec(input);
  const rgb=legacy??modern;
  if(!rgb||(!input.startsWith("rgb(")&&!rgb[4]&&legacy))return "";
- const values=rgb.slice(1,4).map(Number);
- if(values.some(v=>v>255))return "";
- return "#"+values.map(v=>v.toString(16).padStart(2,"0")).join("");
+ const channels=rgb.slice(1,4);
+ if(legacy&&channels.some(v=>v.endsWith("%")!==channels[0].endsWith("%")))return "";
+ const values=channels.map(v=>v.endsWith("%")?Number(v.slice(0,-1))*255/100:Number(v));
+ if(values.some(v=>!Number.isFinite(v)||v<0||v>255||Math.abs(v-Math.round(v))>1e-9))return "";
+ return "#"+values.map(v=>Math.round(v).toString(16).padStart(2,"0")).join("");
 }
 
 
