@@ -1,7 +1,32 @@
 import type {Editor} from "@tiptap/react";
 import {topLevelPageRanges} from "./wave-page-actions";
 import {NodeSelection,TextSelection,type Transaction} from "@tiptap/pm/state";
-import type {Node as PMNode} from "@tiptap/pm/model";
+import type {Node as PMNode,ResolvedPos} from "@tiptap/pm/model";
+import type {Selection} from "@tiptap/pm/state";
+
+function visibleFoldDepth(at:ResolvedPos):number|null{
+ let count=0;
+ for(let depth=1;depth<=at.depth;depth++){
+  const node=at.node(depth);
+  if(node.type.name!=="waveFold")continue;
+  if(node.attrs.collapsed===true)return null;
+  count++;
+ }
+ return count;
+}
+/** Both insertion paths share the existing five-level limit. Never replace
+ * concealed content through a stale caret or a range crossing a closed fold. */
+export function canInsertWaveFold(selection:Selection,levels:1|2):boolean{
+ if(levels!==1&&levels!==2)return false;
+ const from=visibleFoldDepth(selection.$from),to=visibleFoldDepth(selection.$to);
+ if(from===null||to===null||Math.max(from,to)+levels>5)return false;
+ let visible=true;
+ if(!selection.empty)selection.$from.doc.nodesBetween(selection.from,selection.to,node=>{
+  if(!visible)return false;
+  if(node.type.name==="waveFold"&&node.attrs.collapsed===true){visible=false;return false;}
+ });
+ return visible;
+}
 /** Keep keyboard input outside newly hidden content. The outermost closed
  * section becomes the selection; expanding never changes visible selection. */
 function keepFoldSelectionVisible(tr:Transaction):void{
@@ -22,7 +47,7 @@ function dispatchFoldChange(editor:Editor,tr:Transaction):void{
 export function setLiveFoldAttributes(editor:Editor,pos:number,expected:PMNode,patch:{title?:string;collapsed?:boolean}):boolean{
  if(!editor.isEditable||editor.isDestroyed||!Number.isSafeInteger(pos)||pos<0||pos>=editor.state.doc.content.size)return false;
  const current=editor.state.doc.nodeAt(pos);
- if(current!==expected||current.type.name!=="waveFold")return false;
+ if(current!==expected||current.type.name!=="waveFold"||visibleFoldDepth(editor.state.doc.resolve(pos))===null)return false;
  const attrs={...current.attrs};
  if(typeof patch.title==="string"){const title=patch.title.trim().slice(0,100);if(!title)return false;attrs.title=title;}
  if(typeof patch.collapsed==="boolean")attrs.collapsed=patch.collapsed;
@@ -37,9 +62,8 @@ export function appendLiveFoldChild(editor:Editor,pos:number,expected:PMNode):bo
  const {state}=editor,current=state.doc.nodeAt(pos);
  if(current!==expected||current.type.name!=="waveFold")return false;
  const $at=state.doc.resolve(pos);
- let ancestors=0;
- for(let depth=1;depth<=$at.depth;depth++)if($at.node(depth).type.name==="waveFold")ancestors++;
- if(ancestors>=4)return false;
+ const ancestors=visibleFoldDepth($at);
+ if(ancestors===null||ancestors>=4)return false;
  const paragraph=state.schema.nodes.paragraph,fold=state.schema.nodes.waveFold;
  if(!paragraph||!fold||!current.canReplaceWith(current.childCount,current.childCount,fold))return false;
  const child=fold.createAndFill({title:"Вложенный раздел",collapsed:false},paragraph.create());

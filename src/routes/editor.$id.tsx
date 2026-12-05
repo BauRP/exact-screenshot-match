@@ -102,7 +102,7 @@ import { readEditorPreferences,saveEditorPreferences,toolbarPreset,toolbarVisibi
 import { WaveChecklistItem, type CheckShape } from "@/lib/wave-checklist";
 import {setAllChecklistItems,checklistCounts} from "@/lib/wave-checklist-batch";
 import {setSelectedChecklistShape,setSelectedTasksDone,continueSelectedListItem,insertEmptyListItems,insertUncheckedChecklistBefore,insertUncheckedChecklistAfter,insertUncheckedChecklistRowsAfter,insertUncheckedChecklistRowsBefore,continueSelectedChecklistRows,convertSelectedChecklistBlocks,convertSelectedListItemsToTasks,convertSelectedTasksToList,selectedSectionTaskCounts,setSelectedSectionTasksDone,currentPageTaskCounts,setCurrentPageTasksDone} from "@/lib/wave-checklist-actions";
-import {setAllFoldSections,setFoldSectionsToDepth,setCurrentPageFoldSections,setSelectedFoldSubsections,setSelectedFoldBranch,countFoldSections} from "@/lib/wave-section-batch";
+import {setAllFoldSections,setFoldSectionsToDepth,setCurrentPageFoldSections,setSelectedFoldSubsections,setSelectedFoldBranch,countFoldSections,canInsertWaveFold} from "@/lib/wave-section-batch";
 import {elapsedRecordingSeconds,formatAudioTime} from "@/lib/wave-audio-position";
 import { PAPER_MOODS,PAPER_RULES,paperAppearance,paperMoodBackground,rememberedSolidPaperColor,solidPaperColorForSave,type PaperMood,type PaperRule } from "@/lib/note-paper";
 import { WaveCallout, WaveFold, WaveTape, closeRevealedTape, type CalloutKind } from "@/lib/wave-blocks";
@@ -626,11 +626,8 @@ function EditorPage() {
     if((kind==="page3"||kind==="page5")&&($from.depth!==1||$from.parent.type.name!=="paragraph")){
       toast("Вставьте новые страницы из обычного абзаца вне раздела");return;
     }
-    if(kind==="foldnested"){
-      let enclosing=0;
-      for(let depth=1;depth<=$from.depth;depth++)
-        if($from.node(depth).type.name==="waveFold")enclosing++;
-      if(enclosing>3){toast("Не более пяти уровней вложенных разделов");return;}
+    if((kind==="fold"||kind==="foldnested")&&!canInsertWaveFold(editor.state.selection,kind==="fold"?1:2)){
+      toast("Выберите открытый раздел. Не более пяти уровней вложенных разделов");return;
     }
     const slashLength=fromSlash?(slashAtSelection(editor.state.selection)?.length??0):0;
     if(fromSlash&&!slashLength){setSlashText(null);return;}

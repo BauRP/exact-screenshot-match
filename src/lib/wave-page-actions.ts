@@ -960,6 +960,13 @@ function measuredParagraphBoundaries(text:string,allowed:(offset:number)=>boolea
   if(offset>firstText&&offset<lastText&&!/[\u00A0\u2007\u202F]$/u.test(match[0])&&
      !/^[\p{M}\u200D\uFE0E\uFE0F]/u.test(text.slice(offset)))boundaries.add(offset);
  }
+ // U+200B is an explicit Unicode line-break opportunity. Accept it
+ // between letters only, preserving the actual invisible character and
+ // still applying the same protected-span filter as ordinary spaces.
+ for(const match of text.matchAll(/\p{L}\u200B(?=\p{L})/gu)){
+  const offset=(match.index??0)+match[0].length;
+  if(offset>firstText&&offset<lastText)boundaries.add(offset);
+ }
  // East Asian scripts may wrap without spaces. Only allow adjacent CJK
  // letters or precomposed Hangul syllables, not decomposed Jamo, marks,
  // variation selectors, emoji or half of a UTF-16 surrogate pair.

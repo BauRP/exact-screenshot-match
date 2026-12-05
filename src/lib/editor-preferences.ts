@@ -181,7 +181,7 @@ export function matchesToolbarPreset(prefs:Pick<EditorPreferences,"hiddenToolbar
 }
 
 export function toolbarToolMatches(tool:typeof TOOLBAR_TOOLS[number],query:string):boolean{
- const norm=(value:string)=>value.normalize("NFKC").toLocaleLowerCase().replace(/ё/g,"е").trim();
+ const norm=(value:string)=>value.normalize("NFKC").toLowerCase().replace(/ё/g,"е").replace(/[\s\p{Pd}]+/gu," ").trim();
  const words=norm(query).slice(0,80).split(/\s+/).filter(Boolean);
  const aliases:Record<EditorTool,string>={
   audio:"звук запись диктофон аудио voice sound recording дыбыс дыбыс жазу микрофон",
@@ -190,14 +190,14 @@ export function toolbarToolMatches(tool:typeof TOOLBAR_TOOLS[number],query:strin
   gallery:"изображение картинка фотографии альбом image gallery суреттер галереясы",
   outline:"содержание заголовки структура outline contents мазмұны тақырыптар",
   search:"найти поиск find search іздеу",
-  checklist:"задачи чеклист галочки todo tasks checklist тапсырмалар істер тізімі",
+  checklist:"задачи чеклист чек лист галочки todo to do tasks checklist check list checkbox тапсырмалар істер тізімі құсбелгі",
   insert:"добавить вставка таблица цитата блок insert кірістіру дәйексөз",
   pin:"закрепление булавка pin бекіту",
   paperMood:"фон цвет тема бумага background theme қағаз түсі",
   paperRule:"линейка клетка точки разлиновка grid lines ruling торкөз сызықтар",
   direction:"rtl ltr арабский иврит направление справа налево text direction мәтін бағыты",
-  formatting:"шрифт размер стиль формат текст bold italic underline font қаріп пішімдеу",
-  pageActions:"страница лист перенос разрыв разделение page break бет парақ",
+  formatting:"шрифт размер стиль формат текст bold italic underline font text formatting text style қаріп пішімдеу",
+  pageActions:"страница лист перенос разрыв разделение page break page actions new page бет парақ жаңа бет",
  };
  const field=norm(tool.label+" "+tool.id+" "+aliases[tool.id]);
  return words.every(word=>field.includes(word));

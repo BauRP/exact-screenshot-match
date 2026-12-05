@@ -54,3 +54,7 @@ for(const [query,id] of [["дыбыс жазу","audio"],["мазмұны","outl
 import {moveToolbarTool} from "../src/lib/editor-preferences";
 assert.equal(moveToolbarTool(validToolbarOrder(null),"drawing","up")[0],"drawing");
 assert.ok(TOOLBAR_TOOLS.some(tool=>tool.id==="direction"&&toolbarToolMatches(tool,"мәтін бағыты")));
+
+ // Search common hyphenated and localized names for existing tools.
+ for(const [query,id] of [["to-do","checklist"],["чек-лист","checklist"],["check\u2011list","checklist"],["page\u2013break","pageActions"],["жаңа бет","pageActions"],["TEXT-FORMATTING","formatting"],["құсбелгі","checklist"]])
+  assert.ok(TOOLBAR_TOOLS.some(tool=>tool.id===id&&toolbarToolMatches(tool,query)),query);

@@ -1241,3 +1241,10 @@ assert.equal(measuredParagraphOffset("a \u0301b c",2,n=>n),null);
  assert.equal(st.doc.textContent,original.textContent);
  assert.equal(undo(st,tr=>{st=st.apply(tr);}),true);assert.ok(st.doc.eq(original));
 }
+
+ // Explicit zero-width word breaks can continue onto a page without inserting spaces.
+ assert.equal(measuredParagraphOffset("ภาษา\u200bไทย",100,n=>n),5);
+ assert.equal(measuredParagraphOffset("one\u200btwo",100,n=>n),4);
+ assert.equal(measuredParagraphOffset("one\u200btwo",100,n=>n,()=>false),null);
+ assert.equal(measuredParagraphOffset("a\u200b\u0301b",100,n=>n),null);
+ assert.equal(measuredParagraphOffset("a\u2060b",100,n=>n),null);

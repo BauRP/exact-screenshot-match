@@ -1,7 +1,7 @@
 import {strict as assert} from "node:assert";
 import {Schema} from "@tiptap/pm/model";
 import {EditorState,TextSelection,NodeSelection} from "@tiptap/pm/state";
-import {setFoldSectionsToDepth,setCurrentPageFoldSections,setSelectedFoldSubsections,appendLiveFoldChild,setLiveFoldAttributes,setAllFoldSections,selectLiveFold,setSelectedFoldBranch} from "../src/lib/wave-section-batch";
+import {setFoldSectionsToDepth,setCurrentPageFoldSections,setSelectedFoldSubsections,appendLiveFoldChild,setLiveFoldAttributes,setAllFoldSections,selectLiveFold,setSelectedFoldBranch,canInsertWaveFold} from "../src/lib/wave-section-batch";
 import {topLevelPageRanges} from "../src/lib/wave-page-actions";
 const schema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},waveFold:{group:"block",content:"block+",attrs:{collapsed:{default:false}}},wavePageBreak:{group:"block",atom:true},text:{group:"inline"}},marks:{}});
 const p=(v:string)=>schema.nodes.paragraph.create(null,schema.text(v));
@@ -121,3 +121,31 @@ assert.equal(branchState.doc.child(0).attrs.collapsed,false);
 assert.equal(branchState.doc.child(0).child(1).child(1).attrs.collapsed,false);
 assert.equal(branchState.doc.textContent,"rootchildleafunrelated");
 assert.equal(branchState.doc.check(),undefined);
+
+ // Single and paired insertion enforce the same maximum nesting depth.
+ for(let depth=0;depth<=5;depth++){
+  let block=p("insert here");
+  for(let i=0;i<depth;i++)block=fold([block]);
+  const doc=schema.nodes.doc.create(null,[block]);
+  const selection=TextSelection.create(doc,depth+1);
+  assert.equal(canInsertWaveFold(selection,1),depth<5);
+  assert.equal(canInsertWaveFold(selection,2),depth<4);
+ }
+ // A delayed event from a child hidden by its parent cannot mutate it.
+ const hiddenChild=fold([p("hidden")]);
+ const closedParent=schema.nodes.waveFold.create({collapsed:true},[hiddenChild]);
+ branchState=EditorState.create({schema,doc:schema.nodes.doc.create(null,[closedParent])});
+ const hidden=branchState.doc.nodeAt(1)!;
+ const beforeHidden=branchWrites;
+ assert.equal(setLiveFoldAttributes(branchEditor,1,hidden,{collapsed:true}),false);
+ assert.equal(appendLiveFoldChild(branchEditor,1,hidden),false);
+ assert.equal(canInsertWaveFold(TextSelection.create(branchState.doc,3),1),false);
+ assert.equal(branchWrites,beforeHidden);
+ assert.ok(branchState.doc.firstChild!.eq(closedParent));
+ const around=schema.nodes.doc.create(null,[p("before"),closedParent,p("after")]);
+ assert.equal(canInsertWaveFold(TextSelection.create(around,1,around.content.size-1),1),false);
+ // The visible header can still be opened normally.
+ assert.equal(setLiveFoldAttributes(branchEditor,0,branchState.doc.firstChild!,{collapsed:false}),true);
+ assert.equal(canInsertWaveFold(TextSelection.create(branchState.doc,3),2),true);
+ assert.equal(appendLiveFoldChild(branchEditor,1,branchState.doc.nodeAt(1)!),true);
+ branchState.doc.check();
