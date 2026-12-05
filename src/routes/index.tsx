@@ -51,8 +51,10 @@ import {
 import { Input } from "@/components/ui/input";
 import {Sheet,SheetContent,SheetHeader,SheetTitle} from "@/components/ui/sheet";
 import {noteCountsByFolder} from "@/lib/folder-tree-counts";
-import {folderNavigationRows,folderDisplayPath,folderNavigationQuery,parentFolderMoves,expandFolderBranch,revealFolderPath,collapseFolderBranch,readDrawerCollapsed,saveDrawerCollapsed,drawerFolderFocusTarget} from "@/lib/folder-navigation";
-import {folderPageForAnchor,folderPageForNote,selectFolderPage,folderSelectionSummary,retainFolderResultSelection,selectedFolderPages,paginateFolderNotes,readFolderNotePageSize,saveFolderNotePageSize,readRememberedFolderPage,rememberFolderPage,forgetFolderPage,clampRememberedFolderPage,FOLDER_NOTE_PAGE_SIZES,type FolderNotePageSize} from "@/lib/folder-note-pages";
+import {folderNavigationRows,folderDisplayPath,folderNavigationQuery,parentFolderMoves,expandFolderBranch,revealFolderPath,collapseFolderBranch,readDrawerCollapsed,saveDrawerCollapsed,drawerFolderFocusTarget,drawerFolderHorizontalAction} from "@/lib/folder-navigation";
+import {folderPageForAnchor,folderPageForNote,selectFolderPage,folderSelectionSummary,retainFolderResultSelection,selectedFolderPages,paginateFolderNotes,readFolderNotePageSize,saveFolderNotePageSize,readRememberedFolderPage,rememberFolderPage,forgetFolderPage,clampRememberedFolderPage,FOLDER_NOTE_PAGE_SIZES,folderPageKeyboardTarget,exactFolderPageNumber,type FolderNotePageSize} from "@/lib/folder-note-pages";
+import {normalizedCardColor} from "@/lib/note-appearance";
+import {noteCardColors} from "@/lib/note-caret-color";
 import {
   addFolder,
   deleteFolder,
@@ -361,7 +363,11 @@ function Index() {
   const applySelectedCardColor=(color:string)=>{
     if(copyBusy||transferBusy||!selectedNotes.length)return;
     try{
-      if(color&&!/^#[0-9a-f]{6}$/i.test(color))throw Error("Введите цвет в формате #RRGGBB");
+      if(color){
+        const normalized=normalizedCardColor(color);
+        if(!normalized)throw Error("Введите цвет в формате #RGB или #RRGGBB");
+        color=normalized;
+      }
       const expected=colorTarget.current;
       if(expected.length!==selectedNotes.length||expected.some(entry=>!selected.has(entry.id)))
         throw Error("Выбор заметок изменился. Откройте выбор цвета заново.");
@@ -1323,10 +1329,21 @@ function Index() {
                   onKeyDown={event=>{
                     if(event.ctrlKey||event.altKey||event.metaKey||event.shiftKey)return;
                     const key=event.key;
+                    if(event.nativeEvent.isComposing)return;
+                    if(key==="ArrowLeft"||key==="ArrowRight"){
+                      const action=drawerFolderHorizontalAction(drawerRows,drawerCollapsed,folder.id,key,drawerSearching);
+                      if(!action)return;
+                      event.preventDefault();event.stopPropagation();
+                      if(action.kind==="focus"){
+                        const button=drawerFolderButtons.current.get(action.id);
+                        if(button){button.focus();button.scrollIntoView({block:"nearest",inline:"nearest"});}
+                      }else setDrawerCollapsed(current=>{const next=new Set(current);if(action.kind==="expand")next.delete(action.id);else next.add(action.id);return next;});
+                      return;
+                    }
                     if(key!=="ArrowUp"&&key!=="ArrowDown"&&key!=="Home"&&key!=="End")return;
                     const target=drawerFolderFocusTarget(drawerRows,folder.id,key);
                     const button=target?drawerFolderButtons.current.get(target):undefined;
-                    if(button){event.preventDefault();event.stopPropagation();button.focus();}
+                    if(button){event.preventDefault();event.stopPropagation();button.focus();button.scrollIntoView({block:"nearest",inline:"nearest"});}
                   }}
                   title={path}
                   onClick={()=>{setActiveFolder(folder.id);setDrawerOpen(false);setDrawerQuery("");}}
@@ -1511,10 +1528,14 @@ function Index() {
             )}
           </div>
           <div className="flex items-center gap-2">
-            <input type="color" aria-label="Свой цвет карточки" value={/^#[0-9a-f]{6}$/i.test(customCardColor)?customCardColor:"#FDE68A"} onChange={event=>setCustomCardColor(event.target.value)} className="h-10 w-12 shrink-0"/>
-            <input aria-label="Код цвета карточки" value={customCardColor} maxLength={7} onChange={event=>setCustomCardColor(event.target.value)} className="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-2 text-xs"/>
-            <Button disabled={copyBusy||transferBusy||!selectedNotes.length||!/^#[0-9a-f]{6}$/i.test(customCardColor)} onClick={()=>applySelectedCardColor(customCardColor.toUpperCase())}>Применить</Button>
+            <input type="color" aria-label="Свой цвет карточки" value={normalizedCardColor(customCardColor)??"#FDE68A"} onChange={event=>setCustomCardColor(event.target.value)} className="h-10 w-12 shrink-0"/>
+            <input aria-label="Код цвета карточки" title="HEX: #RGB или #RRGGBB" value={customCardColor} maxLength={7} onChange={event=>setCustomCardColor(event.target.value)} className="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-2 text-xs"/>
+            <Button disabled={copyBusy||transferBusy||!selectedNotes.length||!normalizedCardColor(customCardColor)} onClick={()=>applySelectedCardColor(customCardColor.toUpperCase())}>Применить</Button>
           </div>
+          {normalizedCardColor(customCardColor)&&<div aria-label="Предпросмотр цвета карточки" className="rounded-xl border p-3 text-sm" style={{backgroundColor:normalizedCardColor(customCardColor)!,color:noteCardColors(normalizedCardColor(customCardColor)!).ink}}>
+            <span className="font-medium">Заголовок заметки</span>
+            <span className="block text-xs" style={{color:noteCardColors(normalizedCardColor(customCardColor)!).muted}}>Текст заметки</span>
+          </div>}
         </DialogContent>
       </Dialog>
       <Dialog open={Boolean(reminderTarget)} onOpenChange={open=>{if(!open)setReminderTarget(null);}}>
@@ -2032,7 +2053,12 @@ function FolderPageControls({page,pageCount,from,to,total,size,onPageChange,onSi
   size:FolderNotePageSize;
   onPageChange:(page:number)=>void;onSizeChange:(size:FolderNotePageSize)=>void;
 }){
- return <nav aria-label="Страницы раздела" className="my-3 rounded-xl border border-border bg-card/50 p-2">
+ return <nav aria-label="Страницы раздела" className="my-3 rounded-xl border border-border bg-card/50 p-2"
+   onKeyDown={event=>{
+     if(event.nativeEvent.isComposing||event.ctrlKey||event.altKey||event.metaKey||event.shiftKey||!(event.target instanceof HTMLButtonElement))return;
+     const next=folderPageKeyboardTarget(page,pageCount,event.key);
+     if(next!==null){event.preventDefault();event.stopPropagation();if(next!==page)onPageChange(next);}
+   }}>
    <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
      <span>Страница {page} из {pageCount} · {from}–{to} из {total}</span>
      <label className="flex shrink-0 items-center gap-1">
@@ -2053,15 +2079,17 @@ function FolderPageControls({page,pageCount,from,to,total,size,onPageChange,onSi
        aria-label="Следующая страница раздела" disabled={page>=pageCount} onClick={()=>onPageChange(page+1)}>›</button>
      <button type="button" className="min-h-10 min-w-10 rounded-lg border px-2 disabled:opacity-30"
        aria-label="Последняя страница раздела" disabled={page>=pageCount} onClick={()=>onPageChange(pageCount)}>»</button>
-      <input type="number" min={1} max={pageCount} step={1} defaultValue={page} key={page}
+      <input type="text" inputMode="numeric" pattern="[0-9]*" maxLength={String(pageCount).length} defaultValue={page} key={page}
         aria-label="Перейти на страницу раздела" title="Введите номер страницы и нажмите Enter"
         className="h-10 w-16 rounded-lg border border-border bg-background px-1 text-center text-xs"
         onKeyDown={event=>{
-          if(event.key==="Enter"){event.preventDefault();event.currentTarget.blur();}
+          if(event.nativeEvent.isComposing)return;
+          if(event.key==="Escape"){event.preventDefault();event.currentTarget.value=String(page);event.currentTarget.blur();}
+          else if(event.key==="Enter"){event.preventDefault();event.currentTarget.blur();}
         }}
         onBlur={event=>{
-          const next=Number(event.currentTarget.value);
-          if(Number.isSafeInteger(next)&&next>=1&&next<=pageCount){
+          const next=exactFolderPageNumber(event.currentTarget.value,pageCount);
+          if(next!==null&&Number.isSafeInteger(next)&&next>=1&&next<=pageCount){
             if(next!==page)onPageChange(next);
           }else event.currentTarget.value=String(page);
         }}/>

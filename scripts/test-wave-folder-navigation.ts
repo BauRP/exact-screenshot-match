@@ -204,3 +204,21 @@ assert.deepEqual(folderNavigationRows(folders,new Set(),"Работа／Прое
   assert.deepEqual(JSON.parse(stored).sort(),["local","remote"]);
  }finally{if(previous)Object.defineProperty(globalThis,"window",previous);else Reflect.deleteProperty(globalThis,"window");}
 }
+
+import {drawerFolderHorizontalAction} from "../src/lib/folder-navigation";
+{
+ const hidden=new Set(["a"]),visible=folderNavigationRows(folders,hidden);
+ assert.deepEqual(drawerFolderHorizontalAction(visible,hidden,"a","ArrowRight",false),{kind:"expand",id:"a"});
+ assert.deepEqual(drawerFolderHorizontalAction(visible,hidden,"a","ArrowLeft",false),{kind:"focus",id:"work"});
+ const opened=folderNavigationRows(folders);
+ assert.deepEqual(drawerFolderHorizontalAction(opened,new Set(),"a","ArrowRight",false),{kind:"focus",id:"b"});
+ assert.deepEqual(drawerFolderHorizontalAction(opened,new Set(),"a","ArrowLeft",false),{kind:"collapse",id:"a"});
+ assert.deepEqual(drawerFolderHorizontalAction(opened,new Set(),"b","ArrowLeft",false),{kind:"focus",id:"a"});
+ assert.equal(drawerFolderHorizontalAction(opened,new Set(),"b","ArrowRight",false),null);
+ const searched=folderNavigationRows(folders,hidden,"Android");
+ assert.deepEqual(drawerFolderHorizontalAction(searched,hidden,"a","ArrowRight",true),{kind:"focus",id:"b"});
+ assert.deepEqual(drawerFolderHorizontalAction(searched,hidden,"a","ArrowLeft",true),{kind:"focus",id:"work"});
+ assert.deepEqual([...hidden],["a"]);
+ assert.equal(drawerFolderHorizontalAction(visible,hidden,"missing","ArrowRight",false),null);
+ assert.ok(home.includes("drawerFolderHorizontalAction(drawerRows,drawerCollapsed,folder.id,key,drawerSearching)"));
+}

@@ -174,3 +174,19 @@ export function folderPageForNote<T extends {id:string}>(notes:readonly T[],id:s
  const index=notes.findIndex(note=>note.id===id);
  return index<0?null:Math.floor(index/validFolderNotePageSize(size))+1;
 }
+
+/** Page entry accepts a literal positive decimal number, never scientific
+ * notation or a fractional index. The current page stays unchanged on error. */
+export function exactFolderPageNumber(raw:string,pageCount:number):number|null{
+ if(!Number.isSafeInteger(pageCount)||pageCount<1||!/^\d{1,16}$/.test(raw))return null;
+ const value=Number(raw);
+ return Number.isSafeInteger(value)&&value>=1&&value<=pageCount?value:null;
+}
+export function folderPageKeyboardTarget(page:number,pageCount:number,key:string):number|null{
+ if(!Number.isSafeInteger(page)||!Number.isSafeInteger(pageCount)||page<1||page>pageCount)return null;
+ if(key==="PageUp")return Math.max(1,page-1);
+ if(key==="PageDown")return Math.min(pageCount,page+1);
+ if(key==="Home")return 1;
+ if(key==="End")return pageCount;
+ return null;
+}

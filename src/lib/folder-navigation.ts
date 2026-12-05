@@ -16,7 +16,7 @@ export function folderDisplayPath(folders:readonly Folder[],id:string):string{
  return folders.find(f=>f.id===id)?.name??id;
 }
 function normalizeFolderTerm(s:string):string{
- return s.normalize("NFKC").toLocaleLowerCase().replace(/ё/g,"е").replace(/\s+/g," ").trim();
+ return s.normalize("NFKC").toLowerCase().replace(/ё/g,"е").replace(/\s+/g," ").trim();
 }
 export function folderNavigationQuery(search:string):string{
  return normalizeFolderTerm(search.normalize("NFKC").replace(/[\\/]+/g," ")).slice(0,120).trim();
@@ -225,4 +225,26 @@ export function drawerFolderFocusTarget(rows:readonly Pick<FolderNavigationRow,"
  if(index<0||!rows.length||!["ArrowUp","ArrowDown","Home","End"].includes(key))return null;
  const next=key==="Home"?0:key==="End"?rows.length-1:key==="ArrowUp"?Math.max(0,index-1):Math.min(rows.length-1,index+1);
  return rows[next].folder.id;
+}
+
+/** Standard tree navigation: Right opens a branch or enters its first
+ * visible child; Left closes an open branch or goes to its visible parent.
+ * While searching, never change the persisted expansion state. */
+export function drawerFolderHorizontalAction(
+ rows:readonly FolderNavigationRow[],collapsed:ReadonlySet<string>,id:string,
+ key:"ArrowLeft"|"ArrowRight",searching:boolean
+):{kind:"focus"|"expand"|"collapse";id:string}|null{
+ const index=rows.findIndex(row=>row.folder.id===id);
+ if(index<0||(key!=="ArrowLeft"&&key!=="ArrowRight"))return null;
+ const row=rows[index];
+ const parent=folderParent(row.folder);
+ if(key==="ArrowRight"){
+  if(!row.hasChildren||id==="all")return null;
+  if(!searching&&collapsed.has(id))return {kind:"expand",id};
+  const child=rows[index+1];
+  return child&&folderParent(child.folder)===id&&child.folder.id!==id?{kind:"focus",id:child.folder.id}:null;
+ }
+ if(id==="all")return null;
+ if(row.hasChildren&&!searching&&!collapsed.has(id))return {kind:"collapse",id};
+ return parent!==id&&rows.some(item=>item.folder.id===parent)?{kind:"focus",id:parent}:null;
 }

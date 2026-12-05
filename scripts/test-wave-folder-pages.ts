@@ -201,3 +201,17 @@ import {folderPageForNote} from "../src/lib/folder-note-pages";
   assert.ok(!values.get(FOLDER_PAGE_MEMORY_KEY)?.includes("remove-all"));
  }finally{storage.getItem=read;}
 }
+
+import {exactFolderPageNumber,folderPageKeyboardTarget} from "../src/lib/folder-note-pages";
+assert.equal(exactFolderPageNumber("12",20),12);
+for(const raw of ["","0","1e1","2.5","-1","21"," 2","Infinity"])assert.equal(exactFolderPageNumber(raw,20),null);
+assert.equal(folderPageKeyboardTarget(2,5,"PageUp"),1);
+assert.equal(folderPageKeyboardTarget(2,5,"PageDown"),3);
+assert.equal(folderPageKeyboardTarget(2,5,"Home"),1);
+assert.equal(folderPageKeyboardTarget(2,5,"End"),5);
+assert.equal(folderPageKeyboardTarget(5,5,"PageDown"),5);
+assert.equal(folderPageKeyboardTarget(1,5,"PageUp"),1);
+assert.equal(folderPageKeyboardTarget(0,5,"PageDown"),null);
+assert.equal(folderPageKeyboardTarget(2,5,"ArrowLeft"),null);
+assert.ok(ui.includes("folderPageKeyboardTarget(page,pageCount,event.key)"));
+assert.ok(ui.includes("exactFolderPageNumber(event.currentTarget.value,pageCount)"));

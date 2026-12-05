@@ -22,3 +22,11 @@ export function colorPickerPoint(x:number,y:number,rect:Pick<DOMRect,"left"|"top
  if(![x,y,rect.left,rect.top,rect.width,rect.height].every(Number.isFinite)||rect.width<=0||rect.height<=0)return null;
  return [Math.min(1,Math.max(0,(x-rect.left)/rect.width)),Math.min(1,Math.max(0,(y-rect.top)/rect.height))];
 }
+
+/** Card colors keep their existing opaque six-digit stored format.
+ * Accept familiar short HEX notation without changing the note paper. */
+export function normalizedCardColor(raw:string):string|null{
+ const value=raw.trim().replace(/^#/,"").toUpperCase();
+ if(/^[0-9A-F]{3}$/.test(value))return "#"+Array.from(value,c=>c+c).join("");
+ return /^[0-9A-F]{6}$/.test(value)?"#"+value:null;
+}

@@ -33,3 +33,10 @@ for(const bg of ["#FFFFFF","#000000","#777777","#808080","#EF4444","#0EA5E9","#A
 }
 assert.deepEqual(noteCardColors("#FFFFFF"),{ink:"#18181B",muted:"#3F3F46"});
 assert.deepEqual(noteCardColors("#000000"),{ink:"#FFFFFF",muted:"#E5E7EB"});
+
+import {normalizedCardColor} from "../src/lib/note-appearance";
+for(const [input,expected] of [["#abc","#AABBCC"],["abc","#AABBCC"],["123456","#123456"],["#ff00aa","#FF00AA"],["#000","#000000"]])assert.equal(normalizedCardColor(input),expected);
+for(const input of ["","#abcd","#12345678","##abc","red","url(x)"])assert.equal(normalizedCardColor(input),null);
+assert.ok(h.includes("normalizedCardColor(color)"));
+assert.ok(h.includes('aria-label="Предпросмотр цвета карточки"'));
+assert.ok(h.includes("noteCardColors(normalizedCardColor(customCardColor)!)"));
