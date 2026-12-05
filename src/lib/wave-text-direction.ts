@@ -73,7 +73,25 @@ export type WaveDirectionScope="selection"|"document"|"page"|"section";
 export function setWaveTextDirection(editor:Editor,mode:WaveDirectionMode,scope:WaveDirectionScope="selection"):number{
  if(!editor.isEditable||editor.isDestroyed||!["ltr","rtl","auto"].includes(mode)||!["selection","document","page","section"].includes(scope))return 0;
  const {doc,selection}=editor.state;
+ if(editor.view.composing)return 0;
  const from=selection.from,to=selection.to;
+ // Explicit document/page/section operations retain their original scope.
+ // A selection-only action must not modify a concealed subtree between
+ // visible endpoints or react to a delayed caret in a collapsed section.
+ if(scope==="selection"){
+  for(const at of [selection.$from,selection.$to]){
+   for(let depth=1;depth<=at.depth;depth++){
+    const ancestor=at.node(depth);
+    if(ancestor.type.name==="waveFold"&&ancestor.attrs.collapsed===true)return 0;
+   }
+  }
+  let concealed=false;
+  if(from<to)doc.nodesBetween(from,to,node=>{
+   if(concealed)return false;
+   if(node.type.name==="waveFold"&&node.attrs.collapsed===true){concealed=true;return false;}
+  });
+  if(concealed)return 0;
+ }
  const changes:{pos:number;attrs:Record<string,unknown>}[]=[];
  const inspect=(node:PMNode,pos:number)=>{
   if(!node.isTextblock||!("textDirection" in node.attrs))return;

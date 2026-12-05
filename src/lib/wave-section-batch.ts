@@ -63,7 +63,8 @@ export function appendLiveFoldChild(editor:Editor,pos:number,expected:PMNode):bo
  if(current!==expected||current.type.name!=="waveFold")return false;
  const $at=state.doc.resolve(pos);
  const ancestors=visibleFoldDepth($at);
- if(ancestors===null||ancestors>=4)return false;
+ if(ancestors===null)return false;
+ if(ancestors>=4)return false;
  const paragraph=state.schema.nodes.paragraph,fold=state.schema.nodes.waveFold;
  if(!paragraph||!fold||!current.canReplaceWith(current.childCount,current.childCount,fold))return false;
  const child=fold.createAndFill({title:"Вложенный раздел",collapsed:false},paragraph.create());

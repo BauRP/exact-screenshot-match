@@ -101,3 +101,8 @@ assert.equal(imageWidthForDrag(328,100,97),328); // inward, never grow
 assert.equal(imageWidthForDrag(327,100,98,"right"),327);
 assert.equal(imageWidthForDrag(323.6,100,100),324);
 assert.equal(imageWidthForDrag(320,-Number.MAX_VALUE,Number.MAX_VALUE),320);
+
+ // Finite pointer coordinates can still overflow the doubled center drag.
+ assert.equal(imageWidthForDrag(320,0,Number.MAX_VALUE,"center"),320);
+ assert.equal(imageWidthForDrag(320,0,-Number.MAX_VALUE,"center"),320);
+ assert.equal(imageWidthForDrag(320,100,150,"center"),420);

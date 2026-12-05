@@ -316,3 +316,37 @@ import {history,undo} from "@tiptap/pm/history";
  assert.equal(visibleTextForDirection(visible),"English");
  assert.equal(visibleTextForDirection(foldedSchema.nodes.doc.create(null,[foldedSchema.nodes.waveFold.create({collapsed:false},[p("שלום")]),p("English")])),"שלוםEnglish");
 }
+
+ // Selection-only direction never edits a hidden section, and composition
+ // cannot be interrupted by a direction command. Explicit whole-note
+ // changes still include all paragraphs, as before.
+ {
+  const foldedSchema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*",attrs:{textDirection:{default:"ltr"}}},waveFold:{group:"block",content:"block+",attrs:{collapsed:{default:false}}},text:{group:"inline"}}});
+  const para=(value:string)=>foldedSchema.nodes.paragraph.create(null,foldedSchema.text(value));
+  const hidden=foldedSchema.nodes.waveFold.create({collapsed:true},[para("שלום")]);
+  const original=foldedSchema.nodes.doc.create(null,[para("مرحبا"),hidden,para("English")]);
+  let local=EditorState.create({schema:foldedSchema,doc:original});
+  let writes=0;
+  const editor={isEditable:true,isDestroyed:false,get state(){return local;},view:{composing:false,dispatch(tr:any){writes++;local=local.apply(tr);}}} as any;
+  const select=(from:number,to=from)=>{local=local.apply(local.tr.setSelection(TextSelection.create(local.doc,from,to)));};
+  select(original.child(0).nodeSize+2);
+  assert.equal(setWaveTextDirection(editor,"auto"),0);
+  assert.equal(setWaveTextDirection(editor,"rtl"),0);
+  select(1,original.content.size-1);
+  assert.equal(setWaveTextDirection(editor,"auto"),0);
+  assert.equal(setWaveTextDirection(editor,"rtl"),0);
+  select(1);
+  editor.view.composing=true;
+  assert.equal(setWaveTextDirection(editor,"rtl"),0);
+  assert.equal(setWaveTextDirection(editor,"rtl","document"),0);
+  assert.equal(writes,0);
+  assert.ok(local.doc.eq(original));
+  editor.view.composing=false;
+  assert.equal(setWaveTextDirection(editor,"auto"),1);
+  assert.equal(local.doc.child(0).attrs.textDirection,"rtl");
+  assert.equal(local.doc.child(1).firstChild!.attrs.textDirection,"ltr");
+  assert.equal(setWaveTextDirection(editor,"rtl","document"),2);
+  assert.equal(local.doc.child(1).firstChild!.attrs.textDirection,"rtl");
+  assert.equal(local.doc.textContent,original.textContent);
+  local.doc.check();
+ }

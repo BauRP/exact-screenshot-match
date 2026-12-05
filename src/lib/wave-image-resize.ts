@@ -10,6 +10,7 @@ export function imageWidthForDrag(width:number,startX:number,currentX:number,ali
  // Right-aligned photos keep their right edge fixed; centered photos
  // grow equally on both sides. Left-aligned photos keep their left edge.
  const change=delta*(align==="right"?-1:align==="center"?2:1);
+ if(!Number.isFinite(change))return base;
  // A 720px saved photo may be displayed at 300px on a phone. Shrinking
  // must start from the visible width, not require a 420px dead gesture.
  // An outward drag of a width already constrained by the viewport is a
