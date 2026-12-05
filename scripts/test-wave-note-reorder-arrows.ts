@@ -54,3 +54,18 @@ assert.ok(card.includes("if(pressPointer.current===e.pointerId)clearPress();"));
 assert.ok(card.includes("try{e.currentTarget.setPointerCapture(e.pointerId);}catch{return;}"));
 assert.ok(card.includes("if(!e.isPrimary||dragging.current!==null"));
 assert.ok(card.includes("try{navigator.vibrate?.(15);}catch"));
+
+import {selectedFolderReorderAnchor,folderPageForNote} from "../src/lib/folder-note-pages";
+{
+ const visible=Array.from({length:12},(_,index)=>make("note-"+index,"work"));
+ const selected=new Set(["note-23","note-11","note-4"]);
+ assert.equal(selectedFolderReorderAnchor(visible,selected),"note-4");
+ assert.equal(selectedFolderReorderAnchor(visible,new Set(["note-23"])),null);
+ assert.equal(selectedFolderReorderAnchor([],selected),null);
+ const moved=[...Array.from({length:12},(_,index)=>make("other-"+index,"work")),...visible];
+ assert.equal(folderPageForNote(moved,selectedFolderReorderAnchor(visible,selected)!,12),2);
+ assert.deepEqual([...selected],["note-23","note-11","note-4"]);
+ assert.ok(home.includes("searchOpen?null:selectedFolderReorderAnchor(pagedNotes.items,selected)"));
+ assert.ok(home.includes('reorderSelectedWithHistory(()=>moveSelectedNotesToEdge([...selected],"top")'));
+ assert.ok(home.includes('reorderSelectedWithHistory(()=>moveSelectedNotesByOne([...selected],"down")'));
+}

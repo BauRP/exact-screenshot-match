@@ -106,3 +106,10 @@ assert.equal(imageWidthForDrag(320,-Number.MAX_VALUE,Number.MAX_VALUE),320);
  assert.equal(imageWidthForDrag(320,0,Number.MAX_VALUE,"center"),320);
  assert.equal(imageWidthForDrag(320,0,-Number.MAX_VALUE,"center"),320);
  assert.equal(imageWidthForDrag(320,100,150,"center"),420);
+
+import {fitPhotoWidth} from "../src/lib/wave-image-resize";
+for(const [available,expected] of [[120,120],[323.9,323],[720,720],[1500,720]])assert.equal(fitPhotoWidth(available),expected);
+for(const invalid of [0,119.9,-1,Infinity,NaN])assert.equal(fitPhotoWidth(invalid),null);
+assert.ok(image.includes('min={120} max={720} step={1}'),"Slider must retain exact widths such as 323px");
+assert.ok(image.includes('aria-label="Подогнать фотографию по ширине листа"'));
+assert.ok(image.includes("fitPhotoWidth(photoBoxRef.current?.parentElement?.clientWidth??0)"));

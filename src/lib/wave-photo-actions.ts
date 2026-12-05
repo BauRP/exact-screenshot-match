@@ -1,6 +1,7 @@
 import type {Editor} from "@tiptap/react";
 import type {Node as PMNode} from "@tiptap/pm/model";
 import {NodeSelection} from "@tiptap/pm/state";
+import {closeHistory} from "@tiptap/pm/history";
 import {safeImageDescription} from "./wave-image-description";
 
 export type PhotoPatch={width:number}|{align:"left"|"center"|"right"}|{alt:string};
@@ -36,7 +37,7 @@ export function commitLivePhotoAttributes(editor:Editor,getPos:()=>number|undefi
  }else return false;
  if(live.attrs[key]!==expected.attrs[key])return false;
  if(live.attrs[key]===value)return true;
- const tr=state.tr.setNodeMarkup(pos,undefined,{...live.attrs,[key]:value});
+ const tr=closeHistory(state.tr).setNodeMarkup(pos,undefined,{...live.attrs,[key]:value});
  if(state.selection instanceof NodeSelection&&state.selection.from===pos)
   tr.setSelection(NodeSelection.create(tr.doc,pos));
  view.dispatch(tr);

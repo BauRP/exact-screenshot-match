@@ -52,7 +52,7 @@ import { Input } from "@/components/ui/input";
 import {Sheet,SheetContent,SheetHeader,SheetTitle} from "@/components/ui/sheet";
 import {noteCountsByFolder} from "@/lib/folder-tree-counts";
 import {folderNavigationRows,folderDisplayPath,folderNavigationQuery,parentFolderMoves,expandFolderBranch,revealFolderPath,collapseFolderBranch,readDrawerCollapsed,saveDrawerCollapsed,drawerFolderFocusTarget,drawerFolderHorizontalAction} from "@/lib/folder-navigation";
-import {folderPageForAnchor,folderPageForNote,selectFolderPage,folderSelectionSummary,retainFolderResultSelection,selectedFolderPages,paginateFolderNotes,readFolderNotePageSize,saveFolderNotePageSize,readRememberedFolderPage,rememberFolderPage,forgetFolderPage,clampRememberedFolderPage,FOLDER_NOTE_PAGE_SIZES,folderPageKeyboardTarget,exactFolderPageNumber,type FolderNotePageSize} from "@/lib/folder-note-pages";
+import {folderPageForAnchor,folderPageForNote,selectFolderPage,folderSelectionSummary,retainFolderResultSelection,selectedFolderPages,paginateFolderNotes,readFolderNotePageSize,saveFolderNotePageSize,readRememberedFolderPage,rememberFolderPage,forgetFolderPage,clampRememberedFolderPage,FOLDER_NOTE_PAGE_SIZES,folderPageKeyboardTarget,exactFolderPageNumber,selectedFolderReorderAnchor,type FolderNotePageSize} from "@/lib/folder-note-pages";
 import {normalizedCardColor} from "@/lib/note-appearance";
 import {noteCardColors} from "@/lib/note-caret-color";
 import {
@@ -424,6 +424,15 @@ function Index() {
     const count=change();
     if(count)showOrderHistory(message,captureNoteOrder(),before);
     return count;
+  };
+  const reorderSelectedWithHistory=(change:()=>boolean|number,message:string)=>{
+    const anchor=searchOpen?null:selectedFolderReorderAnchor(pagedNotes.items,selected);
+    if(anchor)movedCardPageRef.current={id:anchor,folder:activeFolder};
+    try{
+      const changed=reorderWithHistory(change,message);
+      if(!changed&&anchor)movedCardPageRef.current=null;
+      return changed;
+    }catch(error){if(anchor)movedCardPageRef.current=null;throw error;}
   };
   const parentMoves=parentFolderMoves(folders,selectedNotes);
   const pinnedSelectedCount=selectedNotes.filter(note=>note.pinned).length;
@@ -1005,16 +1014,16 @@ function Index() {
                       <DropdownMenuItem disabled={copyBusy||transferBusy||selectedNotes.every(note=>!note.pinned)} onClick={()=>{try{const count=cardWithHistory("pinned",false,()=>setSelectedNotesPinned([...selected],false),"Откреплено заметок: ");if(count)setSelected(new Set());}catch(error){toast.error(error instanceof Error?error.message:"Не удалось открепить заметки");}}} className="min-h-10 gap-2">
                         Открепить выбранные <span className="ml-auto text-xs text-muted-foreground">{pinnedSelectedCount}</span>
                       </DropdownMenuItem>
-                      <DropdownMenuItem onClick={()=>{try{const count=reorderWithHistory(()=>moveSelectedNotesToEdge([...selected],"top"),"Заметки перемещены вверх");if(count)setSelected(new Set());}catch(error){toast.error(error instanceof Error?error.message:"Не удалось изменить порядок");}}} className="min-h-10 gap-2">
+                      <DropdownMenuItem onClick={()=>{try{const count=reorderSelectedWithHistory(()=>moveSelectedNotesToEdge([...selected],"top"),"Заметки перемещены вверх");if(count)setSelected(new Set());}catch(error){toast.error(error instanceof Error?error.message:"Не удалось изменить порядок");}}} className="min-h-10 gap-2">
                         Выбранные в начало
                       </DropdownMenuItem>
-                      <DropdownMenuItem onClick={()=>{try{const count=reorderWithHistory(()=>moveSelectedNotesToEdge([...selected],"bottom"),"Заметки перемещены вниз");if(count)setSelected(new Set());}catch(error){toast.error(error instanceof Error?error.message:"Не удалось изменить порядок");}}} className="min-h-10 gap-2">
+                      <DropdownMenuItem onClick={()=>{try{const count=reorderSelectedWithHistory(()=>moveSelectedNotesToEdge([...selected],"bottom"),"Заметки перемещены вниз");if(count)setSelected(new Set());}catch(error){toast.error(error instanceof Error?error.message:"Не удалось изменить порядок");}}} className="min-h-10 gap-2">
                         Выбранные в конец
                       </DropdownMenuItem>
-                      <DropdownMenuItem onClick={()=>{try{const count=reorderWithHistory(()=>moveSelectedNotesByOne([...selected],"up"),"Заметки подняты");if(!count)toast("Выбранные заметки уже наверху");}catch(error){toast.error(error instanceof Error?error.message:"Не удалось поднять заметки");}}} className="min-h-10 gap-2">
+                      <DropdownMenuItem onClick={()=>{try{const count=reorderSelectedWithHistory(()=>moveSelectedNotesByOne([...selected],"up"),"Заметки подняты");if(!count)toast("Выбранные заметки уже наверху");}catch(error){toast.error(error instanceof Error?error.message:"Не удалось поднять заметки");}}} className="min-h-10 gap-2">
                         Выбранные на одну выше
                       </DropdownMenuItem>
-                      <DropdownMenuItem onClick={()=>{try{const count=reorderWithHistory(()=>moveSelectedNotesByOne([...selected],"down"),"Заметки опущены");if(!count)toast("Выбранные заметки уже внизу");}catch(error){toast.error(error instanceof Error?error.message:"Не удалось опустить заметки");}}} className="min-h-10 gap-2">
+                      <DropdownMenuItem onClick={()=>{try{const count=reorderSelectedWithHistory(()=>moveSelectedNotesByOne([...selected],"down"),"Заметки опущены");if(!count)toast("Выбранные заметки уже внизу");}catch(error){toast.error(error instanceof Error?error.message:"Не удалось опустить заметки");}}} className="min-h-10 gap-2">
                         Выбранные на одну ниже
                       </DropdownMenuItem>
                       <DropdownMenuItem disabled={copyBusy||transferBusy} onClick={()=>{colorTarget.current=selectedNotes.map(note=>({id:note.id,value:note.cardColor}));setCustomCardColor(selectedNotes[0]?.cardColor||"#FDE68A");setColorDialog(true);}} className="min-h-10 gap-2">

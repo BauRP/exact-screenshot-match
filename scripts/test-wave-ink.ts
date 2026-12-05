@@ -132,3 +132,29 @@ for(const damaged of ["\u00a0[]","[\uFEFF]","[]\u2028"]){
  assert.equal(pasteWaveInk(damaged),null);
 }
 assert.equal(isValidInkEncoding(" \t[\r\n] "),true);
+
+import {commitLivePhotoAttributes} from "../src/lib/wave-photo-actions";
+{
+ const schema=new Schema({nodes:{doc:{content:"block+"},waveDrawing:{group:"block",atom:true,attrs:{strokes:{default:"[]"}}},waveImage:{group:"block",atom:true,attrs:{imageId:{default:"A"},ink:{default:"[]"},width:{default:320},align:{default:"center"},alt:{default:"Фото"}}},text:{}}});
+ const photo=schema.nodes.waveImage.create({ink:ink1}),drawingNode=schema.nodes.waveDrawing.create({strokes:ink1});
+ const original=schema.nodes.doc.create(null,[photo,drawingNode]);
+ let state=EditorState.create({schema,doc:original,selection:NodeSelection.create(original,0),plugins:[history()]});
+ const fake={isEditable:true,isDestroyed:false,get state(){return state;},view:{dispatch(tr:any){state=state.apply(tr);}}} as any;
+ assert.equal(commitLivePhotoAttributes(fake,()=>0,photo,{width:323}),true);
+ assert.equal(commitLiveWaveInk(fake,()=>0,"waveImage",ink1,ink2,"A"),true);
+ assert.equal(commitLiveWaveInk(fake,()=>0,"waveImage",ink2,combined!,"A"),true);
+ assert.equal(state.doc.child(0).attrs.width,323);
+ const apply=(tr:any)=>{state=state.apply(tr);};
+ assert.equal(undo(state,apply),true);assert.equal(state.doc.child(0).attrs.ink,ink2);assert.equal(state.doc.child(0).attrs.width,323);
+ assert.equal(undo(state,apply),true);assert.equal(state.doc.child(0).attrs.ink,ink1);assert.equal(state.doc.child(0).attrs.width,323);
+ assert.equal(undo(state,apply),true);assert.ok(state.doc.eq(original));
+ assert.equal(redo(state,apply),true);assert.equal(state.doc.child(0).attrs.width,323);
+ assert.equal(redo(state,apply),true);assert.equal(state.doc.child(0).attrs.ink,ink2);
+ assert.equal(redo(state,apply),true);assert.equal(state.doc.child(0).attrs.ink,combined);
+ assert.ok(state.doc.child(1).eq(drawingNode));
+ const beforeDrawing=state.doc;
+ assert.equal(commitLiveWaveInk(fake,()=>photo.nodeSize,"waveDrawing",ink1,ink2),true);
+ assert.equal(commitLiveWaveInk(fake,()=>photo.nodeSize,"waveDrawing",ink2,combined!),true);
+ assert.equal(undo(state,apply),true);assert.equal(state.doc.child(1).attrs.strokes,ink2);
+ assert.equal(undo(state,apply),true);assert.ok(state.doc.eq(beforeDrawing));
+}

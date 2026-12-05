@@ -41,3 +41,10 @@ export function exactPhotoWidth(input:unknown):number|null{
  const n=Number(input.trim());
  return Number.isSafeInteger(n)&&n>=120&&n<=720?n:null;
 }
+
+/** Fit a photo to the currently available editor width, without changing
+ * its aspect ratio, bytes or the normalized coordinates of annotations. */
+export function fitPhotoWidth(available:number):number|null{
+ if(!Number.isFinite(available)||available<120)return null;
+ return Math.min(720,Math.floor(available));
+}

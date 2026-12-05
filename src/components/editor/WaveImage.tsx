@@ -4,7 +4,7 @@ import {useEffect,useRef,useState} from "react";
 import {loadImageFile} from "@/lib/image-files";
 import {WaveInkCanvas} from "@/components/editor/WaveInkCanvas";
 import {moveWaveBlock} from "@/lib/wave-block-motion";
-import {imageWidthForDrag,photoWidthPreset,exactPhotoWidth,PHOTO_WIDTH_PRESETS} from "@/lib/wave-image-resize";
+import {imageWidthForDrag,photoWidthPreset,exactPhotoWidth,fitPhotoWidth,PHOTO_WIDTH_PRESETS} from "@/lib/wave-image-resize";
 import {copyWaveInk,pasteWaveInk} from "@/lib/wave-ink-transfer";
 import {storedInkEncoding} from "@/lib/wave-ink";
 import {commitLiveWaveInk} from "@/lib/wave-ink-actions";
@@ -40,6 +40,7 @@ function ImageView({node,deleteNode,editor,getPos}:NodeViewProps){
  const [sliderPreview,setSliderPreview]=useState<number|null>(null);
  const sliderGesture=useRef<{pointerId:number;width:number;expected:PMNode}|null>(null);
  const shownWidth=sliderPreview??previewWidth??width;
+ const photoBoxRef=useRef<HTMLDivElement|null>(null);
  // A saved change (Undo, another toolbar action, or a replacement photo)
  // invalidates the previous gesture instead of overwriting the new state.
  useEffect(()=>{
@@ -60,7 +61,7 @@ function ImageView({node,deleteNode,editor,getPos}:NodeViewProps){
   return ()=>{disposed=true;if(url)URL.revokeObjectURL(url);};
  },[id,retry]);
  return <NodeViewWrapper data-image-id={id} className="wave-image-block my-3" contentEditable={false}>
-   <div className="w-full max-w-full" style={{width:shownWidth+"px",marginLeft:align==="right"?"auto":align==="center"?"auto":0,marginRight:align==="left"?"auto":align==="center"?"auto":0}}>
+   <div ref={photoBoxRef} className="w-full max-w-full" style={{width:shownWidth+"px",marginLeft:align==="right"?"auto":align==="center"?"auto":0,marginRight:align==="left"?"auto":align==="center"?"auto":0}}>
     {src?<div className="relative aspect-auto w-full overflow-hidden rounded-xl">
       <img src={src} alt={String(node.attrs.alt||"Фото в заметке")} draggable={false} className="block h-auto w-full"
         onError={()=>{setError(true);setSrc("");}} />
@@ -122,7 +123,7 @@ function ImageView({node,deleteNode,editor,getPos}:NodeViewProps){
       </div>}
     {editor.isEditable&&<div className="mt-2 flex flex-wrap items-center justify-between gap-2">
       <label className="flex items-center gap-2 text-xs text-muted-foreground">
-        Ширина <input type="range" min={120} max={720} step={20} value={sliderPreview??width}
+        Ширина <input type="range" min={120} max={720} step={1} value={sliderPreview??width}
           aria-label="Ширина фотографии"
           disabled={annotating||previewWidth!==null}
           onPointerDown={e=>{
@@ -193,6 +194,14 @@ function ImageView({node,deleteNode,editor,getPos}:NodeViewProps){
           onClick={()=>{if(!editor.isEditable||editor.isDestroyed||resizeStart.current||sliderGesture.current)return;
             const next=photoWidthPreset(preset.id);
             if(next!==null&&next!==width)commitPhoto({width:next});}}>{preset.label}</button>)}
+        <button type="button" aria-label="Подогнать фотографию по ширине листа" disabled={annotating||previewWidth!==null||sliderPreview!==null}
+          className="rounded-md border border-border px-2 py-1.5 text-xs disabled:opacity-40"
+          onClick={()=>{
+            if(!editor.isEditable||editor.isDestroyed||annotating||resizeStart.current||sliderGesture.current)return;
+            const next=fitPhotoWidth(photoBoxRef.current?.parentElement?.clientWidth??0);
+            if(next===null){setInkMessage("Недостаточно места для изменения ширины");return;}
+            if(next!==width)commitPhoto({width:next});
+          }}>По ширине листа</button>
       </div>
       <label className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
         <span className="shrink-0">Описание фото</span>

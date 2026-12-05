@@ -190,3 +190,9 @@ export function folderPageKeyboardTarget(page:number,pageCount:number,key:string
  if(key==="End")return pageCount;
  return null;
 }
+
+/** Follow a moved selected note that was actually visible before the
+ * group operation. Never jump to a hidden selection on another page. */
+export function selectedFolderReorderAnchor<T extends {id:string}>(visible:readonly T[],selected:ReadonlySet<string>):string|null{
+ return visible.find(note=>selected.has(note.id))?.id??null;
+}
