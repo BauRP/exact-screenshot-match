@@ -406,6 +406,14 @@ function renderQuotedRows(rows:readonly string[],depth=1):string|null{
 /** Offline, opt-in Markdown block detection for text-only clipboard content.
  * Recognizes document structure without evaluating markdown HTML, URLs or JS.
  * If the clipboard has no unambiguous block syntax, native text paste wins. */
+function glyphChecklistRow(line:string):{done:boolean;text:string}|null{
+ const match=/^ {0,3}([☐☑☒])[ \t]+(.+)$/.exec(line);
+ return match&&match[2].trim()?{done:match[1]!=="☐",text:match[2].trim()}:null;
+}
+function renderGlyphChecklist(row:{done:boolean;text:string}):string{
+ return '<div data-type="wave-check-item" data-done="'+String(row.done)+
+  '" data-shape="square"'+clipboardRtlAttribute(row.text)+'>'+safeMarkdownInline(row.text)+"</div>";
+}
 export function structuredMarkdownClipboardHtml(input:string):string{
  if(typeof input!=="string"||input.length>20_000)return "";
  const lines=input.replace(/\r\n?/g,"\n").split("\n");
@@ -414,7 +422,9 @@ export function structuredMarkdownClipboardHtml(input:string):string{
  // Ordinary one-line paragraphs and headings keep their old plain-paste path.
  if(lines.length===1){
   const line=lines[0];
-  const task=/^\s{0,3}[-*•]\s+\[([ xX])\]\s+(.+)$/.exec(line);
+  const glyph=glyphChecklistRow(line);
+  if(glyph)return renderGlyphChecklist(glyph);
+  const task=/^\s{0,3}[-*•–]\s+\[([ xX])\]\s+(.+)$/.exec(line);
   if(task&&task[2].trim())
    return '<div data-type="wave-check-item" data-done="'+
     (task[1].toLowerCase()==="x"?"true":"false")+
@@ -428,27 +438,36 @@ export function structuredMarkdownClipboardHtml(input:string):string{
   .replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
  const heading=/^\s{0,3}(#{1,6})\s+(.+?)\s*$/;
  const quote=quoteRow;
- const checkbox=/^\s{0,3}[-*•]\s+\[([ xX])\]\s+(.+)$/;
- const unordered=/^\s{0,3}[-*•]\s+(.+)$/;
+ const checkbox=/^\s{0,3}[-*•–]\s+\[([ xX])\]\s+(.+)$/;
+ const unordered=/^\s{0,3}[-*•–]\s+(.+)$/;
  const ordered=/^\s{0,3}(\d{1,5})[.)]\s+(.+)$/;
- const fence=/^\s{0,3}\x60{3}\s*[\w-]{0,20}\s*$/;
- let meaningful=0,html="",listType:"ul"|"ol"|null=null,expected=0;
+ const fence=/^ {0,3}(\x60{3,12}|~{3,12})[ \t]*[\w-]{0,20}[ \t]*$/;
+ let meaningful=0,html="",listType:"ul"|"ol"|null=null,expected=0,standaloneCode=false;
  const close=()=>{if(listType){html+="</"+listType+">";listType=null;}};
  for(let i=0;i<lines.length;i++){
   const line=lines[i],trimmed=line.trim();
-  if(fence.test(line)){
-   close();const code:string[]=[];
+  const opening=fence.exec(line);
+  if(opening){
+   close();const code:string[]=[],start=i;
    let closed=false;
-   for(i++;i<lines.length;i++){if(/^\s{0,3}\x60{3}\s*$/.test(lines[i])){closed=true;break;}code.push(lines[i]);}
+   for(i++;i<lines.length;i++){
+    const ending=/^ {0,3}(\x60{3,}|~{3,})[ \t]*$/.exec(lines[i]);
+    if(ending&&ending[1][0]===opening[1][0]&&ending[1].length>=opening[1].length){closed=true;break;}
+    code.push(lines[i]);
+   }
    if(!closed)return "";
+   standaloneCode=code.length>0&&lines.slice(0,start).every(row=>!row.trim())&&lines.slice(i+1).every(row=>!row.trim());
    html+="<pre><code>"+safe(code.join("\n"))+"</code></pre>";meaningful++;continue;
   }
   if(!trimmed){close();continue;}
   // Indented rows belong to a validated contiguous parent list. When an
   // empty line or an unsupported checklist separates them, do not silently
   // promote child rows to root-level items. Leave plain paste untouched.
-  if(/^ {2,}(?:[-*•–]|\d{1,5}[.)])\s+/.test(line)||
-     /^[ \t]*\t(?:[-*•–]|\d{1,5}[.)])\s+/.test(line))return "";
+  if(/^ {2,}(?:[-*•–☐☑☒]|\d{1,5}[.)])\s+/.test(line)||
+     /^[ \t]*\t(?:[-*•–☐☑☒]|\d{1,5}[.)])\s+/.test(line))return "";
+  const glyph=glyphChecklistRow(line);
+  if(glyph){close();html+=renderGlyphChecklist(glyph);meaningful++;continue;}
+  if(/^ {0,3}[☐☑☒][ \t]*$/.test(line))return "";
   const h=heading.exec(line),q=quote.exec(line),check=checkbox.exec(line),u=unordered.exec(line),o=ordered.exec(line);
   if(check){
    if(!check[2].trim())return "";
@@ -505,7 +524,7 @@ export function structuredMarkdownClipboardHtml(input:string):string{
   close();html+="<p"+clipboardRtlAttribute(line)+">"+safeMarkdownInline(line)+"</p>";
  }
  close();
- return meaningful>=2?html:"";
+ return meaningful>=2||standaloneCode?html:"";
 }
 
 /** Keep literal text literal, including blank lines, whitespace and markup.

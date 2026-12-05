@@ -118,3 +118,20 @@ assert.equal(structuredMarkdownClipboardHtml("> [!CAUTION]\n> **Careful**"),'<as
 assert.equal(structuredMarkdownClipboardHtml("> [!NOTE]\n> Intro\n> > [!TIP]\n> > Advice"),'<aside data-wave-callout="true" data-kind="info"><p>Intro</p><aside data-wave-callout="true" data-kind="tip"><p>Advice</p></aside></aside>');
 assert.equal(structuredMarkdownClipboardHtml("> > > > > > too deep"),"");
 assert.equal(structuredMarkdownClipboardHtml(">\n>"),"");
+
+ // Explicit standalone fenced code is editable rather than pasted with
+ // delimiter lines. A longer opening fence protects embedded shorter ones.
+ assert.equal(structuredMarkdownClipboardHtml("\x60\x60\x60js\n  <tag> & data\n\x60\x60\x60"),"<pre><code>  &lt;tag&gt; &amp; data</code></pre>");
+ assert.equal(structuredMarkdownClipboardHtml("~~~text\n- literal\n~~~"),"<pre><code>- literal</code></pre>");
+ assert.equal(structuredMarkdownClipboardHtml("\x60\x60\x60\x60\n\x60\x60\x60\ncontent\n\x60\x60\x60\x60"),"<pre><code>\x60\x60\x60\ncontent</code></pre>");
+ assert.equal(structuredMarkdownClipboardHtml("~~~\ncode\n\x60\x60\x60"),"");
+ assert.equal(structuredMarkdownClipboardHtml("\x60\x60\x60\x60\ncode\n\x60\x60\x60"),"");
+ // Unicode task markers from notes and documents map to real task rows.
+ assert.equal(structuredMarkdownClipboardHtml("☐ Next"),'<div data-type="wave-check-item" data-done="false" data-shape="square">Next</div>');
+ assert.equal(structuredMarkdownClipboardHtml("☑ **Done**"),'<div data-type="wave-check-item" data-done="true" data-shape="square"><strong>Done</strong></div>');
+ assert.equal(structuredMarkdownClipboardHtml("☒ שלום"),'<div data-type="wave-check-item" data-done="true" data-shape="square" dir="rtl">שלום</div>');
+ assert.ok(structuredMarkdownClipboardHtml("# Plan\n☑ Done\n☐ Next").includes('data-done="false"'));
+ assert.equal(structuredMarkdownClipboardHtml("# Plan\n  ☐ hidden"),"");
+ assert.equal(structuredMarkdownClipboardHtml("# Plan\n☑    "),"");
+ assert.equal(structuredMarkdownClipboardHtml("# Plan\n– first\n– second"),"<h1>Plan</h1><ul><li><p>first</p></li><li><p>second</p></li></ul>");
+ assert.ok(structuredMarkdownClipboardHtml("– [x] **Done**").includes('data-done="true"'));

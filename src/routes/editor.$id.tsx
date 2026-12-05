@@ -87,7 +87,7 @@ import {TextSelection} from "@tiptap/pm/state";
 import {captureWaveFormatSelection,resolveWaveFormatSelection,refreshWaveFormatSelection,selectedWaveTextStyle,type WaveFormatSelection} from "@/lib/wave-format-selection";
 import { useFolders, folderExists, type Folder } from "@/lib/folders-store";
 import {folderNavigationRows} from "@/lib/folder-navigation";
-import {matchingSlashCommands,nextSlashIndex,jumpSlashIndex,slashAtSelection,slashBlankPages,slashNestedSection} from "@/lib/wave-slash-commands";
+import {matchingSlashCommands,nextSlashIndex,jumpSlashIndex,slashAtSelection,slashBlankPages,slashNestedSection,confirmedSlashDeletion} from "@/lib/wave-slash-commands";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -606,7 +606,7 @@ function EditorPage() {
     requestAnimationFrame(()=>editor.view.dom.querySelector(".wave-find-current")?.scrollIntoView({block:"nearest"}));
   };
 
-  const insertWaveBlock=(kind:"quote"|"callout"|"fold"|"tape"|"date"|"separator"|"bullets"|"numbered"|"heading"|"heading1"|"heading3"|"heading4"|"heading5"|"heading6"|"paragraph"|"code"|"checklist"|"checklist3"|"checklist5"|"checklist10"|"page"|"page3"|"page5"|"gallery"|"camera"|"drawing"|"foldnested",callout:CalloutKind="important",fromSlash=false)=>{
+  const insertWaveBlock=(kind:"quote"|"callout"|"fold"|"tape"|"date"|"separator"|"bullets"|"numbered"|"heading"|"heading1"|"heading3"|"heading4"|"heading5"|"heading6"|"paragraph"|"code"|"checklist"|"checklist3"|"checklist5"|"checklist10"|"page"|"page3"|"page5"|"gallery"|"camera"|"drawing"|"audio"|"foldnested",callout:CalloutKind="important",fromSlash=false)=>{
     if(!editor||!editor.isEditable||editor.isDestroyed)return;
     // Do not consume a slash query if the command cannot apply. In
     // particular the Tape command needs a real text selection.
@@ -631,6 +631,22 @@ function EditorPage() {
     }
     const slashLength=fromSlash?(slashAtSelection(editor.state.selection)?.length??0):0;
     if(fromSlash&&!slashLength){setSlashText(null);return;}
+    // Permission may be denied or the caret may move while Android opens
+    // its dialog. Start the existing recorder first; consume the command
+    // only after success and only against the unchanged original selection.
+    if(kind==="audio"){
+      if(recording||startingAudioRef.current||recordingWriteRef.current||savingRef.current||discardingRef.current){
+        toast("Запись уже выполняется или сохраняется");return;
+      }
+      const original=editor.state.selection;
+      setSlashText(null);
+      void startRecording().then(started=>{
+        if(!started||!fromSlash||!imageSessionRef.current||editor.isDestroyed||!editor.isEditable||editor.view.composing)return;
+        const range=confirmedSlashDeletion(original,editor.state.selection);
+        if(range)editor.view.dispatch(editor.state.tr.delete(range.from,range.to));
+      });
+      return;
+    }
     let chain=editor.chain().focus();
     if(slashLength)chain=chain.deleteRange({from:$from.pos-slashLength,to:$from.pos});
     setSlashText(null);
@@ -697,6 +713,7 @@ function EditorPage() {
     {id:"gallery",label:"Фотография из галереи",icon:"▧",keywords:["фото","картинка","изображение","image"]},
     {id:"camera",label:"Сфотографировать",icon:"◉",keywords:["камера","снимок","фото"]},
     {id:"drawing",label:"Рисунок",icon:"✎",keywords:["рисовать","полотно","маркер"]},
+    {id:"audio",label:"Записать аудио",icon:"♪",keywords:["микрофон","диктофон","запись"]},
     {id:"tape",label:"Скрыть выбранный ответ",icon:"▰"},
     {id:"date",label:"Вставить дату",icon:"◷"},
     {id:"separator",label:"Разделитель",icon:"—"},
@@ -979,6 +996,7 @@ function EditorPage() {
         recordingWriteRef.current=new Promise<void>((resolve,reject)=>{settleRecordingRef.current={resolve,reject};});
         void recordingWriteRef.current.catch(()=>undefined);
         nativeRecordingRef.current=true;recordingStartedAt.current=performance.now();setRecording(true);
+        return true;
       } catch(err) {
         console.error("Native microphone start",err);
         if(imageSessionRef.current)alert(err instanceof Error?err.message:"Нет доступа к микрофону");
@@ -1024,6 +1042,7 @@ function EditorPage() {
         if(imageSessionRef.current){setRecording(false);toast.error("Запись прервана. Не удалось сохранить аудио.");}
       };
       rec.start();recorderRef.current=rec;recordingStartedAt.current=performance.now();setRecording(true);
+      return true;
     }catch(err){
       acquired?.getTracks().forEach(track=>track.stop());
       if(streamRef.current===acquired)streamRef.current=null;

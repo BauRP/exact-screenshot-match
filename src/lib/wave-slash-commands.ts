@@ -36,6 +36,7 @@ const LOCAL_COMMAND_ALIASES:Readonly<Record<string,readonly string[]>>={
  gallery:["сурет","photo","gallery","image","фотогалерея"],
  camera:["фотосурет","camera"],
  drawing:["сурет салу","drawing"],
+ audio:["аудио","микрофон","диктофон","звук","запись звука","record audio","voice recording","microphone","дыбыс жазу","дауыс жазу"],
  tape:["жасырын жауап","hidden answer","hide answer","жауапты жасыру"],
  date:["күн","date"],
  separator:["бөлгіш","separator","horizontal rule"],
@@ -122,4 +123,13 @@ export function slashAtSelection(selection:Selection):{query:string;length:numbe
   if(node.isText&&node.marks.some(mark=>mark.type.name==="waveTape"||mark.type.name==="link"||mark.type.spec.code||mark.type.name==="code"))protectedText=true;
  });
  return protectedText?null:result;
+}
+
+/** Asynchronous media permission must not consume a command from a
+ * different note, caret, edited document or protected range. */
+export function confirmedSlashDeletion(original:Selection,current:Selection):{from:number;to:number}|null{
+ if(original.$from.doc!==current.$from.doc||!original.eq(current))return null;
+ const expected=slashAtSelection(original),actual=slashAtSelection(current);
+ if(!expected||!actual||expected.query!==actual.query||expected.length!==actual.length)return null;
+ return {from:current.from-actual.length,to:current.from};
 }

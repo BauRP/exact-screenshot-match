@@ -1,6 +1,6 @@
 import {strict as assert} from "node:assert";
 import {readFileSync} from "node:fs";
-import {matchingSlashCommands,nextSlashIndex,jumpSlashIndex,slashCommandAtCaret,slashAtSelection} from "../src/lib/wave-slash-commands";
+import {matchingSlashCommands,nextSlashIndex,jumpSlashIndex,slashCommandAtCaret,slashAtSelection,confirmedSlashDeletion} from "../src/lib/wave-slash-commands";
 const list=[{id:"checklist",label:"Список дел"},{id:"heading",label:"Заголовок"},{id:"fold",label:"Сворачиваемый раздел"},{id:"date",label:"Дата"}];
 assert.deepEqual(matchingSlashCommands(list,"список").map(x=>x.id),["checklist"]);
 assert.deepEqual(matchingSlashCommands(list,"  ЗАГОЛОВОК  ").map(x=>x.id),["heading"]);
@@ -184,3 +184,24 @@ assert.deepEqual(matchingSlashCommands(list," ".repeat(41)),[]);
  for(const [query,id] of [["checkbox","checklist"],["3 tasks","checklist3"],["5 тапсырма","checklist5"],["10 тапсырма","checklist10"],["collapsible section","fold"],["IMAGE","gallery"],["жауапты жасыру","tape"],["3 бет","page3"],["5 парақ","page5"]])
   assert.equal(matchingSlashCommands(additionalAliases,query)[0]?.id,id,query);
  assert.deepEqual(matchingSlashCommands([{id:"constructor",label:"Example"}],"example").map(x=>x.id),["constructor"]);
+
+ // The existing recorder is also reachable through the insertion palette.
+ const audioChoice=[{id:"audio",label:"Записать аудио"}];
+ for(const query of ["диктофон","record audio","voice recording","дыбыс жазу","дауыс жазу"])
+  assert.equal(matchingSlashCommands(audioChoice,query)[0]?.id,"audio");
+ assert.ok(editor.includes('id:"audio",label:"Записать аудио"'));
+ assert.ok(editor.includes("void startRecording().then(started=>"));
+ assert.ok(editor.includes("confirmedSlashDeletion(original,editor.state.selection)"));
+ {
+  const schema=foldSlashSchema;
+  const para=(value:string)=>schema.nodes.paragraph.create(null,schema.text(value));
+  const doc=schema.nodes.doc.create(null,[para("note /audio")]);
+  const at=TextSelection.create(doc,12);
+  assert.deepEqual(confirmedSlashDeletion(at,at),{from:6,to:12});
+  assert.equal(confirmedSlashDeletion(at,TextSelection.create(doc,5)),null);
+  const different=schema.nodes.doc.create(null,[para("note /audio")]);
+  assert.equal(confirmedSlashDeletion(at,TextSelection.create(different,12)),null);
+  const folded=schema.nodes.doc.create(null,[schema.nodes.waveFold.create({collapsed:true},[para("/audio")])]);
+  const hidden=TextSelection.create(folded,8);
+  assert.equal(confirmedSlashDeletion(hidden,hidden),null);
+ }
