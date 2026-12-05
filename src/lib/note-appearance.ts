@@ -13,8 +13,7 @@ export function editorInk(isNew:boolean,saved?:string){
  * write the old colour into the document again. */
 export function editedPickerHex(raw:string,dirty:boolean):string|null{
  if(!dirty)return null;
- const value=raw.trim().replace(/^#?/,"#").toUpperCase();
- return /^#[0-9A-F]{6}$/.test(value)?value:null;
+ return normalizedCardColor(raw);
 }
 /** A hidden/removed picker may have a zero-size rectangle. Never send
  * NaN CSS or an invalid saved colour to the editor on a late pointer. */

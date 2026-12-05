@@ -202,3 +202,10 @@ export function toolbarToolMatches(tool:typeof TOOLBAR_TOOLS[number],query:strin
  const field=norm(tool.label+" "+tool.id+" "+aliases[tool.id]);
  return words.every(word=>field.includes(word));
 }
+
+/** Apply a visibility change to all matching tools without touching the
+ * layout order or unrelated hidden buttons. Empty matches are a no-op. */
+export function toolbarMatchingVisibilityPatch(hidden:readonly EditorTool[],query:string,visible:boolean):Pick<EditorPreferences,"hiddenToolbar">{
+ const current=validHiddenToolbar(hidden),matches=TOOLBAR_TOOLS.filter(tool=>toolbarToolMatches(tool,query)).map(tool=>tool.id);
+ return {hiddenToolbar:visible?current.filter(id=>!matches.includes(id)):validHiddenToolbar([...current,...matches])};
+}

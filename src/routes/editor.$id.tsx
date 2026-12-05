@@ -1463,6 +1463,9 @@ function EditorPage() {
             </PopoverTrigger>
             <PopoverContent align="start" className="w-56 rounded-xl p-2">
               <p className="px-2 py-1 text-xs font-semibold">Спокойное оформление</p>
+              <div aria-label="Предпросмотр оформления листа" className="mx-1 mb-2 min-h-16 rounded-lg border p-2 text-xs" style={{backgroundColor:canvasBg,...paperAppearance(paperMood,paperRule,canvasBg,paperBackdrop),color:noteCaretColor(canvasBg,paperBackdrop)}}>
+                <span className="font-semibold">Заголовок</span><span className="block">Пример текста <span aria-hidden="true" style={{borderLeft:"2px solid currentColor"}}>&nbsp;</span></span>
+              </div>
               {PAPER_MOODS.map(mood=><button type="button" key={mood.id}
                 aria-pressed={paperMood===mood.id} onClick={()=>handlePaperMood(mood.id)}
                 className={`flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-secondary ${paperMood===mood.id?"text-primary":""}`}>
@@ -1479,6 +1482,8 @@ function EditorPage() {
             </PopoverTrigger>
             <PopoverContent align="start" className="w-56 rounded-xl p-2">
               <p className="px-2 py-1 text-xs font-semibold">Разметка листа</p>
+              <div aria-label="Предпросмотр разметки листа" className="mx-1 mb-2 h-[84px] rounded-lg border" style={{backgroundColor:canvasBg,...paperAppearance(paperMood,paperRule,canvasBg,paperBackdrop)}}/>
+              <p className="px-2 pb-1 text-[10px] text-muted-foreground">Текущая разметка: {PAPER_RULES.find(rule=>rule.id===paperRule)?.name}</p>
               <div className="max-h-[min(55vh,360px)] overflow-y-auto">
               {PAPER_RULES.map(rule=><button type="button" key={rule.id} onClick={()=>setPaperRule(rule.id)} aria-pressed={paperRule===rule.id}
                 className={`flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-secondary ${paperRule===rule.id?"text-primary":""}`}>

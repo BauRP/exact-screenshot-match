@@ -164,3 +164,12 @@ for(const [input,expected] of [["rgb(255\n255\n255)","#000000"],["hsl(0\n0%\n0%)
 }
 assert.equal(validNotePaperColor("rgb(2\n55 0 0)"),false);
 assert.equal(validNotePaperColor("hsl(0 0\n% 0%)"),false);
+
+ // Shared custom picker accepts short opaque hex without changing saved
+ // storage format or applying values on an untouched field.
+ assert.equal(editedPickerHex("#abc",true),"#AABBCC");
+ assert.equal(editedPickerHex("123",true),"#112233");
+ assert.equal(editedPickerHex("#abc",false),null);
+ assert.equal(editedPickerHex("#abcd",true),null);
+ assert.ok(e.includes('aria-label="Предпросмотр оформления листа"'));
+ assert.ok(e.includes('aria-label="Предпросмотр разметки листа"'));

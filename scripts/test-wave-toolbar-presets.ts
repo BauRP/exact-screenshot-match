@@ -58,3 +58,12 @@ assert.ok(TOOLBAR_TOOLS.some(tool=>tool.id==="direction"&&toolbarToolMatches(too
  // Search common hyphenated and localized names for existing tools.
  for(const [query,id] of [["to-do","checklist"],["чек-лист","checklist"],["check\u2011list","checklist"],["page\u2013break","pageActions"],["жаңа бет","pageActions"],["TEXT-FORMATTING","formatting"],["құсбелгі","checklist"]])
   assert.ok(TOOLBAR_TOOLS.some(tool=>tool.id===id&&toolbarToolMatches(tool,query)),query);
+
+import {toolbarMatchingVisibilityPatch} from "../src/lib/editor-preferences";
+assert.deepEqual(toolbarMatchingVisibilityPatch(["audio","paperMood"],"диктофон",true),{hiddenToolbar:["paperMood"]});
+assert.deepEqual(toolbarMatchingVisibilityPatch(["paperMood"],"диктофон",false),{hiddenToolbar:["paperMood","audio"]});
+assert.deepEqual(toolbarMatchingVisibilityPatch(["camera"],"no-such-tool",false),{hiddenToolbar:["camera"]});
+assert.deepEqual(toolbarMatchingVisibilityPatch(["audio"],"",true),{hiddenToolbar:[]});
+assert.equal(toolbarMatchingVisibilityPatch([],"",false).hiddenToolbar.length,TOOLBAR_TOOLS.length);
+assert.ok(settings.includes("toolbarMatchingVisibilityPatch(latest.hiddenToolbar,toolbarQuery,true)"));
+assert.ok(settings.includes("toolbarMatchingVisibilityPatch(latest.hiddenToolbar,toolbarQuery,false)"));

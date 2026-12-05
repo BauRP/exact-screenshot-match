@@ -42,7 +42,7 @@ import {
   biometricAvailability,
 } from "@/lib/app-lock";
 import { pinIsValid } from "@/lib/pin-security";
-import { readEditorPreferences,saveEditorPreferences,TOOLBAR_TOOLS,moveToolbarTool,moveToolbarToolToPosition,toolbarPreset,toolbarVisibilityPatch,matchesToolbarPreset,toolbarToolMatches,SPELLCHECK_LANGUAGES,validSpellcheckLanguage,EDITOR_PREFS_CHANGED } from "@/lib/editor-preferences";
+import { readEditorPreferences,saveEditorPreferences,TOOLBAR_TOOLS,moveToolbarTool,moveToolbarToolToPosition,toolbarPreset,toolbarVisibilityPatch,matchesToolbarPreset,toolbarToolMatches,toolbarMatchingVisibilityPatch,SPELLCHECK_LANGUAGES,validSpellcheckLanguage,EDITOR_PREFS_CHANGED } from "@/lib/editor-preferences";
 
 export const Route = createFileRoute("/settings")({
   head: () => ({ meta: [
@@ -464,6 +464,11 @@ function SettingsPage() {
               onChange={event=>setToolbarQuery(event.target.value)} maxLength={80}
               placeholder="Поиск инструмента" className="mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 text-xs"/>
             {toolbarQuery&&!TOOLBAR_TOOLS.some(tool=>toolbarToolMatches(tool,toolbarQuery))&&<p className="mt-2 text-xs text-muted-foreground">Инструмент не найден</p>}
+            {toolbarQuery.trim()&&TOOLBAR_TOOLS.some(tool=>toolbarToolMatches(tool,toolbarQuery))&&<div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+              <span className="text-muted-foreground">Найдено: {TOOLBAR_TOOLS.filter(tool=>toolbarToolMatches(tool,toolbarQuery)).length}</span>
+              <button type="button" className="rounded-lg border px-3 py-2" onClick={()=>changePref(latest=>toolbarMatchingVisibilityPatch(latest.hiddenToolbar,toolbarQuery,true))}>Показать найденные</button>
+              <button type="button" className="rounded-lg border px-3 py-2" onClick={()=>changePref(latest=>toolbarMatchingVisibilityPatch(latest.hiddenToolbar,toolbarQuery,false))}>Скрыть найденные</button>
+            </div>}
             <div className="mt-3 grid grid-cols-2 gap-2">
               {TOOLBAR_TOOLS.map(tool=>toolbarToolMatches(tool,toolbarQuery)&&<div key={tool.id} className="flex items-center justify-between gap-2 rounded-xl border border-border p-2">
                 <span className="text-xs">{tool.label}</span>
