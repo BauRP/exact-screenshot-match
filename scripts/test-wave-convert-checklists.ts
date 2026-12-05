@@ -8,6 +8,7 @@ const schema=new Schema({nodes:{
  doc:{content:"block+"},paragraph:{group:"block",content:"inline*",attrs:{textDirection:{default:"ltr"}}},
  waveChecklistItem:{group:"block",content:"inline*",attrs:{shape:{default:"square"},done:{default:false},textDirection:{default:"ltr"}}},
  waveCallout:{group:"block",content:"block+"},blockquote:{group:"block",content:"block+"},
+ waveFold:{group:"block",content:"block+",attrs:{collapsed:{default:false}}},
  bulletList:{group:"block",content:"listItem+"},orderedList:{group:"block",content:"listItem+",attrs:{start:{default:1}}},
  listItem:{content:"paragraph block*"},
  wavePageBreak:{group:"block",atom:true},
@@ -22,7 +23,7 @@ let state=EditorState.create({schema,doc:schema.nodes.doc.create(null,[
 ])});
 let edits=0;
 const mock={isEditable:true,isDestroyed:false,get state(){return state;},
- view:{dispatch(tr:any){edits++;state=state.apply(tr)}}} as any;
+ view:{composing:false,dispatch(tr:any){edits++;state=state.apply(tr)}}} as any;
 const positions=()=>{let at=0;return Array.from({length:state.doc.childCount},(_,i)=>{
  const result=at;at+=state.doc.child(i).nodeSize;return result;});};
 function select(from:number,to:number=from){state=state.apply(state.tr.setSelection(TextSelection.create(state.doc,from,to)));}
@@ -181,3 +182,36 @@ for(const kind of ["bulletList","orderedList"] as const){
 }
 assert.ok(ui.includes('insertEmptyListItems(editor,quickTaskCount,"after")'));
 assert.ok(ui.includes('insertEmptyListItems(editor,quickTaskCount,"before")'));
+
+ // Explicit conversions must not change a concealed subtree or interrupt IME.
+for(const collapsed of [true,false]){
+ const list=schema.nodes.bulletList.create(null,[schema.nodes.listItem.create(null,paragraph("list item"))]);
+ const task=schema.nodes.waveChecklistItem.create(null,schema.text("task"));
+ const initial=schema.nodes.doc.create(null,[schema.nodes.waveFold.create({collapsed},[paragraph("plain"),list,task])]);
+ for(const composing of [true,false]){
+  if(!collapsed&&!composing)continue;
+  state=EditorState.create({schema,doc:initial});
+  mock.view.composing=composing;
+  const before=edits;
+  select(findText("plain")+1);
+  assert.equal(convertSelectedChecklistBlocks(mock,"tasks"),0);
+  select(findText("task")+1);
+  assert.equal(convertSelectedChecklistBlocks(mock,"paragraphs"),0);
+  assert.equal(convertSelectedTasksToList(mock,"bulletList"),0);
+  select(findText("list item")+1);
+  assert.equal(convertSelectedListItemsToTasks(mock),0);
+  assert.equal(edits,before);
+  assert.ok(state.doc.eq(initial));
+ }
+ mock.view.composing=false;
+ if(!collapsed){
+  state=EditorState.create({schema,doc:initial});
+  select(findText("plain")+1);
+  assert.equal(convertSelectedChecklistBlocks(mock,"tasks"),1);
+  select(findText("list item")+1);
+  assert.equal(convertSelectedListItemsToTasks(mock),1);
+  select(findText("task")+1);
+  assert.equal(convertSelectedTasksToList(mock,"bulletList"),1);
+  state.doc.check();
+ }
+}

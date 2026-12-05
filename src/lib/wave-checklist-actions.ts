@@ -375,6 +375,7 @@ export function convertSelectedChecklistBlocks(
 ):number{
  if(!editor.isEditable||editor.isDestroyed||(mode!=="tasks"&&mode!=="paragraphs"))return 0;
  const {state}=editor;
+ if(editor.view.composing||continuationInsideCollapsedFold(state))return 0;
  const selection=state.selection;
  // Conversion is narrower than general block movement: only direct
  // paragraph/task siblings inside a single explicitly supported container.
@@ -482,6 +483,7 @@ export function insertEmptyListItems(editor:Editor,count:number,side:"before"|"a
 export function convertSelectedListItemsToTasks(editor:Editor,shape:CheckShape="square"):number{
  if(!editor.isEditable||editor.isDestroyed||!["square","circle","diamond","check"].includes(shape))return 0;
  const {state}=editor,{selection}=state;
+ if(editor.view.composing||continuationInsideCollapsedFold(state))return 0;
  if(!(selection instanceof TextSelection))return 0;
  const {$from,$to}=selection,depth=$from.depth-2;
  if(depth<1||$to.depth!==$from.depth)return 0;
@@ -535,6 +537,7 @@ export function convertSelectedListItemsToTasks(editor:Editor,shape:CheckShape="
 export function convertSelectedTasksToList(editor:Editor,kind:"bulletList"|"orderedList"):number{
  if(!editor.isEditable||editor.isDestroyed||!["bulletList","orderedList"].includes(kind))return 0;
  const {state}=editor,{selection}=state;
+ if(editor.view.composing||continuationInsideCollapsedFold(state))return 0;
  if(!(selection instanceof TextSelection)||selection.$from.parent.type.name!=="waveChecklistItem"||
     selection.$to.parent.type.name!=="waveChecklistItem")return 0;
  const rows=selectedChecklistRows(editor);

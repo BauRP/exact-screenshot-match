@@ -59,7 +59,9 @@ await rejected({note:{...base.note,id:123}},{},"Reject numeric note ID");
 assert.deepEqual(selectedWaveBundleIndices(3),[0,1,2]);
 assert.deepEqual(selectedWaveBundleIndices(3,[2,0]),[0,2]);
 assert.deepEqual(selectedWaveBundleIndices(2,[1]),[1]);
-for(const invalid of [[],[1,1],[-1],[3],[0.5],[NaN]])assert.throws(()=>selectedWaveBundleIndices(3,invalid),/Выберите/);
+for(const invalid of [[],[1,1],[-1],[3],[0.5],[NaN],Array<number>(1),Array<number>(2)])assert.throws(()=>selectedWaveBundleIndices(3,invalid),/Выберите/);
+const sparseSelection=new Array<number>(2);sparseSelection[1]=1;
+assert.throws(()=>selectedWaveBundleIndices(3,sparseSelection),/Выберите/);
 const bundle=new File([zipSync({
  "WaveNotes-01.wnote":new Uint8Array(await make({}).arrayBuffer()),
  "WaveNotes-02.wnote":new Uint8Array(await make({note:{...base.note,title:"Second"}}).arrayBuffer())

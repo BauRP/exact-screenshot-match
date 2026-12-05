@@ -378,9 +378,12 @@ export function waveBundleSelectionSummary(entries:readonly WaveBundleEntry[],se
 export function selectedWaveBundleIndices(count:number,indices?:readonly number[]):number[]{
  if(!Number.isSafeInteger(count)||count<2||count>10)throw Error("Некорректный архив заметок");
  if(indices===undefined)return Array.from({length:count},(_,i)=>i);
- if(!indices.length||indices.length>count||new Set(indices).size!==indices.length||
-    indices.some(i=>!Number.isSafeInteger(i)||i<0||i>=count))throw Error("Выберите заметки из архива");
- return [...indices].sort((a,b)=>a-b);
+ if(!indices.length||indices.length>count)throw Error("Выберите заметки из архива");
+ // Snapshot before validation: Array.prototype.some skips sparse slots.
+ const selected=Array.from(indices);
+ if(selected.length!==indices.length||new Set(selected).size!==selected.length||
+    selected.some(i=>!Number.isSafeInteger(i)||i<0||i>=count))throw Error("Выберите заметки из архива");
+ return selected.sort((a,b)=>a-b);
 }
 /** Import control only applies before the durable commit. Checkpoints are
  * synchronous; cancelling never modifies an existing note or published copy. */
