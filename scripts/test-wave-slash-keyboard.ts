@@ -33,8 +33,8 @@ assert.deepEqual(matchingSlashCommands(ranked,"список избранных")
 for(const command of ['id:"gallery"','id:"camera"','id:"drawing"']){
  assert.ok(editor.includes(command),command);
 }
-assert.ok(editor.includes('if(kind==="gallery"){chain.run();addImage();return;}'));
-assert.ok(editor.includes('if(kind==="camera"){chain.run();addCameraImage();return;}'));
+assert.ok(editor.includes('if(kind==="gallery")addImage(original);else addCameraImage(original);'));
+assert.ok(!editor.includes('chain.run();addCameraImage()'));
 assert.ok(editor.includes('if(kind==="drawing"){chain.insertWaveDrawing().run();return;}'));
 assert.ok(editor.includes('if(kind==="tape"&&editor.state.selection.empty)'),
  "Tape must not delete the slash query when the selection is empty");
@@ -205,3 +205,11 @@ assert.deepEqual(matchingSlashCommands(list," ".repeat(41)),[]);
   const hidden=TextSelection.create(folded,8);
   assert.equal(confirmedSlashDeletion(hidden,hidden),null);
  }
+
+const imageInsert=editor.slice(editor.indexOf("const enqueueImage="),editor.indexOf("const attachAudio ="));
+assert.ok(imageInsert.includes("original?confirmedSlashDeletion(original,editor.state.selection):null"));
+assert.ok(imageInsert.indexOf("await saveImageFile(valid)")<imageInsert.indexOf("if(range)chain.deleteRange(range)"));
+assert.ok(imageInsert.includes("if(original&&!range)throw Error"));
+assert.ok(imageInsert.includes("if(!chain.insertWaveImage(imageId).run())throw Error"));
+assert.ok(imageInsert.includes("await deleteImageFile(imageId)"));
+assert.ok(imageInsert.includes('picker.addEventListener("cancel",()=>picker.remove()'));

@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { saveAudioFile, deleteAudioFile, audioIdsInHtml } from "@/lib/audio-files";
 import { ColorGrid, PALETTE } from "@/components/ColorGrid";
 import {NEW_NOTE_INK,editorBackground,editorInk} from "@/lib/note-appearance";
-import { noteCaretColor } from "@/lib/note-caret-color";
+import { opaquePaperPreview } from "@/lib/note-caret-color";
 import {useTheme} from "@/lib/theme";
 import {parseReminderInput,toReminderInput,reminderPresetTime,type ReminderRepeat} from "@/lib/note-reminders";
 import { nativeAudioAvailable, startNativeAudio, stopNativeAudio, cancelNativeAudio } from "@/lib/native-audio";
@@ -104,7 +104,7 @@ import {setAllChecklistItems,checklistCounts} from "@/lib/wave-checklist-batch";
 import {setSelectedChecklistShape,setSelectedTasksDone,continueSelectedListItem,insertEmptyListItems,insertUncheckedChecklistBefore,insertUncheckedChecklistAfter,insertUncheckedChecklistRowsAfter,insertUncheckedChecklistRowsBefore,continueSelectedChecklistRows,convertSelectedChecklistBlocks,convertSelectedListItemsToTasks,convertSelectedTasksToList,continueSelectedOrdinaryListRows,selectedSectionTaskCounts,setSelectedSectionTasksDone,currentPageTaskCounts,setCurrentPageTasksDone} from "@/lib/wave-checklist-actions";
 import {setAllFoldSections,setFoldSectionsToDepth,setCurrentPageFoldSections,setSelectedFoldSubsections,setSelectedFoldBranch,countFoldSections,canInsertWaveFold} from "@/lib/wave-section-batch";
 import {elapsedRecordingSeconds,formatAudioTime} from "@/lib/wave-audio-position";
-import { PAPER_MOODS,PAPER_RULES,paperAppearance,paperMoodBackground,rememberedSolidPaperColor,solidPaperColorForSave,type PaperMood,type PaperRule } from "@/lib/note-paper";
+import { PAPER_MOODS,PAPER_RULES,paperAppearance,paperCaretColor,paperMoodBackground,rememberedSolidPaperColor,solidPaperColorForSave,type PaperMood,type PaperRule } from "@/lib/note-paper";
 import { WaveCallout, WaveFold, WaveTape, closeRevealedTape, removeSelectedTape, type CalloutKind } from "@/lib/wave-blocks";
 import {openExternalUrl,normalizedSafeNoteLink,captureNoteLinkSelection,editSelectedNoteLink,savedNoteLinkForOpen,type NoteLinkSelection} from "@/lib/external-links";
 import {hasMeaningfulNoteContent} from "@/lib/note-content";
@@ -647,6 +647,12 @@ function EditorPage() {
       });
       return;
     }
+    if(kind==="gallery"||kind==="camera"){
+      const original=fromSlash?editor.state.selection:undefined;
+      setSlashText(null);
+      if(kind==="gallery")addImage(original);else addCameraImage(original);
+      return;
+    }
     let chain=editor.chain().focus();
     if(slashLength)chain=chain.deleteRange({from:$from.pos-slashLength,to:$from.pos});
     setSlashText(null);
@@ -679,10 +685,6 @@ function EditorPage() {
     }
     if(kind==="foldnested"){chain.insertContent(slashNestedSection()).run();return;}
     if(kind==="drawing"){chain.insertWaveDrawing().run();return;}
-    // Finish deleting the / command before opening Android's picker.
-    // Both actions reuse the working media-import path and its rollback.
-    if(kind==="gallery"){chain.run();addImage();return;}
-    if(kind==="camera"){chain.run();addCameraImage();return;}
     const node=kind==="fold"
       ? {type:"waveFold",attrs:{title:"Новый раздел",collapsed:false},content:[{type:"paragraph"}]}
       : {type:"waveCallout",attrs:{kind:callout},content:[{type:"paragraph"}]};
@@ -933,7 +935,7 @@ function EditorPage() {
     return f.name;
   };
 
-  const enqueueImage=(load:()=>Promise<Blob>)=>{
+  const enqueueImage=(load:()=>Promise<Blob>,original?:import("@tiptap/pm/state").Selection)=>{
     if(!editor||savingRef.current||!imageSessionRef.current)return;
     const job=(async()=>{
       let imageId:string|null=null;
@@ -942,9 +944,12 @@ function EditorPage() {
         if(!imageSessionRef.current||editor.isDestroyed)return;
         imageId=await saveImageFile(valid);
         createdImageIdsRef.current.add(imageId);
-        if(!imageSessionRef.current||editor.isDestroyed||!editor.chain().focus().insertWaveImage(imageId).run()){
-          throw Error("Не удалось вставить фотографию");
-        }
+        if(!imageSessionRef.current||editor.isDestroyed||!editor.isEditable||editor.view.composing)throw Error("Не удалось вставить фотографию");
+        const range=original?confirmedSlashDeletion(original,editor.state.selection):null;
+        if(original&&!range)throw Error("Место вставки изменилось. Повторите выбор фотографии");
+        const chain=editor.chain().focus();
+        if(range)chain.deleteRange(range);
+        if(!chain.insertWaveImage(imageId).run())throw Error("Не удалось вставить фотографию");
       }catch(error){
         if(imageId){await deleteImageFile(imageId).catch(console.error);createdImageIdsRef.current.delete(imageId);}
         if(imageSessionRef.current)toast.error(error instanceof Error?error.message:"Не удалось добавить изображение");
@@ -953,18 +958,19 @@ function EditorPage() {
     pendingImagesRef.current.add(job);
     void job.finally(()=>pendingImagesRef.current.delete(job));
   };
-  const addImage=()=>{
+  const addImage=(original?:import("@tiptap/pm/state").Selection)=>{
     if(!editor||savingRef.current)return;
     const picker=document.createElement("input");
     picker.type="file";picker.accept="image/jpeg,image/png,image/webp";picker.style.display="none";
+    picker.addEventListener("cancel",()=>picker.remove(),{once:true});
     picker.addEventListener("change",()=>{
       const file=picker.files?.[0];picker.remove();
-      if(file)enqueueImage(()=>Promise.resolve(file));
+      if(file)enqueueImage(()=>Promise.resolve(file),original);
     },{once:true});
     document.body.append(picker);picker.click();
   };
   enqueueImageRef.current=enqueueImage;
-  const addCameraImage=()=>enqueueImage(takeNotePhoto);
+  const addCameraImage=(original?:import("@tiptap/pm/state").Selection)=>enqueueImage(takeNotePhoto,original);
   const attachAudio = async (blob: Blob) => {
     if (!blob.size) throw new Error("Пустая аудиозапись");
     // A recording can finish after its editor was closed by Android Back.
@@ -1262,11 +1268,11 @@ function EditorPage() {
             aria-label="Добавить рисунок" className="grid h-8 w-8 shrink-0 place-items-center rounded-full hover:bg-secondary">
             <PenTool className="h-4 w-4"/>
           </button>}
-          {toolVisible("camera")&&<button style={{order:10+prefs.toolbarOrder.indexOf("camera")}} type="button" onClick={addCameraImage} aria-label="Сфотографировать для заметки"
+          {toolVisible("camera")&&<button style={{order:10+prefs.toolbarOrder.indexOf("camera")}} type="button" onClick={()=> addCameraImage()} aria-label="Сфотографировать для заметки"
             className="grid h-8 w-8 shrink-0 place-items-center rounded-full hover:bg-secondary">
             <Camera className="h-4 w-4"/>
           </button>}
-          {toolVisible("gallery")&&<button style={{order:10+prefs.toolbarOrder.indexOf("gallery")}} type="button" onClick={addImage} aria-label="Добавить фотографию из галереи"
+          {toolVisible("gallery")&&<button style={{order:10+prefs.toolbarOrder.indexOf("gallery")}} type="button" onClick={()=> addImage()} aria-label="Добавить фотографию из галереи"
             className="grid h-8 w-8 shrink-0 place-items-center rounded-full hover:bg-secondary">
             <ImagePlus className="h-4 w-4"/>
           </button>}
@@ -1463,13 +1469,13 @@ function EditorPage() {
             </PopoverTrigger>
             <PopoverContent align="start" className="w-56 rounded-xl p-2">
               <p className="px-2 py-1 text-xs font-semibold">Спокойное оформление</p>
-              <div aria-label="Предпросмотр оформления листа" className="mx-1 mb-2 min-h-16 rounded-lg border p-2 text-xs" style={{backgroundColor:canvasBg,...paperAppearance(paperMood,paperRule,canvasBg,paperBackdrop),color:noteCaretColor(canvasBg,paperBackdrop)}}>
+              <div aria-label="Предпросмотр оформления листа" className="mx-1 mb-2 min-h-16 rounded-lg border p-2 text-xs" style={{backgroundColor:opaquePaperPreview(canvasBg,paperBackdrop),...paperAppearance(paperMood,paperRule,canvasBg,paperBackdrop),color:paperCaretColor(paperMood,paperRule,canvasBg,paperBackdrop)}}>
                 <span className="font-semibold">Заголовок</span><span className="block">Пример текста <span aria-hidden="true" style={{borderLeft:"2px solid currentColor"}}>&nbsp;</span></span>
               </div>
               {PAPER_MOODS.map(mood=><button type="button" key={mood.id}
                 aria-pressed={paperMood===mood.id} onClick={()=>handlePaperMood(mood.id)}
                 className={`flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-secondary ${paperMood===mood.id?"text-primary":""}`}>
-                <span className="h-6 w-6 shrink-0 rounded-md border border-border" style={{backgroundColor:paperMoodBackground(mood.id,paperMood==="solid"?canvasBg:solidBackgroundRef.current),...paperAppearance(mood.id,paperRule,paperMoodBackground(mood.id,paperMood==="solid"?canvasBg:solidBackgroundRef.current),paperBackdrop)}}/>
+                <span className="h-6 w-6 shrink-0 rounded-md border border-border" style={{backgroundColor:opaquePaperPreview(paperMoodBackground(mood.id,paperMood==="solid"?canvasBg:solidBackgroundRef.current),paperBackdrop),...paperAppearance(mood.id,paperRule,paperMoodBackground(mood.id,paperMood==="solid"?canvasBg:solidBackgroundRef.current),paperBackdrop)}}/>
                 {mood.name}
               </button>)}
             </PopoverContent>
@@ -1482,13 +1488,13 @@ function EditorPage() {
             </PopoverTrigger>
             <PopoverContent align="start" className="w-56 rounded-xl p-2">
               <p className="px-2 py-1 text-xs font-semibold">Разметка листа</p>
-              <div aria-label="Предпросмотр разметки листа" className="mx-1 mb-2 h-[84px] rounded-lg border" style={{backgroundColor:canvasBg,...paperAppearance(paperMood,paperRule,canvasBg,paperBackdrop)}}/>
+              <div aria-label="Предпросмотр разметки листа" className="mx-1 mb-2 h-[84px] rounded-lg border" style={{backgroundColor:opaquePaperPreview(canvasBg,paperBackdrop),...paperAppearance(paperMood,paperRule,canvasBg,paperBackdrop)}}/>
               <p className="px-2 pb-1 text-[10px] text-muted-foreground">Текущая разметка: {PAPER_RULES.find(rule=>rule.id===paperRule)?.name}</p>
               <div className="max-h-[min(55vh,360px)] overflow-y-auto">
               {PAPER_RULES.map(rule=><button type="button" key={rule.id} onClick={()=>setPaperRule(rule.id)} aria-pressed={paperRule===rule.id}
                 className={`flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-secondary ${paperRule===rule.id?"text-primary":""}`}>
                 <span aria-hidden="true" className="h-10 w-12 shrink-0 rounded-md border border-border"
-                  style={{backgroundColor:canvasBg,...paperAppearance(paperMood,rule.id,canvasBg,paperBackdrop)}}/>
+                  style={{backgroundColor:opaquePaperPreview(canvasBg,paperBackdrop),...paperAppearance(paperMood,rule.id,canvasBg,paperBackdrop)}}/>
                 {rule.name}
               </button>)}
               </div>
@@ -2348,8 +2354,8 @@ function EditorPage() {
           }}
         >
           <EditorContent editor={editor} style={{
-            "--wave-note-caret": noteCaretColor(canvasBg,paperBackdrop),
-            "--wave-find-contrast": noteCaretColor(canvasBg,paperBackdrop),
+            "--wave-note-caret": paperCaretColor(paperMood,paperRule,canvasBg,paperBackdrop),
+            "--wave-find-contrast": paperCaretColor(paperMood,paperRule,canvasBg,paperBackdrop),
             "--wave-note-ink": editorInk(isNew,note?.style?.color),
           } as React.CSSProperties} />
         </div>

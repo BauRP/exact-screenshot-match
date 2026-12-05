@@ -33,7 +33,7 @@ assert.equal(noteCaretColor("#18181B"),"#FFFFFF","Dark paper uses a white caret"
 assert.equal(noteCaretColor("#ffffff"),"#000000");
 const editorSource=readFileSync("src/routes/editor.$id.tsx","utf8");
 const styleSource=readFileSync("src/styles.css","utf8");
-assert.ok(editorSource.includes('"--wave-note-caret": noteCaretColor(canvasBg,paperBackdrop)'));
+assert.ok(editorSource.includes('"--wave-note-caret": paperCaretColor(paperMood,paperRule,canvasBg,paperBackdrop)'));
 assert.ok(styleSource.includes('.sn-tiptap [contenteditable="true"]'));
 assert.ok(styleSource.includes('caret-color: var(--wave-note-caret,#000000)'));
 
@@ -173,3 +173,18 @@ assert.equal(validNotePaperColor("hsl(0 0\n% 0%)"),false);
  assert.equal(editedPickerHex("#abcd",true),null);
  assert.ok(e.includes('aria-label="Предпросмотр оформления листа"'));
  assert.ok(e.includes('aria-label="Предпросмотр разметки листа"'));
+
+import {opaquePaperPreview,layeredPaperCaretColor} from "../src/lib/note-caret-color";
+import {paperCaretColor} from "../src/lib/note-paper";
+assert.equal(opaquePaperPreview("transparent","#101218"),"rgb(16, 18, 24)");
+assert.equal(opaquePaperPreview("rgba(255,255,255,.5)","#000"),"rgb(128, 128, 128)");
+assert.equal(opaquePaperPreview("invalid","#fff"),"rgb(255, 255, 255)");
+for(const rule of PAPER_RULES){
+ assert.equal(paperCaretColor("solid",rule.id,"#ffffff","#ffffff"),"#000000");
+ assert.equal(paperCaretColor("solid",rule.id,"#000000","#ffffff"),"#FFFFFF");
+}
+assert.equal(layeredPaperCaretColor("#777777","#fff",[]),noteCaretColor("#777777","#fff"));
+assert.equal(layeredPaperCaretColor("#777777","#fff",[["rgba(0,0,0,.4)"]]),"#FFFFFF");
+assert.equal(layeredPaperCaretColor("#777777","#fff",[["rgba(255,255,255,.4)"]]),"#000000");
+assert.equal(paperCaretColor("solid","grid","transparent","#101218"),"#FFFFFF");
+assert.ok(e.includes("opaquePaperPreview(canvasBg,paperBackdrop)"));

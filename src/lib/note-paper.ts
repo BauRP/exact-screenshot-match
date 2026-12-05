@@ -2,7 +2,7 @@
  * Paper rulings may layer with pastel themes; choosing a solid palette colour
  * automatically disables the pastel theme while preserving the paper ruling.
  */
-import {noteCaretColor,validNotePaperColor} from "./note-caret-color";
+import {noteCaretColor,validNotePaperColor,layeredPaperCaretColor} from "./note-caret-color";
 
 export type PaperMood="solid"|"mist"|"warm"|"sage"|"sky"|"lavender";
 export type PaperRule="plain"|"lined"|"grid"|"dots"|"margin"|"linedWide"|"gridFine"|"gridWide"|"linedFine"|"dotsFine"|"marginRight";
@@ -72,4 +72,24 @@ export function rememberedSolidPaperColor(mood:PaperMood,background:string,saved
  * unchanged acquires no new field and does not get a spurious edit timestamp. */
 export function solidPaperColorForSave(mood:PaperMood,background:string,solid:string):string|undefined{
  return mood!=="solid"&&solid!==background&&validNotePaperColor(solid)?solid:undefined;
+}
+
+/** Sample the endpoints of the existing decorative gradients and ruling
+ * colors, including notebook margin intersections. This improves the
+ * minimum cursor contrast without modifying the saved paper or ink. */
+export function paperCaretColor(mood:PaperMood,rule:PaperRule,background:string,backdrop:string):"#000000"|"#FFFFFF"{
+ const dark=noteCaretColor(background,backdrop)==="#FFFFFF";
+ const groups:string[][]=[];
+ if(mood==="mist")groups.push(["rgba(255,255,255,.6)"]);
+ else if(mood==="warm")groups.push(["rgba(255,255,255,.18)","rgba(204,187,165,.15)"]);
+ else if(mood==="sage"||mood==="sky")groups.push(["rgba(255,255,255,.45)",...(mood==="sky"?["rgba(186,205,231,.15)"]:[])]);
+ else if(mood==="lavender")groups.push(["rgba(255,255,255,.48)"]);
+ if(rule!=="plain"){
+  const dotted=rule==="dots"||rule==="dotsFine";
+  const line=dark?(dotted?"rgba(226,232,240,.34)":"rgba(226,232,240,.26)"):(dotted?"rgba(66,84,112,.22)":"rgba(66,84,112,.15)");
+  groups.push([line]);
+  if(rule==="grid"||rule==="gridFine"||rule==="gridWide")groups.push([line]);
+  if(rule==="margin"||rule==="marginRight")groups.push([dark?"rgba(251,113,133,.56)":"rgba(216,79,90,.3)"]);
+ }
+ return layeredPaperCaretColor(background,backdrop,groups);
 }

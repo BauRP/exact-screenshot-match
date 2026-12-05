@@ -100,3 +100,30 @@ export function noteCardColors(background:string):{ink:string;muted:string}{
  const ink=light?"#18181B":"#FFFFFF",muted=light?"#3F3F46":"#E5E7EB";
  return {ink:contrast(ink)>=4.5?ink:fallback,muted:contrast(muted)>=4.5?muted:fallback};
 }
+
+function compositePaperColor(top:RGBA,under:readonly number[]):number[]{
+ return top.slice(0,3).map((value,index)=>value*top[3]+under[index]*(1-top[3]));
+}
+function opaquePaperRgb(bg:string,backdrop:string):number[]{
+ const under=compositePaperColor(parsePaperColor(backdrop)??[255,255,255,1],[255,255,255]);
+ return compositePaperColor(parsePaperColor(bg)??[0,0,0,0],under);
+}
+/** Preview the actual background instead of blending transparent paper
+ * with the unrelated popover background. No saved color is changed. */
+export function opaquePaperPreview(bg:string,backdrop:string):string{
+ return "rgb("+opaquePaperRgb(bg,backdrop).map(value=>Math.round(value)).join(", ")+")";
+}
+/** Choose the better worst-case contrast on base paper and decoration.
+ * Each group contains optional layers in painting order, bottom first.
+ * These are bounded, known paper colors, not arbitrary CSS gradients. */
+export function layeredPaperCaretColor(bg:string,backdrop:string,groups:readonly (readonly string[])[]):"#000000"|"#FFFFFF"{
+ let samples=[opaquePaperRgb(bg,backdrop)];
+ for(const group of groups){
+  const overlays=group.map(parsePaperColor).filter((value):value is RGBA=>value!==undefined);
+  const previous=samples;
+  samples=[...previous,...previous.flatMap(sample=>overlays.map(overlay=>compositePaperColor(overlay,sample)))];
+ }
+ const luminance=samples.map(relativeLuminance);
+ const black=(Math.min(...luminance)+.05)/.05,white=1.05/(Math.max(...luminance)+.05);
+ return black>=white?"#000000":"#FFFFFF";
+}
