@@ -117,3 +117,14 @@ import {AllSelection} from "@tiptap/pm/state";
  state=EditorState.create({schema,doc,selection:new AllSelection(doc)});
  assert.equal(captureNoteLinkSelection(fake),null);
 }
+
+import {savedNoteLinkForOpen} from "../src/lib/external-links";
+linkState=EditorState.create({schema:linkSchema,doc:cursorDoc,selection:TextSelection.create(cursorDoc,12)});
+const openTarget=captureNoteLinkSelection(linkEditor)!;
+assert.equal(savedNoteLinkForOpen(linkEditor,openTarget),"https://example.org/old");
+assert.equal(savedNoteLinkForOpen(linkEditor,{doc:cursorDoc,from:openTarget.from,to:openTarget.to,href:"https://unrelated.example/"}),"https://example.org/old");
+assert.equal(editSelectedNoteLink(linkEditor,openTarget,"https://example.org/new"),true);
+assert.equal(savedNoteLinkForOpen(linkEditor,openTarget),"");
+linkState=EditorState.create({schema:linkSchema,doc:secretDoc,selection:TextSelection.create(secretDoc,3)});
+assert.equal(savedNoteLinkForOpen(linkEditor,{doc:secretDoc,from:1,to:7,href:"https://example.org/old"}),"");
+assert.ok(editor.includes("savedNoteLinkForOpen(editor,linkTarget)"));

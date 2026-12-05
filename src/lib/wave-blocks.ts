@@ -1,5 +1,7 @@
 import { Node, Mark, mergeAttributes } from "@tiptap/core";
-import { Plugin } from "@tiptap/pm/state";
+import { Plugin,TextSelection } from "@tiptap/pm/state";
+import {closeHistory} from "@tiptap/pm/history";
+import type {Editor} from "@tiptap/react";
 import type {Node as PMNode} from "@tiptap/pm/model";
 import {appendLiveFoldChild,setLiveFoldAttributes,selectLiveFold} from "./wave-section-batch";
 
@@ -222,3 +224,24 @@ export const WaveTape=Mark.create({
   })];
  },
 });
+
+/** Permanently remove the Tape mark only on explicitly selected text or
+ * the complete answer containing the caret. Temporary reveal is unchanged.
+ * Never touch a hidden Fold or a range crossing paragraph boundaries. */
+export function removeSelectedTape(editor:Editor):boolean{
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing)return false;
+ const {state}=editor,{selection}=state,type=state.schema.marks.waveTape;
+ if(!type||!(selection instanceof TextSelection))return false;
+ const {$from,$to}=selection;
+ if(!$from.sameParent($to)||!$from.parent.isTextblock||$from.parent.type.spec.code)return false;
+ for(let depth=1;depth<=$from.depth;depth++){
+  const node=$from.node(depth);
+  if(node.type.name==="waveFold"&&node.attrs.collapsed===true)return false;
+ }
+ const range=selection.empty?tapeAnswerRange(state.doc,selection.from):{from:selection.from,to:selection.to};
+ if(!range||!state.doc.rangeHasMark(range.from,range.to,type))return false;
+ const tr=closeHistory(state.tr).removeMark(range.from,range.to,type);
+ if(!tr.docChanged)return false;
+ editor.view.dispatch(tr.scrollIntoView());
+ return true;
+}

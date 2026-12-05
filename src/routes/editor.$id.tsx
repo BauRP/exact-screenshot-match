@@ -101,12 +101,12 @@ import {replaceOneInNote,replaceAllInNote} from "@/lib/wave-find-replace";
 import { readEditorPreferences,saveEditorPreferences,toolbarPreset,toolbarVisibilityPatch,moveToolbarTool,moveToolbarToolToPosition,TOOLBAR_TOOLS,EDITOR_PREFS_CHANGED,SPELLCHECK_LANGUAGES,validSpellcheckLanguage,editorSpellcheckLang,type EditorTool } from "@/lib/editor-preferences";
 import { WaveChecklistItem, type CheckShape } from "@/lib/wave-checklist";
 import {setAllChecklistItems,checklistCounts} from "@/lib/wave-checklist-batch";
-import {setSelectedChecklistShape,setSelectedTasksDone,continueSelectedListItem,insertEmptyListItems,insertUncheckedChecklistBefore,insertUncheckedChecklistAfter,insertUncheckedChecklistRowsAfter,insertUncheckedChecklistRowsBefore,continueSelectedChecklistRows,convertSelectedChecklistBlocks,convertSelectedListItemsToTasks,convertSelectedTasksToList,selectedSectionTaskCounts,setSelectedSectionTasksDone,currentPageTaskCounts,setCurrentPageTasksDone} from "@/lib/wave-checklist-actions";
+import {setSelectedChecklistShape,setSelectedTasksDone,continueSelectedListItem,insertEmptyListItems,insertUncheckedChecklistBefore,insertUncheckedChecklistAfter,insertUncheckedChecklistRowsAfter,insertUncheckedChecklistRowsBefore,continueSelectedChecklistRows,convertSelectedChecklistBlocks,convertSelectedListItemsToTasks,convertSelectedTasksToList,continueSelectedOrdinaryListRows,selectedSectionTaskCounts,setSelectedSectionTasksDone,currentPageTaskCounts,setCurrentPageTasksDone} from "@/lib/wave-checklist-actions";
 import {setAllFoldSections,setFoldSectionsToDepth,setCurrentPageFoldSections,setSelectedFoldSubsections,setSelectedFoldBranch,countFoldSections,canInsertWaveFold} from "@/lib/wave-section-batch";
 import {elapsedRecordingSeconds,formatAudioTime} from "@/lib/wave-audio-position";
 import { PAPER_MOODS,PAPER_RULES,paperAppearance,paperMoodBackground,rememberedSolidPaperColor,solidPaperColorForSave,type PaperMood,type PaperRule } from "@/lib/note-paper";
-import { WaveCallout, WaveFold, WaveTape, closeRevealedTape, type CalloutKind } from "@/lib/wave-blocks";
-import {openExternalUrl,normalizedSafeNoteLink,captureNoteLinkSelection,editSelectedNoteLink,type NoteLinkSelection} from "@/lib/external-links";
+import { WaveCallout, WaveFold, WaveTape, closeRevealedTape, removeSelectedTape, type CalloutKind } from "@/lib/wave-blocks";
+import {openExternalUrl,normalizedSafeNoteLink,captureNoteLinkSelection,editSelectedNoteLink,savedNoteLinkForOpen,type NoteLinkSelection} from "@/lib/external-links";
 import {hasMeaningfulNoteContent} from "@/lib/note-content";
 
 export const Route = createFileRoute("/editor/$id")({
@@ -1394,9 +1394,9 @@ function EditorPage() {
                 title="Добавить по одному невыполненному пункту к выбранным задачам, одна отмена"
                 className="mt-1 w-full rounded-md border border-border px-2 py-2 text-left text-xs"
                 onClick={()=>{if(!editor)return;
-                  const count=continueSelectedChecklistRows(editor);
-                  if(count)toast.success("Продолжено задач: "+count);
-                  else toast("Выделите соседние задачи одной страницы");
+                  const count=continueSelectedChecklistRows(editor)||continueSelectedOrdinaryListRows(editor);
+                  if(count)toast.success("Продолжено пунктов: "+count);
+                  else toast("Выделите соседние задачи или пункты одного списка");
                 }}>Продолжить выбранные задачи +</button>
               <div className="mt-2 grid grid-cols-1 gap-1 border-t border-border pt-2">
                 <p className="px-2 text-xs font-semibold">Преобразование без потери текста</p>
@@ -1959,6 +1959,10 @@ function EditorPage() {
               if(count)toast.success("Скрыто ответов: "+count);
               else toast("Все ответы Tape уже скрыты");
             }}>Скрыть Tape</button>
+          <button type="button" aria-label="Убрать скрытие выбранного ответа Tape"
+            title="Снять скрытие только с выбранного ответа, сохранив текст и оформление"
+            onMouseDown={event=>event.preventDefault()} className="rounded-md border px-2 py-1 text-xs"
+            onClick={()=>{if(removeSelectedTape(editor))toast.success("Скрытие ответа снято");else toast("Выделите скрытый текст одного абзаца или поставьте курсор внутри ответа");}}>Убрать Tape</button>
           <button type="button" aria-label="Переместить раздел вверх" title="Переместить весь раздел вверх" className="rounded-md border px-2 py-1 text-xs" onClick={()=>moveContainingWaveSection(editor,"up")}>Раздел ↑</button>
           <button type="button" aria-label="Переместить раздел вниз" title="Переместить весь раздел вниз" className="rounded-md border px-2 py-1 text-xs" onClick={()=>moveContainingWaveSection(editor,"down")}>Раздел ↓</button>
           <button type="button" aria-label="Дублировать раздел" title="Дублировать раздел со всеми блоками" className="rounded-md border px-2 py-1 text-xs" onClick={()=>duplicateContainingWaveSection(editor)}>Раздел ⧉</button>
@@ -2233,6 +2237,11 @@ function EditorPage() {
           <Input aria-label="Адрес ссылки" value={linkDraft} maxLength={2048}
             onChange={event=>setLinkDraft(event.target.value)} placeholder="https://…"/>
           <p className="text-xs text-muted-foreground">Текст и оформление сохраняются. Разрешены http, https, mailto и tel.</p>
+          {linkTarget?.href&&<Button variant="outline" onClick={()=>{
+            const href=editor&&linkTarget?savedNoteLinkForOpen(editor,linkTarget):"";
+            if(!href){toast.error("Ссылка изменилась или недоступна");return;}
+            void openExternalUrl(href).catch(error=>toast.error(error instanceof Error?error.message:"Не удалось открыть ссылку"));
+          }}>Открыть сохранённую ссылку</Button>}
           <DialogFooter>
             <Button variant="outline" onClick={()=>{if(editor&&linkTarget&&editSelectedNoteLink(editor,linkTarget,"")){setLinkTarget(null);}else toast.error("Не удалось убрать ссылку");}}>Убрать ссылку</Button>
             <Button disabled={!normalizedSafeNoteLink(linkDraft.trim())} onClick={()=>{if(editor&&linkTarget&&editSelectedNoteLink(editor,linkTarget,linkDraft)){setLinkTarget(null);}else toast.error("Выделение изменилось или ссылка уже задана");}}>Применить</Button>

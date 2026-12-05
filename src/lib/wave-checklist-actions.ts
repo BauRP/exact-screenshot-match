@@ -3,6 +3,7 @@ import {Fragment,type Node as PMNode} from "@tiptap/pm/model";
 import {waveChildOffset} from "./wave-block-motion";
 import {TextSelection,NodeSelection,type EditorState,type Transaction} from "@tiptap/pm/state";
 import {canSplit} from "@tiptap/pm/transform";
+import {closeHistory} from "@tiptap/pm/history";
 import {splitListItem,liftListItem} from "@tiptap/pm/schema-list";
 import {selectedFoldSection} from "./wave-section-batch";
 import type {CheckShape} from "./wave-checklist";
@@ -564,6 +565,37 @@ export function convertSelectedTasksToList(editor:Editor,kind:"bulletList"|"orde
  const right=from+3+items.slice(0,-1).reduce((size,node)=>size+node.nodeSize,0)+selection.$to.parentOffset;
  const tr=state.tr.replaceWith(from,to,replacement);
  tr.setSelection(TextSelection.create(tr.doc,selection.anchor<=selection.head?left:right,selection.anchor<=selection.head?right:left));
+ editor.view.dispatch(tr.scrollIntoView());
+ return rows.length;
+}
+
+/** Continue several ordinary list items at once. Insert a new empty
+ * sibling after each selected item (including any existing nested children).
+ * Preserve the enclosing list and its starting number, text and formatting. */
+export function continueSelectedOrdinaryListRows(editor:Editor):number{
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing||continuationInsideCollapsedFold(editor.state))return 0;
+ const {state}=editor,{selection}=state;
+ if(!(selection instanceof TextSelection)||selection.empty)return 0;
+ const {$from,$to}=selection,depth=$from.depth-2;
+ if(depth<1||$to.depth!==$from.depth||$from.parent.type.name!=="paragraph"||$to.parent.type.name!=="paragraph")return 0;
+ const list=$from.node(depth);
+ if(!["bulletList","orderedList"].includes(list.type.name)||$to.node(depth)!==list||$from.start(depth)!==$to.start(depth))return 0;
+ const first=$from.index(depth),last=$to.index(depth);
+ if(first<0||last<first||last>=list.childCount||last-first+1>100)return 0;
+ const rows:{pos:number;node:PMNode}[]=[];
+ for(let index=first;index<=last;index++){
+  const item=list.child(index),p=item.firstChild;
+  if(item.type.name!=="listItem"||!p||p.type.name!=="paragraph")return 0;
+  const blank=p.type.create(p.attrs);
+  if(!item.type.validContent(Fragment.from(blank)))return 0;
+  const next=item.type.create(item.attrs,blank);
+  if(!list.canReplace(index+1,index+1,Fragment.from(next)))return 0;
+  rows.push({pos:$from.start(depth)+waveChildOffset(list,index)+item.nodeSize,node:next});
+ }
+ const tr=closeHistory(state.tr);
+ for(let index=rows.length-1;index>=0;index--)tr.insert(rows[index].pos,rows[index].node);
+ tr.setSelection(TextSelection.create(tr.doc,rows[0].pos+2));
+ keepTaskTypingMarks(state,tr);
  editor.view.dispatch(tr.scrollIntoView());
  return rows.length;
 }

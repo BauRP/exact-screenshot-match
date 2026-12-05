@@ -86,6 +86,12 @@ function validatedNoteLinkRange(doc:PMNode,from:number,to:number):NoteLinkSelect
  });
  return valid?{doc,from,to,href:mixed?"":normalizedSafeNoteLink(href??"")}:null;
 }
+/** Resolve only the saved address of the original, still-valid range.
+ * The draft input is never opened before the user applies it. */
+export function savedNoteLinkForOpen(editor:Editor,target:NoteLinkSelection):string{
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing||editor.state.doc!==target.doc)return "";
+ return validatedNoteLinkRange(editor.state.doc,target.from,target.to)?.href??"";
+}
 export function editSelectedNoteLink(editor:Editor,target:NoteLinkSelection,value:string):boolean{
  if(!editor.isEditable||editor.isDestroyed||editor.state.doc!==target.doc)return false;
  const {state,view}=editor,type=state.schema.marks.link;

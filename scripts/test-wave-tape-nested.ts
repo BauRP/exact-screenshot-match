@@ -68,3 +68,26 @@ assert.ok(tapeSource.includes("from>=range.from&&to<=range.to&&to>from"));
  }
 }
 assert.ok(tapeSource.includes("if(tape.closest('[data-collapsed=\"true\"]'))return true;"));
+
+import {removeSelectedTape} from "../src/lib/wave-blocks";
+import {EditorState,TextSelection} from "@tiptap/pm/state";
+import {history,undo} from "@tiptap/pm/history";
+{
+ const schema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},waveFold:{group:"block",content:"block+",attrs:{collapsed:{default:false}}},text:{}},marks:{waveTape:{},strong:{}}});
+ const tape=schema.marks.waveTape.create(),bold=schema.marks.strong.create();
+ const p=schema.nodes.paragraph.create(null,[schema.text("answer",[tape,bold]),schema.text(" gap "),schema.text("other",[tape])]);
+ const original=schema.nodes.doc.create(null,[p,p]);
+ let state=EditorState.create({schema,doc:original,selection:TextSelection.create(original,3),plugins:[history()]});
+ const fake={isEditable:true,isDestroyed:false,get state(){return state;},view:{dispatch(tr:any){state=state.apply(tr);}}} as any;
+ assert.equal(removeSelectedTape(fake),true);
+ assert.equal(state.doc.firstChild!.firstChild!.marks[0].type.name,"strong");
+ assert.ok(state.doc.firstChild!.lastChild!.marks.some(mark=>mark.type.name==="waveTape"));
+ assert.ok(state.doc.lastChild!.eq(p));assert.equal(state.doc.textContent,original.textContent);
+ assert.equal(undo(state,tr=>{state=state.apply(tr);}),true);assert.ok(state.doc.eq(original));
+ state=state.apply(state.tr.setSelection(TextSelection.create(state.doc,2,p.nodeSize+2)));
+ assert.equal(removeSelectedTape(fake),false);
+ const hidden=schema.nodes.doc.create(null,[schema.nodes.waveFold.create({collapsed:true},p)]);
+ state=EditorState.create({schema,doc:hidden,selection:TextSelection.create(hidden,3)});
+ assert.equal(removeSelectedTape(fake),false);assert.equal(state.doc,hidden);
+}
+assert.ok(toolbar.includes("removeSelectedTape(editor)"));
