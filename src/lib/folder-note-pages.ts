@@ -196,3 +196,10 @@ export function folderPageKeyboardTarget(page:number,pageCount:number,key:string
 export function selectedFolderReorderAnchor<T extends {id:string}>(visible:readonly T[],selected:ReadonlySet<string>):string|null{
  return visible.find(note=>selected.has(note.id))?.id??null;
 }
+
+/** Nearby page shortcuts, with no giant page list on large notebooks. */
+export function folderPageShortcuts(page:number,pageCount:number):number[]{
+ if(!Number.isSafeInteger(page)||!Number.isSafeInteger(pageCount)||page<1||page>pageCount)return [];
+ const first=Math.max(1,Math.min(page-1,pageCount-2)),last=Math.min(pageCount,first+2);
+ return Array.from({length:last-first+1},(_,i)=>first+i);
+}

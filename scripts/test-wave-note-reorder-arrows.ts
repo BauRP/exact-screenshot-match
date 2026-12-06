@@ -69,3 +69,24 @@ import {selectedFolderReorderAnchor,folderPageForNote} from "../src/lib/folder-n
  assert.ok(home.includes('reorderSelectedWithHistory(()=>moveSelectedNotesToEdge([...selected],"top")'));
  assert.ok(home.includes('reorderSelectedWithHistory(()=>moveSelectedNotesByOne([...selected],"down")'));
 }
+
+import {selectedReorderGroup,reorderCardsAtPosition} from "../src/lib/note-list-history";
+{
+ const source=[make("a","work"),make("x","home"),make("b","work"),make("p","work",true),make("c","work"),make("d","work")];
+ const ids=["c","a"],group=["a","b","c","d"];
+ const info=selectedReorderGroup(source,ids)!;
+ assert.deepEqual(info.group.map(note=>note.id),group);assert.equal(info.max,3);
+ assert.deepEqual(reorderCardsAtPosition(source,ids,3,group)?.map(note=>note.id),["b","x","d","p","a","c"]);
+ assert.deepEqual(reorderCardsAtPosition(source,ids,1,group)?.map(note=>note.id),["a","x","c","p","b","d"]);
+ assert.equal(reorderCardsAtPosition(source,["a"],1,group),null);
+ for(const invalid of [0,4,1.5,NaN])assert.equal(reorderCardsAtPosition(source,ids,invalid,group),null);
+ assert.equal(reorderCardsAtPosition(source,["a","p"],1,group),null);
+ assert.equal(reorderCardsAtPosition(source,["a","missing"],1,group),null);
+ assert.equal(reorderCardsAtPosition(source,ids,2,["a","c","b","d"]),null);
+ assert.equal(reorderCardsAtPosition(source,ids,2,group,{folder:"home",pinned:false}),null);
+ assert.equal(reorderCardsAtPosition(source,ids,2,group,{folder:"work",pinned:true}),null);
+ assert.ok(reorderCardsAtPosition(source,ids,2,group,{folder:"work",pinned:false}));
+ assert.deepEqual(source.map(note=>note.id),["a","x","b","p","c","d"]);
+ assert.ok(home.includes("moveSelectedNotesToPosition(target.ids,position,target.group,target.groupFolder,target.pinned)"));
+ assert.ok(home.includes("setPositionTarget(null);setSelected(new Set())"));
+}

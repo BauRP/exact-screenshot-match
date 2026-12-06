@@ -215,3 +215,11 @@ assert.equal(folderPageKeyboardTarget(0,5,"PageDown"),null);
 assert.equal(folderPageKeyboardTarget(2,5,"ArrowLeft"),null);
 assert.ok(ui.includes("folderPageKeyboardTarget(page,pageCount,event.key)"));
 assert.ok(ui.includes("exactFolderPageNumber(event.currentTarget.value,pageCount)"));
+
+import {folderPageShortcuts} from "../src/lib/folder-note-pages";
+assert.deepEqual(folderPageShortcuts(1,20),[1,2,3]);
+assert.deepEqual(folderPageShortcuts(7,20),[6,7,8]);
+assert.deepEqual(folderPageShortcuts(20,20),[18,19,20]);
+assert.deepEqual(folderPageShortcuts(1,1),[1]);
+assert.deepEqual(folderPageShortcuts(0,20),[]);
+assert.ok(ui.includes("folderPageShortcuts(page,pageCount)"));

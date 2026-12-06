@@ -197,3 +197,10 @@ for(const [rule,step] of [["lined",28],["linedWide",36],["linedFine",20],["grid"
 }
 assert.ok(paperRuleDescription("marginRight").includes("справа"));assert.ok(paperRuleDescription("margin").includes("слева"));
 assert.ok(e.includes("paperRuleDescription(rule.id)"));
+
+import {commonCardColor} from "../src/lib/note-appearance";
+assert.equal(commonCardColor([]),null);
+assert.equal(commonCardColor([{},{}]),"");
+assert.equal(commonCardColor([{cardColor:"#abc"},{cardColor:"#AABBCC"}]),"#AABBCC");
+assert.equal(commonCardColor([{}, {cardColor:"#abc"}]),null);
+assert.equal(commonCardColor([{cardColor:"bad color"}]),null);

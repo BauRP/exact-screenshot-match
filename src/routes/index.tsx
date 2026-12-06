@@ -52,8 +52,8 @@ import { Input } from "@/components/ui/input";
 import {Sheet,SheetContent,SheetHeader,SheetTitle} from "@/components/ui/sheet";
 import {noteCountsByFolder} from "@/lib/folder-tree-counts";
 import {folderNavigationRows,folderDisplayPath,folderNavigationQuery,parentFolderMoves,expandFolderBranch,revealFolderPath,collapseFolderBranch,readDrawerCollapsed,saveDrawerCollapsed,drawerFolderFocusTarget,drawerFolderHorizontalAction} from "@/lib/folder-navigation";
-import {folderPageForAnchor,folderPageForNote,selectFolderPage,folderSelectionSummary,retainFolderResultSelection,selectedFolderPages,paginateFolderNotes,readFolderNotePageSize,saveFolderNotePageSize,readRememberedFolderPage,rememberFolderPage,forgetFolderPage,clampRememberedFolderPage,FOLDER_NOTE_PAGE_SIZES,folderPageKeyboardTarget,exactFolderPageNumber,selectedFolderReorderAnchor,type FolderNotePageSize} from "@/lib/folder-note-pages";
-import {normalizedCardColor} from "@/lib/note-appearance";
+import {folderPageForAnchor,folderPageForNote,selectFolderPage,folderSelectionSummary,retainFolderResultSelection,selectedFolderPages,paginateFolderNotes,readFolderNotePageSize,saveFolderNotePageSize,readRememberedFolderPage,rememberFolderPage,forgetFolderPage,clampRememberedFolderPage,FOLDER_NOTE_PAGE_SIZES,folderPageKeyboardTarget,exactFolderPageNumber,selectedFolderReorderAnchor,folderPageShortcuts,type FolderNotePageSize} from "@/lib/folder-note-pages";
+import {normalizedCardColor,commonCardColor} from "@/lib/note-appearance";
 import {noteCardColors} from "@/lib/note-caret-color";
 import {
   addFolder,
@@ -117,6 +117,7 @@ import {
   moveNoteBefore,
   moveSelectedNotesToEdge,
   moveSelectedNotesByOne,
+  moveSelectedNotesToPosition,
   type Note,
   type SortMode,
   type ViewMode,
@@ -127,7 +128,7 @@ import { toast } from "sonner";
 import {inspectWaveFile,receiveWaveNote,shareWaveNote,shareWaveNotes,inspectWaveNotesBundle,receiveWaveNotesBundle,filterWaveBundleEntries,waveBundleSelectionSummary,type WaveBundleFilter,type WaveBundleEntry} from "@/lib/note-transfer";
 import {rewriteNoteAttachmentIds} from "@/lib/note-attachment-refs";
 import {copyPdfMetadata,copyTitleWithSuffix,noteCopySourceMatches,independentCopyFields,validNoteCopyBatch,reserveNoteCopyTitle,noteCopySelectionMatches,NoteCopyOperation} from "@/lib/note-copy";
-import {NoteListHistory,noteHistoryShortcut,validateReorderCards,type NoteListAction} from "@/lib/note-list-history";
+import {NoteListHistory,noteHistoryShortcut,validateReorderCards,selectedReorderGroup,type NoteListAction} from "@/lib/note-list-history";
 import {findReturnedOriginal,returnedNoteComparison,returnedNoteCandidates,returnedLocalPreview,returnedMetadataDifferences,returnedVisibleDifference,returnedTailDifference} from "@/lib/wave-note-conflicts";
 import {noteMatchesSearch,parseNoteQuery,type NoteSearchFilter} from "@/lib/note-search";
 import {shareNoteExport,shareNoteExportBundle,type NoteExportFormat} from "@/lib/note-export";
@@ -178,6 +179,8 @@ function Index() {
   useEffect(()=>()=>listHistory.clear(),[listHistory]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [colorDialog,setColorDialog]=useState(false);
+  const [positionTarget,setPositionTarget]=useState<{ids:string[];group:string[];max:number;folder:string;sort:SortMode;groupFolder:string;pinned:boolean}|null>(null);
+  const [positionDraft,setPositionDraft]=useState("");
   const [customCardColor,setCustomCardColor]=useState("#FDE68A");
   const colorTarget=useRef<{id:string;value:string|boolean|undefined}[]>([]);
   const [moveDialog,setMoveDialog]=useState(false);
@@ -287,9 +290,9 @@ function Index() {
   // Google renders native ads above WebView; temporarily hide that overlay
   // while the popup is open so the popup remains readable and clickable.
   useEffect(() => {
-    setNativeAdDialogBlocked(drawerOpen || menuOpen || renameValue !== null || confirmDelete || Boolean(folderDialog) || exportDialog || Boolean(incomingWave) || Boolean(incomingBundle) || colorDialog || moveDialog || Boolean(reminderTarget) || Boolean(copyTarget) || copyBusy || Boolean(previewProgress));
+    setNativeAdDialogBlocked(drawerOpen || menuOpen || renameValue !== null || confirmDelete || Boolean(folderDialog) || exportDialog || Boolean(incomingWave) || Boolean(incomingBundle) || colorDialog || Boolean(positionTarget) || moveDialog || Boolean(reminderTarget) || Boolean(copyTarget) || copyBusy || Boolean(previewProgress));
     return () => setNativeAdDialogBlocked(false);
-  }, [drawerOpen,menuOpen, renameValue, confirmDelete, folderDialog, exportDialog, incomingWave, incomingBundle, colorDialog, moveDialog, reminderTarget, copyTarget, copyBusy, previewProgress]);
+  }, [drawerOpen,menuOpen, renameValue, confirmDelete, folderDialog, exportDialog, incomingWave, incomingBundle, colorDialog, positionTarget, moveDialog, reminderTarget, copyTarget, copyBusy, previewProgress]);
 
   // Selection is scoped to the folder being viewed and to notes that still exist.
   useEffect(() => setSelected(new Set()), [activeFolder]);
@@ -340,7 +343,7 @@ function Index() {
   useEffect(()=>{
     const onKeyDown=(event:KeyboardEvent)=>{
       if(status!=="ready"||copyLock.current||transferLock.current||drawerOpen||menuOpen||renameValue!==null||
-         confirmDelete||folderDialog||exportDialog||incomingWave||incomingBundle||colorDialog||moveDialog||reminderTarget||copyTarget)return;
+         confirmDelete||folderDialog||exportDialog||incomingWave||incomingBundle||colorDialog||positionTarget||moveDialog||reminderTarget||copyTarget)return;
       const target=event.target;
       if(target instanceof Element&&target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="dialog"],[role="menu"],[role="textbox"]'))return;
       const command=noteHistoryShortcut(event);
@@ -434,6 +437,8 @@ function Index() {
       return changed;
     }catch(error){if(anchor)movedCardPageRef.current=null;throw error;}
   };
+  const positionGroup=useMemo(()=>selectedReorderGroup(notes,[...selected]),[notes,selected]);
+  const cardColorState=commonCardColor(selectedNotes);
   const parentMoves=parentFolderMoves(folders,selectedNotes);
   const pinnedSelectedCount=selectedNotes.filter(note=>note.pinned).length;
   const moveSelectionUp=()=>{
@@ -1026,7 +1031,12 @@ function Index() {
                       <DropdownMenuItem onClick={()=>{try{const count=reorderSelectedWithHistory(()=>moveSelectedNotesByOne([...selected],"down"),"Заметки опущены");if(!count)toast("Выбранные заметки уже внизу");}catch(error){toast.error(error instanceof Error?error.message:"Не удалось опустить заметки");}}} className="min-h-10 gap-2">
                         Выбранные на одну ниже
                       </DropdownMenuItem>
-                      <DropdownMenuItem disabled={copyBusy||transferBusy} onClick={()=>{colorTarget.current=selectedNotes.map(note=>({id:note.id,value:note.cardColor}));setCustomCardColor(selectedNotes[0]?.cardColor||"#FDE68A");setColorDialog(true);}} className="min-h-10 gap-2">
+                      <DropdownMenuItem disabled={copyBusy||transferBusy||searchOpen||!positionGroup||positionGroup.max<2} onClick={()=>{
+                        if(!positionGroup)return;
+                        setPositionDraft(String(Math.min(positionGroup.position,positionGroup.max)));
+                        setPositionTarget({ids:[...selected],group:positionGroup.group.map(note=>note.id),max:positionGroup.max,folder:activeFolder,sort,groupFolder:positionGroup.group[0].folderId??"all",pinned:Boolean(positionGroup.group[0].pinned)});
+                      }} className="min-h-10 gap-2">Переместить на позицию…</DropdownMenuItem>
+                      <DropdownMenuItem disabled={copyBusy||transferBusy} onClick={()=>{colorTarget.current=selectedNotes.map(note=>({id:note.id,value:note.cardColor}));setCustomCardColor(cardColorState||"#FDE68A");setColorDialog(true);}} className="min-h-10 gap-2">
                         <Palette className="h-4 w-4"/>Цвет карточки
                       </DropdownMenuItem>
                       <DropdownMenuItem disabled={!parentMoves?.length||copyBusy||transferBusy} onClick={moveSelectionUp}
@@ -1522,14 +1532,37 @@ function Index() {
           <p className="text-xs text-muted-foreground">PNG сохраняет читаемый текст, но не интерактивные элементы. Для полного оформления и вложений используйте .wnote.</p>
         </DialogContent>
       </Dialog>
+      <Dialog open={positionTarget!==null} onOpenChange={open=>{if(!open)setPositionTarget(null);}}>
+        <DialogContent className="max-w-sm rounded-2xl">
+          <DialogHeader><DialogTitle>Переместить заметки на позицию</DialogTitle></DialogHeader>
+          <p className="text-xs text-muted-foreground">Внутри одной папки и группы закрепления. Выбранные заметки останутся в прежнем относительном порядке.</p>
+          <label className="grid gap-1 text-sm">Начальная позиция группы (1–{positionTarget?.max??1})
+            <Input aria-label="Позиция выбранных заметок" inputMode="numeric" value={positionDraft} onChange={event=>setPositionDraft(event.target.value)} maxLength={String(positionTarget?.max??1).length}/>
+          </label>
+          <Button disabled={!positionTarget||exactFolderPageNumber(positionDraft,positionTarget.max)===null||copyBusy||transferBusy} onClick={()=>{
+            if(!positionTarget)return;
+            const target=positionTarget,position=exactFolderPageNumber(positionDraft,target.max);
+            if(position===null)return;
+            try{
+              if(searchOpen||target.folder!==activeFolder||target.sort!==sort||selected.size!==target.ids.length||target.ids.some(id=>!selected.has(id)))throw Error("Выбор или сортировка изменились. Откройте окно заново.");
+              const liveGroup=selectedReorderGroup(notes,target.ids);
+              if(!liveGroup||liveGroup.group.length!==target.group.length||liveGroup.group.some((note,i)=>note.id!==target.group[i]))throw Error("Порядок изменился. Откройте окно заново.");
+              const changed=reorderSelectedWithHistory(()=>moveSelectedNotesToPosition(target.ids,position,target.group,target.groupFolder,target.pinned),"Порядок заметок сохранён");
+              if(changed){setPositionTarget(null);setSelected(new Set());}
+              else toast("Порядок не изменился. Проверьте позицию и выбор.");
+            }catch(error){toast.error(error instanceof Error?error.message:"Не удалось изменить порядок");}
+          }}>Переместить</Button>
+        </DialogContent>
+      </Dialog>
       <Dialog open={colorDialog} onOpenChange={open=>{setColorDialog(open);if(!open)colorTarget.current=[];}}>
         <DialogContent className="max-w-sm rounded-2xl">
           <DialogHeader><DialogTitle>Цвет карточки</DialogTitle></DialogHeader>
           <p className="text-xs text-muted-foreground">Изменяется только карточка снаружи, цвет листа внутри заметки остаётся прежним.</p>
+          <p className="text-xs text-muted-foreground">{cardColorState===null?"Выбраны карточки разных цветов":cardColorState?"Текущий цвет: "+cardColorState:"Стандартный цвет карточки"} · {selectedNotes.length} шт.</p>
           <div className="grid grid-cols-5 gap-3">
             {["", "#FDE68A", "#DCE8E1", "#DCE6F3", "#FFE1D7", "#EDE0F7", "#303947", "#293D33", "#3A3046", "#EFE8DF"].map(color=>
               <button type="button" key={color} aria-label={color?"Выбрать цвет "+color:"Вернуть стандартный цвет"}
-                aria-pressed={selectedNotes.length>0&&selectedNotes.every(note=>note.cardColor===(color||undefined))}
+                aria-pressed={selectedNotes.length>0&&cardColorState===color}
                 disabled={!selectedNotes.length||copyBusy||transferBusy}
                 onClick={()=>applySelectedCardColor(color)}
                 className="h-11 rounded-xl border border-border shadow-sm"
@@ -2102,6 +2135,10 @@ function FolderPageControls({page,pageCount,from,to,total,size,onPageChange,onSi
             if(next!==page)onPageChange(next);
           }else event.currentTarget.value=String(page);
         }}/>
+   </div>}
+   {pageCount>3&&<div aria-label="Ближайшие страницы раздела" className="mt-2 flex justify-center gap-1">
+     {folderPageShortcuts(page,pageCount).map(number=><button type="button" key={number} aria-label={"Страница раздела "+number} aria-current={number===page?"page":undefined}
+       className={`min-h-9 min-w-9 rounded-lg border px-2 text-xs ${number===page?"bg-primary text-primary-foreground":""}`} onClick={()=>{if(number!==page)onPageChange(number);}}>{number}</button>)}
    </div>}
  </nav>;
 }

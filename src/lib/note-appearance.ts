@@ -29,3 +29,11 @@ export function normalizedCardColor(raw:string):string|null{
  if(/^[0-9A-F]{3}$/.test(value))return "#"+Array.from(value,c=>c+c).join("");
  return /^[0-9A-F]{6}$/.test(value)?"#"+value:null;
 }
+
+/** Empty string means the standard color; null means a mixed or invalid selection. */
+export function commonCardColor(notes:readonly {cardColor?:string}[]):string|null{
+ if(!notes.length)return null;
+ const color=(note:{cardColor?:string})=>note.cardColor===undefined?"":normalizedCardColor(note.cardColor);
+ const first=color(notes[0]);
+ return first!==null&&notes.every(note=>color(note)===first)?first:null;
+}

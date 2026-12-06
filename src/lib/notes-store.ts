@@ -7,6 +7,7 @@ import { NEW_NOTE_YELLOW,NEW_NOTE_INK } from "./note-appearance";
 import { validPaperMood,validPaperRule } from "./note-paper";
 import { validNotePaperColor } from "./note-caret-color";
 import {notePageMemory} from "./note-page-memory";
+import {reorderCardsAtPosition} from "./note-list-history";
 import {validReminderRepeat,nextRecurringReminder,type ReminderRepeat} from "./note-reminders";
 
 export type NoteKind = "note" | "pdf";
@@ -608,6 +609,17 @@ export function moveNoteBefore(sourceId:string,targetId:string):boolean{
  const next=state.notes.map(note=>({...note,manualOrder:ranks.get(note.id)}));
  persistManualOrder(next);
  commit({notes:next,sort:"manual",status:"ready",error:null});
+ return true;
+}
+/** Place a selection at an exact position in its own group using one durable write. */
+export function moveSelectedNotesToPosition(ids:readonly string[],position:number,expectedGroup:readonly string[],folder:string,pinned:boolean):boolean{
+ ensureReadyForMutation();
+ const ordered=reorderCardsAtPosition(sortNotes(state.notes,state.sort),ids,position,expectedGroup,{folder,pinned});
+ if(!ordered)return false;
+ const ranks=new Map(ordered.map((note,index)=>[note.id,index]));
+ const next=state.notes.map(note=>({...note,manualOrder:ranks.get(note.id)}));
+ persistManualOrder(next);
+ commit({notes:next,sort:"manual",hydrated:true,status:"ready",error:null});
  return true;
 }
 /** Move selected notes one position, keeping order inside each folder/pin

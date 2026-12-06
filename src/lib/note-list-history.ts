@@ -69,3 +69,28 @@ export function validateReorderCards(ids:readonly string[],shown:readonly Reorde
   return !!a&&!!b&&(a.folderId??"all")===(b.folderId??"all")&&Boolean(a.pinned)===Boolean(b.pinned);
  });
 }
+
+/** Position within one actual folder/pin group, independent of the page.
+ * Return a stable order and maximum final start position for the selection. */
+export function selectedReorderGroup<T extends ReorderCard>(ordered:readonly T[],ids:readonly string[]):{group:T[];max:number;position:number}|null{
+ const chosen=new Set(ids);
+ if(!chosen.size||chosen.size!==ids.length)return null;
+ const first=ordered.find(note=>chosen.has(note.id));
+ if(!first)return null;
+ const group=ordered.filter(note=>(note.folderId??"all")===(first.folderId??"all")&&Boolean(note.pinned)===Boolean(first.pinned));
+ if(new Set(group.map(note=>note.id)).size!==group.length||group.filter(note=>chosen.has(note.id)).length!==chosen.size)return null;
+ return {group,max:group.length-chosen.size+1,position:group.findIndex(note=>chosen.has(note.id))+1};
+}
+/** Insert selected cards as one contiguous group at a final one-based position.
+ * Preserve the relative order of both sets and all unrelated slots. */
+export function reorderCardsAtPosition<T extends ReorderCard>(ordered:readonly T[],ids:readonly string[],position:number,expectedGroup:readonly string[],placement?:{folder:string;pinned:boolean}):T[]|null{
+ const info=selectedReorderGroup(ordered,ids);
+ if(!info||(placement&&((info.group[0].folderId??"all")!==placement.folder||Boolean(info.group[0].pinned)!==placement.pinned))||!Number.isSafeInteger(position)||position<1||position>info.max||
+    info.group.length!==expectedGroup.length||info.group.some((note,i)=>note.id!==expectedGroup[i]))return null;
+ const chosen=new Set(ids),groupIds=new Set(expectedGroup);
+ const moving=info.group.filter(note=>chosen.has(note.id)),rest=info.group.filter(note=>!chosen.has(note.id));
+ const next=[...rest.slice(0,position-1),...moving,...rest.slice(position-1)];
+ if(next.every((note,i)=>note===info.group[i]))return null;
+ let i=0;
+ return ordered.map(note=>groupIds.has(note.id)?next[i++]:note);
+}
