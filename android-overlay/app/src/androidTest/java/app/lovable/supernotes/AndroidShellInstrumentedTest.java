@@ -42,6 +42,26 @@ public class AndroidShellInstrumentedTest {
         return result.get();
     }
 
+    /** Read a full geometry snapshot only after all required route elements
+     * are mounted in the same JS task. Null is a transient missing snapshot,
+     * not success; invalid non-null data and all geometry failures still fail. */
+    private static JSONObject awaitGeometry(ActivityScenario<MainActivity> scenario,
+            String javascript, String label) throws Exception {
+        String raw = null;
+        for (int attempt = 0; attempt < 20; attempt++) {
+            raw = evaluate(scenario, javascript);
+            if (raw != null && !"null".equals(raw)) {
+                Object value = new JSONTokener(raw).nextValue();
+                assertTrue(label + " returned non-JSON geometry: " + raw, value instanceof String);
+                return new JSONObject((String) value);
+            }
+            Thread.sleep(300);
+        }
+        fail(label + " did not return geometry: " + raw + "; route=" +
+            evaluate(scenario, "(function(){return JSON.stringify({hash:location.hash,settings:!!document.querySelector('[data-wave-settings-screen]'),header:!!document.querySelector('[data-wave-settings-screen] header'),scroll:!!document.querySelector('[data-wave-settings-scroll]'),nav:!!document.querySelector('.wave-bottom-nav')});})()"));
+        throw new AssertionError(label);
+    }
+
     @Test public void appStartsAndNavigationRemainsInsideSystemBars() throws Exception {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             // Android 8 WebView may take a moment to mount its React root.
@@ -136,9 +156,9 @@ public class AndroidShellInstrumentedTest {
             assertTrue("Settings route failed to mount; location and header="+
                 evaluate(scenario,"(function(){return JSON.stringify({path:location.pathname,hash:location.hash,headers:Array.from(document.querySelectorAll('header')).map(h=>({text:h.innerText.slice(0,80),height:h.getBoundingClientRect().height}))});})()"),
                 settingsReady);
-            String settingsRaw=evaluate(scenario,
-                "(function(){var h=document.querySelector('[data-wave-settings-screen] header').getBoundingClientRect();var b=document.querySelector('.wave-bottom-nav').getBoundingClientRect();return JSON.stringify({headerTop:h.top,headerBottom:h.bottom,bottomTop:b.top,bottomEnd:b.bottom,viewportHeight:innerHeight});})()");
-            JSONObject settings=new JSONObject((String)new JSONTokener(settingsRaw).nextValue());
+            JSONObject settings=awaitGeometry(scenario,
+                "(function(){var page=document.querySelector('[data-wave-settings-screen]');var header=page&&page.querySelector('header');var main=page&&page.querySelector('[data-wave-settings-scroll]');var nav=page&&page.querySelector('.wave-bottom-nav');if(!header||!main||!nav||!/^#\\/settings(?:[/?#]|$)/.test(location.hash))return null;var h=header.getBoundingClientRect();var b=nav.getBoundingClientRect();if(h.height<=0||b.height<=0)return null;return JSON.stringify({headerTop:h.top,headerBottom:h.bottom,bottomTop:b.top,bottomEnd:b.bottom,viewportHeight:innerHeight});})()",
+                "Settings safe area");
             System.out.println("WAVE_SETTINGS_SAFE_AREA "+settings);
             assertTrue("Settings heading is above the safe WebView viewport: "+settings,
                 settings.getDouble("headerTop")>=-2);
@@ -149,9 +169,9 @@ public class AndroidShellInstrumentedTest {
             // The route hash updates before React finishes rendering: never
             // test the previous route's first <main> after clicking Settings.
             // Force overflow only on tablets whose Settings already fully fit.
-            String scrolledRaw=evaluate(scenario,
-                "(function(){var page=document.querySelector('[data-wave-settings-screen]');var m=page&&page.querySelector('[data-wave-settings-scroll]');if(!m)return JSON.stringify({error:'settings main missing',hash:location.hash});var naturalOverflow=m.scrollHeight>m.clientHeight+2;var spacer=null;if(!naturalOverflow){spacer=document.createElement('div');spacer.setAttribute('data-wave-test-spacer','true');spacer.style.cssText='height:'+Math.max(650,innerHeight)+'px;min-height:'+Math.max(650,innerHeight)+'px;flex-shrink:0;pointer-events:none';m.appendChild(spacer);}m.scrollTop=m.scrollHeight;var h=page.querySelector('header').getBoundingClientRect();var n=document.querySelector('.wave-bottom-nav').getBoundingClientRect();var d={scrollTop:m.scrollTop,scrollHeight:m.scrollHeight,clientHeight:m.clientHeight,naturalOverflow:naturalOverflow,headerTop:h.top,headerBottom:h.bottom,navTop:n.top,navBottom:n.bottom,windowScrollY:window.scrollY,documentScrollY:document.documentElement.scrollTop};if(spacer)spacer.remove();return JSON.stringify(d);})()");
-            JSONObject scrolled=new JSONObject((String)new JSONTokener(scrolledRaw).nextValue());
+            JSONObject scrolled=awaitGeometry(scenario,
+                "(function(){var page=document.querySelector('[data-wave-settings-screen]');var m=page&&page.querySelector('[data-wave-settings-scroll]');var header=page&&page.querySelector('header');var nav=page&&page.querySelector('.wave-bottom-nav');if(!m||!header||!nav||!/^#\\/settings(?:[/?#]|$)/.test(location.hash))return null;var naturalOverflow=m.scrollHeight>m.clientHeight+2;var spacer=null;try{if(!naturalOverflow){spacer=document.createElement('div');spacer.setAttribute('data-wave-test-spacer','true');spacer.style.cssText='height:'+Math.max(650,innerHeight)+'px;min-height:'+Math.max(650,innerHeight)+'px;flex-shrink:0;pointer-events:none';m.appendChild(spacer);}m.scrollTop=m.scrollHeight;var h=header.getBoundingClientRect();var n=nav.getBoundingClientRect();return JSON.stringify({scrollTop:m.scrollTop,scrollHeight:m.scrollHeight,clientHeight:m.clientHeight,naturalOverflow:naturalOverflow,headerTop:h.top,headerBottom:h.bottom,navTop:n.top,navBottom:n.bottom,windowScrollY:window.scrollY,documentScrollY:document.documentElement.scrollTop});}finally{if(spacer)spacer.remove();}})()",
+                "Settings after scroll");
             System.out.println("WAVE_SETTINGS_AFTER_SCROLL "+scrolled);
             assertFalse("Settings scroll container missing: "+scrolled,scrolled.has("error"));
             assertTrue("Settings scrolling failed: "+scrolled,

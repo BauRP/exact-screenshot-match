@@ -493,7 +493,10 @@ export function convertSelectedListItemsToTasks(editor:Editor,shape:CheckShape="
     !["doc","waveFold","waveCallout","blockquote"].includes(parent.type.name)||
     $to.node(depth)!==list||$from.start(depth)!==$to.start(depth)||
     $from.parent.type.name!=="paragraph"||$to.parent.type.name!=="paragraph")return 0;
- const first=$from.index(depth),last=$to.index(depth);
+ const first=$from.index(depth);
+ let last=$to.index(depth);
+ const endsBeforeNext=!selection.empty&&last>first&&$to.parentOffset===0&&$to.index(depth+1)===0;
+ if(endsBeforeNext)last--;
  if(first<0||last<first||last>=list.childCount)return 0;
  const task=state.schema.nodes.waveChecklistItem;
  if(!task)return 0;
@@ -525,8 +528,8 @@ export function convertSelectedListItemsToTasks(editor:Editor,shape:CheckShape="
  if(!parent.canReplace(index,index+1,fragment))return 0;
  const firstPos=listPos+(prefix?.nodeSize??0);
  const lastPos=firstPos+converted.slice(0,-1).reduce((sum,node)=>sum+node.nodeSize,0);
- const left=firstPos+1+$from.parentOffset,right=lastPos+1+$to.parentOffset;
- const tr=state.tr.replaceWith(listPos,listPos+list.nodeSize,fragment);
+ const left=firstPos+1+$from.parentOffset,right=lastPos+1+(endsBeforeNext?converted[converted.length-1].content.size:$to.parentOffset);
+ const tr=closeHistory(state.tr).replaceWith(listPos,listPos+list.nodeSize,fragment);
  tr.setSelection(TextSelection.create(tr.doc,selection.anchor<=selection.head?left:right,selection.anchor<=selection.head?right:left));
  editor.view.dispatch(tr.scrollIntoView());
  return converted.length;

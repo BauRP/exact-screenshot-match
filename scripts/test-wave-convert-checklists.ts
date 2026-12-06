@@ -215,3 +215,21 @@ for(const collapsed of [true,false]){
   state.doc.check();
  }
 }
+
+ // Selection ending at the first caret of the next list item excludes it.
+ for(const kind of ["bulletList","orderedList"] as const){
+  const initial=schema.nodes.doc.create(null,[schema.nodes[kind].create(kind==="orderedList"?{start:5}:null,["first","second","keep"].map(value=>schema.nodes.listItem.create(null,paragraph(value))))]);
+  state=EditorState.create({schema,doc:initial,plugins:[history()]});
+  select(findText("keep"),findText("first")+1);
+  assert.equal(convertSelectedListItemsToTasks(mock),2);
+  assert.equal(state.doc.child(0).type.name,"waveChecklistItem");
+  assert.equal(state.doc.child(1).type.name,"waveChecklistItem");
+  assert.equal(state.doc.child(2).type.name,kind);
+  assert.equal(state.doc.child(2).textContent,"keep");
+  if(kind==="orderedList")assert.equal(state.doc.child(2).attrs.start,7);
+  assert.equal(state.selection.$anchor.parent.textContent,"second");
+  assert.equal(state.selection.$anchor.parentOffset,"second".length);
+  assert.equal(state.doc.textContent,initial.textContent);
+  assert.ok(undo(state,tr=>{state=state.apply(tr);}));
+  assert.ok(state.doc.eq(initial));
+ }

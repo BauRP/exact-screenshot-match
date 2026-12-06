@@ -91,3 +91,24 @@ import {history,undo} from "@tiptap/pm/history";
  assert.equal(removeSelectedTape(fake),false);assert.equal(state.doc,hidden);
 }
 assert.ok(toolbar.includes("removeSelectedTape(editor)"));
+
+import {hideSelectedTape} from "../src/lib/wave-blocks";
+{
+ const schema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},waveFold:{group:"block",content:"block+",attrs:{collapsed:{default:false}}},text:{}},marks:{waveTape:{},strong:{}}});
+ const p=(text:string)=>schema.nodes.paragraph.create(null,schema.text(text,[schema.marks.strong.create()]));
+ const first=p("first"),last=p("last");
+ const fold=schema.nodes.waveFold.create({collapsed:true},p("private"));
+ const original=schema.nodes.doc.create(null,[first,fold,last]);
+ let state=EditorState.create({schema,doc:original,selection:TextSelection.create(original,2,first.nodeSize+fold.nodeSize+2),plugins:[history()]});
+ const fake={isEditable:true,isDestroyed:false,get state(){return state;},view:{dispatch(tr:any){state=state.apply(tr);}}} as any;
+ assert.equal(hideSelectedTape(fake),false);assert.equal(state.doc,original);
+ state=state.apply(state.tr.setSelection(TextSelection.create(state.doc,4,2)));
+ assert.equal(hideSelectedTape(fake),true);
+ assert.ok(state.doc.rangeHasMark(2,4,schema.marks.waveTape));
+ assert.ok(state.doc.rangeHasMark(2,4,schema.marks.strong));
+ assert.equal(state.selection.anchor,4);assert.equal(state.selection.head,2);
+ assert.ok(state.doc.child(1).eq(fold));assert.ok(state.doc.child(2).eq(last));
+ assert.equal(undo(state,tr=>{state=state.apply(tr);}),true);assert.ok(state.doc.eq(original));
+}
+assert.ok(toolbar.includes("hideSelectedTape(editor)"));
+assert.ok(tapeSource.includes("current.state.doc===previous.doc"));

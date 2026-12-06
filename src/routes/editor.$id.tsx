@@ -105,7 +105,7 @@ import {setSelectedChecklistShape,setSelectedTasksDone,continueSelectedListItem,
 import {setAllFoldSections,setFoldSectionsToDepth,setCurrentPageFoldSections,setSelectedFoldSubsections,setSelectedFoldBranch,countFoldSections,canInsertWaveFold} from "@/lib/wave-section-batch";
 import {elapsedRecordingSeconds,formatAudioTime} from "@/lib/wave-audio-position";
 import { PAPER_MOODS,PAPER_RULES,paperAppearance,paperCaretColor,paperRuleDescription,paperMoodBackground,rememberedSolidPaperColor,solidPaperColorForSave,type PaperMood,type PaperRule } from "@/lib/note-paper";
-import { WaveCallout, WaveFold, WaveTape, closeRevealedTape, removeSelectedTape, type CalloutKind } from "@/lib/wave-blocks";
+import { WaveCallout, WaveFold, WaveTape, closeRevealedTape, removeSelectedTape, hideSelectedTape, type CalloutKind } from "@/lib/wave-blocks";
 import {openExternalUrl,normalizedSafeNoteLink,captureNoteLinkSelection,editSelectedNoteLink,savedNoteLinkForOpen,type NoteLinkSelection} from "@/lib/external-links";
 import {hasMeaningfulNoteContent} from "@/lib/note-content";
 
@@ -682,7 +682,7 @@ function EditorPage() {
       }))).run();
       return;
     }
-    if(kind==="tape"){chain.setMark("waveTape").run();return;}
+    if(kind==="tape"){if(!hideSelectedTape(editor))toast("Выделите видимый текст, который нужно скрыть");return;}
     if(kind==="date"){chain.insertContent(new Date().toLocaleDateString("ru-RU")).run();return;}
     if(kind==="separator"){chain.setHorizontalRule().run();return;}
     if(kind==="page"){chain.insertWavePageBreak().run();return;}

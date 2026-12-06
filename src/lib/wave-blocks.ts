@@ -189,7 +189,12 @@ export const WaveTape=Mark.create({
      if(owner.hidden)closeRevealedTape({isDestroyed:false,view});
     };
     owner.addEventListener("visibilitychange",hide);
-    return {destroy(){owner.removeEventListener("visibilitychange",hide);}};
+    return {update(current,previous){
+     if(current.state.doc===previous.doc)return;
+     for(const mark of current.dom.querySelectorAll("[data-wave-tape].wave-tape-open")){
+      if(mark.closest('[data-collapsed="true"]'))mark.classList.remove("wave-tape-open");
+     }
+    },destroy(){owner.removeEventListener("visibilitychange",hide);}};
    },
    props:{
     handleClick(view,_pos,event){
@@ -243,5 +248,30 @@ export function removeSelectedTape(editor:Editor):boolean{
  const tr=closeHistory(state.tr).removeMark(range.from,range.to,type);
  if(!tr.docChanged)return false;
  editor.view.dispatch(tr.scrollIntoView());
+ return true;
+}
+
+/** Apply Tape to actual visible text only, preserving other marks and
+ * rejecting a selection crossing hidden sections or unsupported textblocks. */
+export function hideSelectedTape(editor:Editor):boolean{
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing)return false;
+ const {state}=editor,{selection}=state,type=state.schema.marks.waveTape;
+ if(!type||!(selection instanceof TextSelection)||selection.empty)return false;
+ for(const at of [selection.$from,selection.$to]){
+  if(!at.parent.isTextblock||at.parent.type.spec.code)return false;
+  for(let depth=1;depth<=at.depth;depth++){
+   const node=at.node(depth);
+   if(node.type.name==="waveFold"&&node.attrs.collapsed===true)return false;
+  }
+ }
+ let valid=true,hasText=false;
+ state.doc.nodesBetween(selection.from,selection.to,(node,_pos,parent)=>{
+  if(node.type.name==="waveFold"&&node.attrs.collapsed===true){valid=false;return false;}
+  if(node.isTextblock&&(node.type.spec.code||!node.type.allowsMarkType(type))){valid=false;return false;}
+  if(node.isText){if(!parent?.type.allowsMarkType(type))valid=false;else hasText=true;}
+ });
+ if(!valid||!hasText)return false;
+ const tr=closeHistory(state.tr).addMark(selection.from,selection.to,type.create());
+ if(tr.docChanged)editor.view.dispatch(tr.scrollIntoView());
  return true;
 }
