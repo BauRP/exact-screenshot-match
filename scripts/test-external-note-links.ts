@@ -128,3 +128,21 @@ assert.equal(savedNoteLinkForOpen(linkEditor,openTarget),"");
 linkState=EditorState.create({schema:linkSchema,doc:secretDoc,selection:TextSelection.create(secretDoc,3)});
 assert.equal(savedNoteLinkForOpen(linkEditor,{doc:secretDoc,from:1,to:7,href:"https://example.org/old"}),"");
 assert.ok(editor.includes("savedNoteLinkForOpen(editor,linkTarget)"));
+
+// Equivalent addresses split by imported link attributes form one contiguous link.
+{
+ const schema=new Schema({nodes:{doc:{content:"paragraph+"},paragraph:{content:"text*"},text:{}},marks:{link:{attrs:{href:{},target:{default:"_blank"}}},strong:{}}});
+ const left=schema.marks.link.create({href:"https://example.org",target:"_self"});
+ const right=schema.marks.link.create({href:"https://example.org/",target:"_blank"});
+ const doc=schema.nodes.doc.create(null,schema.nodes.paragraph.create(null,[schema.text("one",[left]),schema.text("two",[right,schema.marks.strong.create()])]));
+ let state=EditorState.create({schema,doc,selection:TextSelection.create(doc,4)});
+ const view={composing:false,dispatch(tr:any){state=state.apply(tr);}};
+ const fake={isEditable:true,isDestroyed:false,get state(){return state;},view} as any;
+ const target=captureNoteLinkSelection(fake)!;
+ assert.equal(target.href,"https://example.org/");assert.equal(doc.textBetween(target.from,target.to),"onetwo");
+ assert.equal(savedNoteLinkForOpen(fake,target),"https://example.org/");
+ view.composing=true;assert.equal(captureNoteLinkSelection(fake),null);
+ assert.equal(editSelectedNoteLink(fake,target,"https://example.org/next"),false);assert.equal(state.doc,doc);
+ view.composing=false;assert.equal(editSelectedNoteLink(fake,target,"https://example.org/next"),true);
+ assert.equal(state.doc.textContent,"onetwo");assert.ok(state.doc.firstChild!.lastChild!.marks.some(mark=>mark.type.name==="strong"));
+}

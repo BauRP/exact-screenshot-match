@@ -188,3 +188,12 @@ assert.equal(layeredPaperCaretColor("#777777","#fff",[["rgba(0,0,0,.4)"]]),"#FFF
 assert.equal(layeredPaperCaretColor("#777777","#fff",[["rgba(255,255,255,.4)"]]),"#000000");
 assert.equal(paperCaretColor("solid","grid","transparent","#101218"),"#FFFFFF");
 assert.ok(e.includes("opaquePaperPreview(canvasBg,paperBackdrop)"));
+
+import {paperRuleSpacing,paperRuleDescription} from "../src/lib/note-paper";
+assert.equal(paperRuleSpacing("plain"),null);assert.equal(paperRuleDescription("plain"),"Без разметки");
+for(const [rule,step] of [["lined",28],["linedWide",36],["linedFine",20],["grid",24],["gridFine",16],["gridWide",36],["dots",20],["dotsFine",12],["margin",28],["marginRight",28]] as const){
+ assert.equal(paperRuleSpacing(rule),step);assert.ok(paperRuleDescription(rule).includes(String(step)+" px"));
+ const style=paperAppearance("solid",rule,"#fff");assert.ok(style.backgroundSize?.includes(`${step}px ${step}px`)||style.backgroundImage?.includes(`${step}px)`));
+}
+assert.ok(paperRuleDescription("marginRight").includes("справа"));assert.ok(paperRuleDescription("margin").includes("слева"));
+assert.ok(e.includes("paperRuleDescription(rule.id)"));

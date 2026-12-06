@@ -24,6 +24,23 @@ export const PAPER_RULES:{id:PaperRule;name:string}[]=[
 ];
 export const validPaperMood=(value:unknown):value is PaperMood=>PAPER_MOODS.some(m=>m.id===value);
 export const validPaperRule=(value:unknown):value is PaperRule=>PAPER_RULES.some(m=>m.id===value);
+/** Actual ruling period in CSS pixels, shared by paint and the menu. */
+export function paperRuleSpacing(rule:PaperRule):number|null{
+ switch(rule){
+  case "lined":case "margin":case "marginRight":return 28;
+  case "linedFine":case "dots":return 20;
+  case "linedWide":case "gridWide":return 36;
+  case "grid":return 24;
+  case "gridFine":return 16;
+  case "dotsFine":return 12;
+  default:return null;
+ }
+}
+export function paperRuleDescription(rule:PaperRule):string{
+ const step=paperRuleSpacing(rule);
+ if(step===null)return "Без разметки";
+ return "Шаг "+step+" px"+(rule==="margin"?" · поле слева":rule==="marginRight"?" · поле справа":"");
+}
 /** Dark custom paper needs brighter ruling, without modifying stored styles. */
 export function paperAppearance(mood:PaperMood,rule:PaperRule,background?:string,backdrop?:string):{backgroundImage?:string;backgroundSize?:string}{
  const active=PAPER_MOODS.find(m=>m.id===mood);
@@ -37,19 +54,18 @@ export function paperAppearance(mood:PaperMood,rule:PaperRule,background?:string
  // One exact period per row (28/20/36 CSS px), rather than accumulating
  // an extra pixel on every line. Grid spacing and notebook margins stay unchanged.
  const ruled=(step:number)=>`repeating-linear-gradient(to bottom,transparent 0,transparent ${step-1}px,${line} ${step-1}px,${line} ${step}px)`;
+ const step=paperRuleSpacing(rule)??28;
  const overlay=rule==="margin"||rule==="marginRight"
-  ? margin+","+ruled(28)
-  :rule==="lined"?ruled(28)
-  :rule==="linedFine"?ruled(20)
-  :rule==="linedWide"?ruled(36)
+  ? margin+","+ruled(step)
+  :rule==="lined"||rule==="linedFine"||rule==="linedWide"?ruled(step)
   :rule==="grid"||rule==="gridFine"||rule==="gridWide"
   ? `linear-gradient(to right,${line} 1px,transparent 1px),linear-gradient(to bottom,${line} 1px,transparent 1px)`
   :rule==="dots"||rule==="dotsFine"?`radial-gradient(${dot} 1px,transparent 1.3px)`:"";
  const layers=[overlay,theme].filter(Boolean);
  // Keep each overlay on its own size. In particular the notebook margin
  // must not repeat at the ruling interval, and the gradient is full-page.
- const gridSize=rule==="gridFine"?"16px 16px":rule==="gridWide"?"36px 36px":"24px 24px";
- const sizes=rule==="grid"||rule==="gridFine"||rule==="gridWide"?[gridSize,gridSize]:rule==="dots"||rule==="dotsFine"?[rule==="dotsFine"?"12px 12px":"20px 20px"]:
+ const gridSize=`${step}px ${step}px`;
+ const sizes=rule==="grid"||rule==="gridFine"||rule==="gridWide"?[gridSize,gridSize]:rule==="dots"||rule==="dotsFine"?[`${step}px ${step}px`]:
   rule==="margin"||rule==="marginRight"?["auto","auto"]:rule==="lined"||rule==="linedWide"||rule==="linedFine"?["auto"]:[];
  if(theme)sizes.push("auto");
  return {backgroundImage:layers.length?layers.join(","):undefined,

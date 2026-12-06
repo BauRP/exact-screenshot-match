@@ -53,3 +53,7 @@ for(const source of ["- Parent\n  -    \n- Next","- first\n-    ","1. First\n2. 
  assert.equal(structuredPlainClipboardHtml(source),"",
   "Whitespace-only list entries must not become saved empty tasks: "+source);
 }
+
+assert.equal(structuredPlainClipboardHtml("+ first\n+ second"),"<ul><li><p>first</p></li><li><p>second</p></li></ul>");
+assert.equal(structuredPlainClipboardHtml("+ Parent\n  + Child"),"<ul><li><p>Parent</p><ul><li><p>Child</p></li></ul></li></ul>");
+assert.equal(structuredPlainClipboardHtml("+ [x] Done\n+ [ ] Next"),'<div data-type="wave-check-item" data-done="true" data-shape="square">Done</div><div data-type="wave-check-item" data-done="false" data-shape="square">Next</div>');

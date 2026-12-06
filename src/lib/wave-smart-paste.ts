@@ -239,11 +239,11 @@ export function safeBrowserClipboardHtml(html:string):string{
 function nestedPlainClipboardHtml(lines:readonly string[],renderInline?:(text:string)=>string):string {
  type Item={depth:number;kind:"ul"|"ol";number:number;text:string};
  const items:Item[]=[];
- const marker=/^( *)([-*•–]|\d{1,5}[.)]) +(.+)$/;
+ const marker=/^( *)([-+*•–]|\d{1,5}[.)]) +(.+)$/;
  for(const line of lines){
   const match=marker.exec(line);
   if(!match||match[1].length%2!==0||match[1].length>8||
-     /^[-*•–] +\[[ xX]\] +/.test(line.trimStart()))return "";
+     /^[-+*•–] +\[[ xX]\] +/.test(line.trimStart()))return "";
   const depth=match[1].length/2;
   const kind=/^\d/.test(match[2])?"ol":"ul";
   const number=kind==="ol"?Number(match[2].slice(0,-1)):0;
@@ -306,9 +306,9 @@ export function structuredPlainClipboardHtml(input:string):string{
  // A two-space indentation step represents an actual nested list. Do not
  // quietly turn it into a flat list or strip the indentation on failure.
  if(lines.some(line=>/^ {2,}\S/.test(line)))return nestedPlainClipboardHtml(lines);
- const checkbox=/^\s{0,3}[-*•–]\s+\[([ xX])\]\s+(.+)$/;
+ const checkbox=/^\s{0,3}[-+*•–]\s+\[([ xX])\]\s+(.+)$/;
  const checkboxItems=lines.map(line=>checkbox.exec(line));
- const bullet=/^\s{0,3}[-*•–]\s+(.+)$/;
+ const bullet=/^\s{0,3}[-+*•–]\s+(.+)$/;
  const numbered=/^\s{0,3}(\d{1,5})[.)]\s+(.+)$/;
  const bulletItems=lines.map(line=>bullet.exec(line));
  const numberedItems=lines.map(line=>numbered.exec(line));
@@ -352,11 +352,13 @@ export function safeMarkdownInline(text:string):string{
  if(typeof text!=="string"||text.length>20_000)return "";
  const escape=(value:string)=>value.replace(/&/g,"&amp;").replace(/</g,"&lt;")
   .replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
- const tokens=/\*\*\*([^*\n]+)\*\*\*|___([^_\n]+)___|\*\*([^*\n]+)\*\*|__([^_\n]+)__|~~([^~\n]+)~~|\x60([^\x60\n]+)\x60|\*([^*\n]+)\*|_([^_\n]+)_|\[([^\]\n]+)\]\(((?:https?:\/\/|mailto:|tel:)[^\s)\n]+)\)/gi;
+ const tokens=/\\[\\\x60*_~\[\]()!#>+.\-]|!\[[^\]\n]*\]\([^\n)]*\)|\*\*\*([^*\n]+)\*\*\*|___([^_\n]+)___|\*\*([^*\n]+)\*\*|__([^_\n]+)__|~~([^~\n]+)~~|\x60([^\x60\n]+)\x60|\*([^*\n]+)\*|_([^_\n]+)_|\[([^\]\n]+)\]\(((?:https?:\/\/|mailto:|tel:)(?:[^\s()\n]|\([^()\s\n]*\))+)\)/gi;
  let output="",last=0,match:RegExpExecArray|null;
  while((match=tokens.exec(text))!==null){
   output+=escape(text.slice(last,match.index));
-  if(match[1]!==undefined||match[2]!==undefined)output+="<strong><em>"+escape(match[1]??match[2])+"</em></strong>";
+  if(match[0].startsWith("\\"))output+=escape(match[0].slice(1));
+  else if(match[0].startsWith("!["))output+=escape(match[0]);
+  else if(match[1]!==undefined||match[2]!==undefined)output+="<strong><em>"+escape(match[1]??match[2])+"</em></strong>";
   else if(match[3]!==undefined||match[4]!==undefined)output+="<strong>"+escape(match[3]??match[4])+"</strong>";
   else if(match[5]!==undefined)output+="<s>"+escape(match[5])+"</s>";
   else if(match[6]!==undefined)output+="<code>"+escape(match[6])+"</code>";
@@ -424,7 +426,7 @@ export function structuredMarkdownClipboardHtml(input:string):string{
   const line=lines[0];
   const glyph=glyphChecklistRow(line);
   if(glyph)return renderGlyphChecklist(glyph);
-  const task=/^\s{0,3}[-*•–]\s+\[([ xX])\]\s+(.+)$/.exec(line);
+  const task=/^\s{0,3}[-+*•–]\s+\[([ xX])\]\s+(.+)$/.exec(line);
   if(task&&task[2].trim())
    return '<div data-type="wave-check-item" data-done="'+
     (task[1].toLowerCase()==="x"?"true":"false")+
@@ -438,11 +440,11 @@ export function structuredMarkdownClipboardHtml(input:string):string{
   .replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
  const heading=/^\s{0,3}(#{1,6})\s+(.+?)\s*$/;
  const quote=quoteRow;
- const checkbox=/^\s{0,3}[-*•–]\s+\[([ xX])\]\s+(.+)$/;
- const unordered=/^\s{0,3}[-*•–]\s+(.+)$/;
+ const checkbox=/^\s{0,3}[-+*•–]\s+\[([ xX])\]\s+(.+)$/;
+ const unordered=/^\s{0,3}[-+*•–]\s+(.+)$/;
  const ordered=/^\s{0,3}(\d{1,5})[.)]\s+(.+)$/;
  const fence=/^ {0,3}(\x60{3,12}|~{3,12})[ \t]*[\w-]{0,20}[ \t]*$/;
- let meaningful=0,html="",listType:"ul"|"ol"|null=null,expected=0,standaloneCode=false;
+ let meaningful=0,html="",listType:"ul"|"ol"|null=null,expected=0,standaloneCode=false,hasHeading=false,hasBody=false;
  const close=()=>{if(listType){html+="</"+listType+">";listType=null;}};
  for(let i=0;i<lines.length;i++){
   const line=lines[i],trimmed=line.trim();
@@ -463,8 +465,8 @@ export function structuredMarkdownClipboardHtml(input:string):string{
   // Indented rows belong to a validated contiguous parent list. When an
   // empty line or an unsupported checklist separates them, do not silently
   // promote child rows to root-level items. Leave plain paste untouched.
-  if(/^ {2,}(?:[-*•–☐☑☒]|\d{1,5}[.)])\s+/.test(line)||
-     /^[ \t]*\t(?:[-*•–☐☑☒]|\d{1,5}[.)])\s+/.test(line))return "";
+  if(/^ {2,}(?:[-+*•–☐☑☒]|\d{1,5}[.)])\s+/.test(line)||
+     /^[ \t]*\t(?:[-+*•–☐☑☒]|\d{1,5}[.)])\s+/.test(line))return "";
   const glyph=glyphChecklistRow(line);
   if(glyph){close();html+=renderGlyphChecklist(glyph);meaningful++;continue;}
   if(/^ {0,3}[☐☑☒][ \t]*$/.test(line))return "";
@@ -476,7 +478,7 @@ export function structuredMarkdownClipboardHtml(input:string):string{
      '" data-shape="square"'+clipboardRtlAttribute(check[2])+'>'+safeMarkdownInline(check[2])+"</div>";
    meaningful++;continue;
   }
-  if(h){if(!h[2].trim())return "";close();html+="<h"+h[1].length+clipboardRtlAttribute(h[2])+">"+safeMarkdownInline(h[2])+"</h"+h[1].length+">";meaningful++;continue;}
+  if(h){if(!h[2].trim())return "";hasHeading=true;close();html+="<h"+h[1].length+clipboardRtlAttribute(h[2])+">"+safeMarkdownInline(h[2])+"</h"+h[1].length+">";meaningful++;continue;}
   if(q){
    close();const rows=[q[1]];
    while(i+1<lines.length){
@@ -496,7 +498,7 @@ export function structuredMarkdownClipboardHtml(input:string):string{
   // Never silently flatten malformed nesting: leave the original paste intact.
   if(u||o){
    const rows:string[]=[];
-   const listRow=/^ *(?:[-*•–]|\d{1,5}[.)]) +.+$/;
+   const listRow=/^ *(?:[-+*•–]|\d{1,5}[.)]) +.+$/;
    for(let j=i;j<lines.length&&listRow.test(lines[j]);j++)rows.push(lines[j]);
    if(rows.some(row=>/^ {2,}\S/.test(row))){
     const nested=nestedPlainClipboardHtml(rows,safeMarkdownInline);
@@ -521,10 +523,10 @@ export function structuredMarkdownClipboardHtml(input:string):string{
    expected=num+1;
    html+="<li><p"+clipboardRtlAttribute(o[2])+">"+safeMarkdownInline(o[2])+"</p></li>";meaningful++;continue;
   }
-  close();html+="<p"+clipboardRtlAttribute(line)+">"+safeMarkdownInline(line)+"</p>";
+  close();hasBody=true;html+="<p"+clipboardRtlAttribute(line)+">"+safeMarkdownInline(line)+"</p>";
  }
  close();
- return meaningful>=2||standaloneCode?html:"";
+ return meaningful>=2||standaloneCode||(hasHeading&&hasBody)?html:"";
 }
 
 /** Keep literal text literal, including blank lines, whitespace and markup.

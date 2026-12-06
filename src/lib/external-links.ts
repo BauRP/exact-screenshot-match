@@ -46,7 +46,7 @@ import {closeHistory} from "@tiptap/pm/history";
 import {TextSelection} from "@tiptap/pm/state";
 export type NoteLinkSelection={doc:PMNode;from:number;to:number;href:string};
 export function captureNoteLinkSelection(editor:Editor):NoteLinkSelection|null{
- if(!editor.isEditable||editor.isDestroyed)return null;
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing)return null;
  const {doc,selection}=editor.state;
  if(!(selection instanceof TextSelection))return null;
  let {from,to}=selection;
@@ -60,7 +60,9 @@ export function captureNoteLinkSelection(editor:Editor):NoteLinkSelection|null{
    const mark=node.isText?node.marks.find(item=>item.type.name==="link"):undefined;
    if(!mark)return;
    const start=caret.start()+offset,end=start+node.nodeSize,last=ranges[ranges.length-1];
-   if(last&&last.to===start&&last.mark.eq(mark))last.to=end;
+   const address=normalizedSafeNoteLink(String(mark.attrs.href??""));
+   const previous=last?normalizedSafeNoteLink(String(last.mark.attrs.href??"")):"";
+   if(last&&last.to===start&&(last.mark.eq(mark)||Boolean(address&&address===previous)))last.to=end;
    else ranges.push({from:start,to:end,mark});
   });
   const matches=ranges.filter(range=>from>=range.from&&from<=range.to);
@@ -81,7 +83,8 @@ function validatedNoteLinkRange(doc:PMNode,from:number,to:number):NoteLinkSelect
  let valid=true,href:string|undefined,mixed=false;
  $from.parent.nodesBetween($from.parentOffset,$to.parentOffset,node=>{
   if(!node.isText||node.marks.some(mark=>mark.type.name==="waveTape"||mark.type.name==="code"||mark.type.spec.code)){valid=false;return;}
-  const next=String(node.marks.find(mark=>mark.type.name==="link")?.attrs.href??"");
+  const raw=String(node.marks.find(mark=>mark.type.name==="link")?.attrs.href??"");
+  const next=normalizedSafeNoteLink(raw)||raw;
   if(href===undefined)href=next;else if(href!==next)mixed=true;
  });
  return valid?{doc,from,to,href:mixed?"":normalizedSafeNoteLink(href??"")}:null;
@@ -93,7 +96,7 @@ export function savedNoteLinkForOpen(editor:Editor,target:NoteLinkSelection):str
  return validatedNoteLinkRange(editor.state.doc,target.from,target.to)?.href??"";
 }
 export function editSelectedNoteLink(editor:Editor,target:NoteLinkSelection,value:string):boolean{
- if(!editor.isEditable||editor.isDestroyed||editor.state.doc!==target.doc)return false;
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing||editor.state.doc!==target.doc)return false;
  const {state,view}=editor,type=state.schema.marks.link;
  if(!type||!validatedNoteLinkRange(state.doc,target.from,target.to))return false;
  const href=value===""?"":normalizedSafeNoteLink(value.trim());

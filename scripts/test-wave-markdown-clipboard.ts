@@ -135,3 +135,14 @@ assert.equal(structuredMarkdownClipboardHtml(">\n>"),"");
  assert.equal(structuredMarkdownClipboardHtml("# Plan\n☑    "),"");
  assert.equal(structuredMarkdownClipboardHtml("# Plan\n– first\n– second"),"<h1>Plan</h1><ul><li><p>first</p></li><li><p>second</p></li></ul>");
  assert.ok(structuredMarkdownClipboardHtml("– [x] **Done**").includes('data-done="true"'));
+
+// Explicit Markdown headings with ordinary body text are structured notes too.
+assert.equal(structuredMarkdownClipboardHtml("# Meeting\nAgenda for today"),"<h1>Meeting</h1><p>Agenda for today</p>");
+assert.equal(structuredMarkdownClipboardHtml("# Heading\n\n"),"");
+assert.equal(structuredMarkdownClipboardHtml("# Plan\n+ First\n  + Child\n+ Last"),"<h1>Plan</h1><ul><li><p>First</p><ul><li><p>Child</p></li></ul></li><li><p>Last</p></li></ul>");
+assert.ok(structuredMarkdownClipboardHtml("+ [x] Done").includes('data-done="true"'));
+assert.equal(safeMarkdownInline(String.raw`\*literal\* and **bold**`),"*literal* and <strong>bold</strong>");
+assert.equal(safeMarkdownInline(String.raw`\[label\]`),"[label]");
+assert.equal(safeMarkdownInline("![photo](https://example.org/a.png)"),"![photo](https://example.org/a.png)");
+assert.equal(safeMarkdownInline("[page](https://example.org/wiki/Title_(name))"),'<a href="https://example.org/wiki/Title_(name)">page</a>');
+assert.equal(safeMarkdownInline("[unsafe](https://user:pass@example.org/a_(b))"),"[unsafe](https://user:pass@example.org/a_(b))");

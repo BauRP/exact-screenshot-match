@@ -104,7 +104,7 @@ import {setAllChecklistItems,checklistCounts} from "@/lib/wave-checklist-batch";
 import {setSelectedChecklistShape,setSelectedTasksDone,continueSelectedListItem,insertEmptyListItems,insertUncheckedChecklistBefore,insertUncheckedChecklistAfter,insertUncheckedChecklistRowsAfter,insertUncheckedChecklistRowsBefore,continueSelectedChecklistRows,convertSelectedChecklistBlocks,convertSelectedListItemsToTasks,convertSelectedTasksToList,continueSelectedOrdinaryListRows,selectedSectionTaskCounts,setSelectedSectionTasksDone,currentPageTaskCounts,setCurrentPageTasksDone} from "@/lib/wave-checklist-actions";
 import {setAllFoldSections,setFoldSectionsToDepth,setCurrentPageFoldSections,setSelectedFoldSubsections,setSelectedFoldBranch,countFoldSections,canInsertWaveFold} from "@/lib/wave-section-batch";
 import {elapsedRecordingSeconds,formatAudioTime} from "@/lib/wave-audio-position";
-import { PAPER_MOODS,PAPER_RULES,paperAppearance,paperCaretColor,paperMoodBackground,rememberedSolidPaperColor,solidPaperColorForSave,type PaperMood,type PaperRule } from "@/lib/note-paper";
+import { PAPER_MOODS,PAPER_RULES,paperAppearance,paperCaretColor,paperRuleDescription,paperMoodBackground,rememberedSolidPaperColor,solidPaperColorForSave,type PaperMood,type PaperRule } from "@/lib/note-paper";
 import { WaveCallout, WaveFold, WaveTape, closeRevealedTape, removeSelectedTape, type CalloutKind } from "@/lib/wave-blocks";
 import {openExternalUrl,normalizedSafeNoteLink,captureNoteLinkSelection,editSelectedNoteLink,savedNoteLinkForOpen,type NoteLinkSelection} from "@/lib/external-links";
 import {hasMeaningfulNoteContent} from "@/lib/note-content";
@@ -1489,13 +1489,13 @@ function EditorPage() {
             <PopoverContent align="start" className="w-56 rounded-xl p-2">
               <p className="px-2 py-1 text-xs font-semibold">Разметка листа</p>
               <div aria-label="Предпросмотр разметки листа" className="mx-1 mb-2 h-[84px] rounded-lg border" style={{backgroundColor:opaquePaperPreview(canvasBg,paperBackdrop),...paperAppearance(paperMood,paperRule,canvasBg,paperBackdrop)}}/>
-              <p className="px-2 pb-1 text-[10px] text-muted-foreground">Текущая разметка: {PAPER_RULES.find(rule=>rule.id===paperRule)?.name}</p>
+              <p className="px-2 pb-1 text-[10px] text-muted-foreground">Текущая разметка: {PAPER_RULES.find(rule=>rule.id===paperRule)?.name} · {paperRuleDescription(paperRule)}</p>
               <div className="max-h-[min(55vh,360px)] overflow-y-auto">
               {PAPER_RULES.map(rule=><button type="button" key={rule.id} onClick={()=>setPaperRule(rule.id)} aria-pressed={paperRule===rule.id}
                 className={`flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-secondary ${paperRule===rule.id?"text-primary":""}`}>
                 <span aria-hidden="true" className="h-10 w-12 shrink-0 rounded-md border border-border"
                   style={{backgroundColor:opaquePaperPreview(canvasBg,paperBackdrop),...paperAppearance(paperMood,rule.id,canvasBg,paperBackdrop)}}/>
-                {rule.name}
+                <span className="min-w-0">{rule.name}<span className="block text-[10px] text-muted-foreground">{paperRuleDescription(rule.id)}</span></span>
               </button>)}
               </div>
             </PopoverContent>
