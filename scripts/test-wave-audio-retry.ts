@@ -1,0 +1,105 @@
+import {strict as assert} from "node:assert";import {readFileSync} from "node:fs";
+const audio=readFileSync("src/components/editor/AudioNode.tsx","utf8");
+for(const key of ["audioError","setReloadToken","Аудиофайл не найден","Не удалось воспроизвести аудио","onError={event=>{"])assert.ok(audio.includes(key),key);
+console.log("Audio missing-file, playback error and retry UI wired");
+import {boundedAudioPosition} from "../src/lib/wave-audio-position";
+assert.equal(boundedAudioPosition(-10,24.6),0);
+assert.equal(boundedAudioPosition(30,24.6),24.6);
+assert.equal(boundedAudioPosition(12.3,24.6),12.3);
+for(const value of [0,-1,Infinity,NaN])assert.equal(boundedAudioPosition(5,value),null);
+assert.equal(boundedAudioPosition(Infinity,24),null);
+assert.ok(audio.includes("skipBy(-10)"));
+assert.ok(audio.includes("skipBy(10)"));
+assert.ok(audio.includes("if(rafRef.current!==null)cancelAnimationFrame(rafRef.current)"));
+
+import {claimAudioPlayback,ownsAudioPlayback,releaseAudioPlayback,validAudioRate} from "../src/lib/wave-audio-position";
+let pauses=0;
+const first={pause(){pauses++;releaseAudioPlayback(first);}},second={pause(){pauses++;releaseAudioPlayback(second);}};
+claimAudioPlayback(first);
+assert.ok(ownsAudioPlayback(first));
+claimAudioPlayback(first);
+assert.equal(pauses,0);
+claimAudioPlayback(second);
+assert.equal(pauses,1);
+assert.ok(!ownsAudioPlayback(first));
+assert.ok(ownsAudioPlayback(second),"Late pause of first cannot release second");
+releaseAudioPlayback(first);
+assert.ok(ownsAudioPlayback(second));
+releaseAudioPlayback(second);
+assert.ok(!ownsAudioPlayback(second));
+for(const rate of [.75,1,1.25,1.5,2])assert.ok(validAudioRate(rate));
+for(const rate of [0,3,NaN,Infinity,"1",null])assert.ok(!validAudioRate(rate));
+assert.ok(audio.includes("claimAudioPlayback(audio)"));
+assert.ok(audio.includes('document.addEventListener("visibilitychange",pauseHidden)'));
+assert.ok(audio.includes("if(!blob.size)"));
+assert.ok(audio.includes("onDurationChange="));
+
+import {formatAudioTime} from "../src/lib/wave-audio-position";
+for(const invalid of [-1,NaN,Infinity])assert.equal(formatAudioTime(invalid),"0:00");
+assert.equal(formatAudioTime(0),"0:00");
+assert.equal(formatAudioTime(65.9),"1:05");
+assert.equal(formatAudioTime(3661),"1:01:01");
+assert.ok(audio.includes('if(!context||context.state!=="running")return;'));
+assert.ok(audio.indexOf('if(!context||context.state!=="running")return;')<audio.indexOf("context.createMediaElementSource(audio)"));
+assert.ok(audio.includes('editor.on("transaction",afterTransaction)'));
+const visibilityHandler=audio.slice(audio.indexOf("const afterTransaction="),audio.indexOf('editor.on("transaction",afterTransaction)'));
+assert.ok(visibilityHandler.includes("pauseHidden();"));
+assert.ok(visibilityHandler.includes("requestAnimationFrame"));
+assert.ok(visibilityHandler.includes("pendingVisibilityFrame=null;pauseHidden();"));
+assert.ok(audio.includes('player.closest(\'[data-collapsed="true"]\')'));
+assert.ok(audio.includes("playAttempt.current!==attempt"));
+assert.ok(audio.includes("releaseAudioPlayback(event.currentTarget);event.currentTarget.pause()"));
+
+assert.ok(audio.includes("aria-label=\"К концу аудиозаписи\""));
+assert.ok(audio.includes("onClick={()=>seekTo(duration)}"));
+assert.ok(audio.includes("pendingVisibilityFrame=requestAnimationFrame"));
+assert.ok(audio.includes("editor.off(\"transaction\",afterTransaction)"));
+assert.ok(audio.includes("setDuration(Number.isFinite(next)&&next>0?next:0)"));
+
+import {retryAudioPosition} from "../src/lib/wave-audio-position";
+assert.equal(retryAudioPosition({src:"audiodb:one",position:22},"audiodb:one",100),22);
+assert.equal(retryAudioPosition({src:"audiodb:one",position:120},"audiodb:one",100),100);
+assert.equal(retryAudioPosition({src:"audiodb:one",position:22},"audiodb:two",100),null);
+assert.equal(retryAudioPosition({src:"audiodb:one",position:22},"audiodb:one",NaN),null);
+assert.equal(retryAudioPosition({src:"audiodb:one",position:0},"audiodb:one",100),null);
+assert.equal(retryAudioPosition(null,"audiodb:one",100),null);
+assert.ok(audio.includes("retryPosition.current=rememberAudioRetry(retryPosition.current,src,progress)"));
+assert.ok(audio.includes("retryAudioPosition(retryPosition.current,src,next)"));
+
+import {rememberAudioRetry} from "../src/lib/wave-audio-position";
+{
+ const pending=rememberAudioRetry(null,"audiodb:one",22);
+ assert.deepEqual(pending,{src:"audiodb:one",position:22});
+ for(const invalid of [NaN,Infinity,0,-1])assert.equal(retryAudioPosition(pending,"audiodb:one",invalid),null);
+ assert.deepEqual(rememberAudioRetry(pending,"audiodb:one",0),pending);
+ assert.equal(retryAudioPosition(pending,"audiodb:one",100),22);
+ assert.deepEqual(rememberAudioRetry(pending,"audiodb:two",0),{src:"audiodb:two",position:0});
+ assert.deepEqual(rememberAudioRetry(null,"audiodb:two",Infinity),{src:"audiodb:two",position:0});
+}
+assert.ok(audio.includes("onDurationChange={e=>updateMetadata(e.currentTarget)}"));
+assert.ok(audio.includes("updateMetadata(media);"));
+assert.ok(audio.includes("loadedAudio.reload===reloadToken"));
+assert.ok(audio.includes("media.currentSrc!==media.src"));
+assert.ok(audio.includes("media.currentTime=resume;retryPosition.current=null;"));
+
+import {audioEventMatchesSource} from "../src/lib/wave-audio-position";
+assert.deepEqual(rememberAudioRetry({src:"audiodb:one",position:22},"audiodb:one",31),{src:"audiodb:one",position:31});
+{
+ const media={getAttribute:()=> "blob:new",src:"blob:new",currentSrc:"blob:old"};
+ assert.equal(audioEventMatchesSource(media,"blob:new",true),false);
+ assert.equal(audioEventMatchesSource({...media,currentSrc:""},"blob:new",true),true);
+ assert.equal(audioEventMatchesSource({...media,currentSrc:""},"blob:new"),false);
+ assert.equal(audioEventMatchesSource({...media,currentSrc:"blob:new"},"blob:new"),true);
+ assert.equal(audioEventMatchesSource({...media,currentSrc:"blob:new"},""),false);
+}
+
+import {audioRestartPosition} from "../src/lib/wave-audio-position";
+assert.equal(audioRestartPosition(24,24,true),0);
+assert.equal(audioRestartPosition(24,24,false),0);
+assert.equal(audioRestartPosition(12,24,false),null);
+assert.equal(audioRestartPosition(24,Infinity,true),null);
+assert.equal(audioRestartPosition(NaN,24,true),null);
+assert.ok(audio.includes("audioRestartPosition(audio.currentTime,audio.duration,audio.ended)"));
+assert.ok(audio.includes('aria-label="Поделиться отдельной аудиозаписью"'));
+assert.ok(audio.includes("currentAudio.current!==src"));
+assert.ok(audio.includes("await shareStoredWaveAudio(src,{checkpoint})"));

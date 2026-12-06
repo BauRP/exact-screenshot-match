@@ -1,0 +1,190 @@
+import {strict as assert} from "node:assert";
+import {readFileSync} from "node:fs";
+import {PAPER_MOODS,PAPER_RULES,paperAppearance,paperMoodBackground,validPaperMood,validPaperRule} from "../src/lib/note-paper";
+import {noteCaretColor} from "../src/lib/note-caret-color";
+assert.equal(PAPER_MOODS.length,6);
+assert.equal(PAPER_RULES.length,11);
+assert.ok(validPaperMood("mist"));
+assert.ok(!validPaperMood("malicious"));
+assert.ok(validPaperRule("grid"));
+assert.ok(paperAppearance("mist","lined").backgroundImage?.includes("repeating-linear-gradient"));
+assert.ok(paperAppearance("sage","grid").backgroundImage?.includes("linear-gradient"));
+assert.ok(paperAppearance("solid","plain").backgroundImage===undefined);
+const e=readFileSync("src/routes/editor.$id.tsx","utf8");
+assert.ok(e.includes('aria-label="Оформление листа"'));
+assert.ok(e.includes('aria-label="Разметка бумаги"'));
+assert.ok(e.includes('setPaperMood("solid")'));
+assert.ok(e.includes("paperAppearance(paperMood,paperRule,canvasBg,paperBackdrop)"));
+assert.ok(e.includes("style: { background: canvasBg, paperMood, paperRule, solidPaperColor:solidPaperColorForSave(paperMood,canvasBg,solidBackgroundRef.current) }"));
+console.log("Separated note background and paper ruling persistence checks passed.");
+
+assert.ok(validPaperMood("lavender"));
+assert.ok(validPaperRule("margin"));
+assert.ok(PAPER_MOODS.some(m=>m.id==="lavender"&&m.background.startsWith("#")));
+assert.ok(PAPER_RULES.some(r=>r.id==="margin"));
+const notebook=paperAppearance("lavender","margin");
+assert.ok(notebook.backgroundImage?.includes("repeating-linear-gradient"),"Ruled lines remain visible");
+assert.ok(notebook.backgroundImage?.includes("216,79,90"),"Red notebook margin is rendered");
+assert.ok(notebook.backgroundImage?.includes("radial-gradient"),"Pastel mood is layered underneath ruling");
+assert.equal(paperAppearance("solid","plain").backgroundImage,undefined);
+
+assert.equal(noteCaretColor("#FDE68A"),"#000000","Yellow paper uses a black caret");
+assert.equal(noteCaretColor("#18181B"),"#FFFFFF","Dark paper uses a white caret");
+assert.equal(noteCaretColor("#ffffff"),"#000000");
+const editorSource=readFileSync("src/routes/editor.$id.tsx","utf8");
+const styleSource=readFileSync("src/styles.css","utf8");
+assert.ok(editorSource.includes('"--wave-note-caret": paperCaretColor(paperMood,paperRule,canvasBg,paperBackdrop)'));
+assert.ok(styleSource.includes('.sn-tiptap [contenteditable="true"]'));
+assert.ok(styleSource.includes('caret-color: var(--wave-note-caret,#000000)'));
+
+const lightGrid=paperAppearance("solid","grid","#FDE68A");
+const darkGrid=paperAppearance("solid","grid","#111827");
+assert.ok(lightGrid.backgroundImage?.includes("66,84,112"));
+assert.ok(darkGrid.backgroundImage?.includes("226,232,240"));
+assert.equal(darkGrid.backgroundSize,"24px 24px,24px 24px");
+assert.ok(paperAppearance("solid","dots","#111827").backgroundImage?.includes("226,232,240"));
+assert.ok(paperAppearance("solid","lined","#111827").backgroundImage?.includes("226,232,240"));
+assert.ok(paperAppearance("solid","margin","#111827").backgroundImage?.includes("251,113,133"));
+assert.equal(paperAppearance("solid","plain","#111827").backgroundImage,undefined);
+assert.ok(paperAppearance("lavender","margin").backgroundImage?.includes("216,79,90"));
+
+assert.ok(e.includes("paperAppearance(paperMood,rule.id,canvasBg,paperBackdrop)"));
+assert.ok(e.includes("aria-pressed={paperRule===rule.id}"));
+
+assert.equal(noteCaretColor("#0000"),"#000000","Transparent black over white is white");
+assert.equal(noteCaretColor("#fff0","#111827"),"#FFFFFF");
+assert.equal(noteCaretColor("rgba(0,0,0,0.1)"),"#000000");
+assert.equal(noteCaretColor("rgb(100% 100% 100% / 75%)","#000"),"#000000");
+assert.equal(noteCaretColor("rgb(0 0 0 / 90%)"),"#FFFFFF");
+assert.equal(noteCaretColor("rgb(255 255 255)"),"#000000");
+assert.equal(noteCaretColor("rgb(256 0 0)"),"#FFFFFF");
+assert.equal(paperAppearance("mist","grid").backgroundSize,"24px 24px,24px 24px,auto");
+assert.equal(paperAppearance("mist","margin").backgroundSize,"auto,auto,auto");
+
+const custom="#183746";
+assert.equal(paperMoodBackground("solid",custom),custom);
+for(const mood of PAPER_MOODS.filter(m=>m.id!=="solid"))assert.equal(paperMoodBackground(mood.id,custom),mood.background);
+assert.ok(e.includes("solidBackgroundRef.current=c"));
+assert.ok(e.includes("paperMoodBackground(mood,solidBackgroundRef.current)"));
+assert.ok(e.includes("aria-pressed={paperMood===mood.id}"));
+
+assert.equal(noteCaretColor("hsl(0 0% 100%)"),"#000000");
+assert.equal(noteCaretColor("hsl(0,0%,0%)"),"#FFFFFF");
+assert.equal(noteCaretColor("hsla(0,0%,0%,0.1)"),"#000000");
+assert.equal(noteCaretColor("hsl(.5turn 100% 50%)"),"#000000");
+assert.equal(noteCaretColor("hsl(0 0% 101%)"),"#FFFFFF");
+assert.equal(noteCaretColor("white"),"#000000");
+assert.equal(noteCaretColor("black"),"#FFFFFF");
+
+import {rememberedSolidPaperColor,solidPaperColorForSave} from "../src/lib/note-paper";
+import {validNotePaperColor} from "../src/lib/note-caret-color";
+assert.equal(rememberedSolidPaperColor("mist","#E8E6DD",custom),custom);
+assert.equal(rememberedSolidPaperColor("mist","#E8E6DD",undefined),"#E8E6DD");
+assert.equal(rememberedSolidPaperColor("solid",custom,"#ffffff"),custom);
+assert.equal(solidPaperColorForSave("mist","#E8E6DD",custom),custom);
+assert.equal(solidPaperColorForSave("mist","#E8E6DD","#E8E6DD"),undefined);
+assert.equal(solidPaperColorForSave("solid",custom,custom),undefined);
+assert.equal(rememberedSolidPaperColor("mist","#E8E6DD","url(https://invalid.example)"),"#E8E6DD");
+assert.equal(validNotePaperColor("rgba(0,0,0,.5)"),true);
+assert.equal(validNotePaperColor("var(--external)"),false);
+assert.equal(paperMoodBackground("solid",rememberedSolidPaperColor("sage","#DCE8E1",custom)),custom);
+assert.equal(e.split("solidPaperColor:solidPaperColorForSave(").length-1,3,"Normal, new and conflict-copy saves retain the chosen color");
+
+for(const rule of ["linedWide","gridFine","gridWide"] as const){
+ assert.ok(validPaperRule(rule));
+ assert.ok(PAPER_RULES.some(item=>item.id===rule));
+ assert.ok(paperAppearance("solid",rule,"#111827").backgroundImage?.includes("226,232,240"));
+ assert.ok(paperAppearance("solid",rule,"#ffffff").backgroundImage?.includes("66,84,112"));
+}
+assert.equal(paperAppearance("mist","gridFine").backgroundSize,"16px 16px,16px 16px,auto");
+assert.equal(paperAppearance("solid","gridWide").backgroundSize,"36px 36px,36px 36px");
+assert.ok(paperAppearance("solid","linedWide").backgroundImage?.includes("36px"));
+assert.ok(e.includes('className="max-h-[min(55vh,360px)] overflow-y-auto"'));
+
+for(const rule of ["linedFine","dotsFine"] as const){
+ assert.ok(validPaperRule(rule));
+ assert.ok(paperAppearance("solid",rule,"#111827").backgroundImage?.includes("226,232,240"));
+ assert.ok(paperAppearance("solid",rule,"#ffffff").backgroundImage?.includes("66,84,112"));
+}
+assert.equal(paperAppearance("mist","dotsFine").backgroundSize,"12px 12px,auto");
+assert.ok(paperAppearance("solid","linedFine").backgroundImage?.includes("20px"));
+
+assert.equal(noteCaretColor("transparent","#101218"),"#FFFFFF");
+assert.equal(noteCaretColor("transparent","#FFFFFF"),"#000000");
+assert.equal(noteCaretColor("invalid-color","#FFFFFF"),"#000000");
+assert.equal(noteCaretColor("invalid-color","#101218"),"#FFFFFF");
+assert.equal(validNotePaperColor("rgb(100% 0 0)"),true);
+assert.equal(validNotePaperColor("rgb(100%, 0%, 0%)"),true);
+assert.ok(paperAppearance("solid","grid","invalid-color","#FFFFFF").backgroundImage?.includes("66,84,112"));
+assert.ok(paperAppearance("solid","grid","invalid-color","#101218").backgroundImage?.includes("226,232,240"));
+assert.ok(paperAppearance("solid","grid","transparent","#101218").backgroundImage?.includes("226,232,240"));
+assert.ok(paperAppearance("solid","grid","transparent","#FFFFFF").backgroundImage?.includes("66,84,112"));
+assert.ok(e.includes('const paperBackdrop=paperTheme==="dark"?"#101218":"#FFFFFF"'));
+
+assert.ok(validPaperRule("marginRight"));
+assert.ok(PAPER_RULES.some(rule=>rule.id==="marginRight"));
+assert.ok(paperAppearance("solid","marginRight","#ffffff").backgroundImage?.includes("linear-gradient(to left,"));
+assert.ok(paperAppearance("solid","marginRight","#111827").backgroundImage?.includes("251,113,133"));
+assert.ok(paperAppearance("solid","margin","#ffffff").backgroundImage?.includes("linear-gradient(to right,"));
+assert.equal(paperAppearance("mist","marginRight").backgroundSize,"auto,auto,auto");
+
+for(const input of ["rgb(100%, 0, 0)","rgba(255, 0%, 0, 1)","rgb(0,,0,0)","rgb(0,0,0 / 1)","rgb(0 0 0 1)","hsl(0,,0%,0%)","hsl(0 0% 0% 1)","rgba(0,0,0,)","rgb(0 0 0//1)"])
+ assert.equal(validNotePaperColor(input),false,input);
+for(const input of ["rgba(0, 0, 0, .5)","rgb(0 0 0 / 50%)","hsl(0 0% 0% / .5)","hsla(0,0%,0%,.5)"])
+ assert.equal(validNotePaperColor(input),true,input);
+for(const [rule,period] of [["lined",28],["linedFine",20],["linedWide",36],["margin",28],["marginRight",28]] as const){
+ const css=paperAppearance("solid",rule,"#ffffff").backgroundImage??"";
+ assert.ok(css.includes("rgba(66,84,112,.15) "+period+"px)"),rule+" exact line period");
+ assert.ok(!css.includes("transparent "+(period+1)+"px)"),rule+" no accumulated extra pixel");
+}
+
+import {editedPickerHex,colorPickerPoint} from "../src/lib/note-appearance";
+assert.equal(editedPickerHex("#FF0000",false),null);
+assert.equal(editedPickerHex(" ff00aa ",true),"#FF00AA");
+assert.equal(editedPickerHex("#12345",true),null);
+const rect={left:10,top:20,width:100,height:50};
+assert.deepEqual(colorPickerPoint(60,45,rect),[.5,.5]);
+assert.deepEqual(colorPickerPoint(-10,100,rect),[0,1]);
+assert.equal(colorPickerPoint(10,20,{...rect,width:0}),null);
+assert.equal(colorPickerPoint(NaN,20,rect),null);
+const colorGrid=readFileSync("src/components/ColorGrid.tsx","utf8");
+assert.ok(colorGrid.includes("editedPickerHex(raw,hexDirty.current)"));
+assert.ok(colorGrid.includes("onLostPointerCapture:"));
+assert.ok(!colorGrid.includes('addEventListener("pointermove"'));
+
+// CSS does not tokenize non-ASCII whitespace as a numeric separator.
+for(const invalid of ["rgb(0\u00a00 0)","hsl(0\u20030% 0%)","\u00a0#ffffff","rgb(0\u000b0 0)"])
+ assert.equal(validNotePaperColor(invalid),false,invalid);
+assert.equal(validNotePaperColor("rgb(0\t0 0)"),true);
+
+// ASCII line breaks are valid CSS separators, unlike Unicode whitespace.
+for(const [input,expected] of [["rgb(255\n255\n255)","#000000"],["hsl(0\n0%\n0%)","#FFFFFF"],["rgba(0,\r\n0,0,1)","#FFFFFF"],["hsla(0,\n0%,100%,1)","#000000"]] as const){
+ assert.equal(validNotePaperColor(input),true,input);
+ assert.equal(noteCaretColor(input),expected);
+}
+assert.equal(validNotePaperColor("rgb(2\n55 0 0)"),false);
+assert.equal(validNotePaperColor("hsl(0 0\n% 0%)"),false);
+
+ // Shared custom picker accepts short opaque hex without changing saved
+ // storage format or applying values on an untouched field.
+ assert.equal(editedPickerHex("#abc",true),"#AABBCC");
+ assert.equal(editedPickerHex("123",true),"#112233");
+ assert.equal(editedPickerHex("#abc",false),null);
+ assert.equal(editedPickerHex("#abcd",true),null);
+ assert.ok(e.includes('aria-label="Предпросмотр оформления листа"'));
+ assert.ok(e.includes('aria-label="Предпросмотр разметки листа"'));
+
+import {opaquePaperPreview,layeredPaperCaretColor} from "../src/lib/note-caret-color";
+import {paperCaretColor} from "../src/lib/note-paper";
+assert.equal(opaquePaperPreview("transparent","#101218"),"rgb(16, 18, 24)");
+assert.equal(opaquePaperPreview("rgba(255,255,255,.5)","#000"),"rgb(128, 128, 128)");
+assert.equal(opaquePaperPreview("invalid","#fff"),"rgb(255, 255, 255)");
+for(const rule of PAPER_RULES){
+ assert.equal(paperCaretColor("solid",rule.id,"#ffffff","#ffffff"),"#000000");
+ assert.equal(paperCaretColor("solid",rule.id,"#000000","#ffffff"),"#FFFFFF");
+}
+assert.equal(layeredPaperCaretColor("#777777","#fff",[]),noteCaretColor("#777777","#fff"));
+assert.equal(layeredPaperCaretColor("#777777","#fff",[["rgba(0,0,0,.4)"]]),"#FFFFFF");
+assert.equal(layeredPaperCaretColor("#777777","#fff",[["rgba(255,255,255,.4)"]]),"#000000");
+assert.equal(paperCaretColor("solid","grid","transparent","#101218"),"#FFFFFF");
+assert.ok(e.includes("opaquePaperPreview(canvasBg,paperBackdrop)"));

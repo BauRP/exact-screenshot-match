@@ -1,0 +1,70 @@
+import {strict as assert} from "node:assert";
+import {validToolbarOrder,moveToolbarTool,moveToolbarToolToPosition,toolbarVisibilityPatch,TOOLBAR_TOOLS} from "../src/lib/editor-preferences";
+import {readFileSync} from "node:fs";
+const original=TOOLBAR_TOOLS.map(x=>x.id);
+assert.deepEqual(validToolbarOrder(null),original);
+assert.deepEqual(validToolbarOrder(["gallery","audio","gallery","unknown"]),["gallery","audio",...original.filter(x=>x!=="gallery"&&x!=="audio")]);
+const moved=moveToolbarTool(original,"gallery","up");
+assert.equal(moved[2],"gallery");
+assert.equal(moved[3],"camera");
+assert.deepEqual(moveToolbarTool(original,"audio","up"),original);
+const settings=readFileSync("src/routes/settings.tsx","utf8"),editor=readFileSync("src/routes/editor.$id.tsx","utf8");
+assert.ok(settings.includes("moveToolbarTool(latest.toolbarOrder,id"));
+for(const id of original.filter(id=>id!=="pageActions"))
+ assert.ok(editor.includes('prefs.toolbarOrder.indexOf("'+id+'")'),id);
+assert.ok(editor.includes('toolVisible("pageActions")'));
+assert.ok(settings.includes('editorPrefs.toolbarOrder.filter(id=>id!=="pageActions")'));
+assert.deepEqual(moveToolbarTool(original,"pageActions","up"),original);
+console.log("Toolbar ordering saved, backward-compatible and applied to editor");
+
+const first=moveToolbarTool(original,"gallery","first");
+assert.deepEqual(first,["gallery",...original.filter(id=>id!=="gallery")]);
+const last=moveToolbarTool(original,"audio","last");
+assert.deepEqual(last,[...original.filter(id=>id!=="audio"&&id!=="pageActions"),"audio","pageActions"]);
+assert.deepEqual(moveToolbarTool(original,"pageActions","first"),original);
+assert.ok(settings.includes("Сбросить порядок"));
+
+assert.deepEqual(toolbarVisibilityPatch(["audio","camera"],"audio",true),{hiddenToolbar:["camera"]});
+assert.deepEqual(toolbarVisibilityPatch(["audio"],"camera",false),{hiddenToolbar:["audio","camera"]});
+assert.deepEqual(toolbarVisibilityPatch(["audio"],"audio",false),{hiddenToolbar:["audio"]});
+assert.deepEqual(toolbarVisibilityPatch([],"pageActions",false),{hiddenToolbar:["pageActions"]});
+assert.ok(editor.includes('aria-label="Показать или скрыть инструмент"'));
+assert.ok(editor.includes("toolbarVisibilityPatch(latest.hiddenToolbar"));
+
+assert.ok(editor.includes('aria-label="Инструмент для изменения порядка"'));
+assert.ok(editor.includes("moveToolbarTool(latest.toolbarOrder,toolbarMoveTarget,direction)"));
+assert.ok(settings.includes("window.addEventListener(EDITOR_PREFS_CHANGED,refresh)"));
+assert.ok(settings.includes("window.removeEventListener(EDITOR_PREFS_CHANGED,refresh)"));
+
+import {matchesToolbarPreset,toolbarPreset} from "../src/lib/editor-preferences";
+for(const mode of ["writing","media","tasks","pages","all"] as const){
+ const preset=toolbarPreset(mode);
+ assert.ok(matchesToolbarPreset(preset,mode));
+ assert.ok(matchesToolbarPreset({...preset,hiddenToolbar:[...preset.hiddenToolbar].reverse()},mode));
+ const changed=moveToolbarTool(preset.toolbarOrder,preset.toolbarOrder[0],"down");
+ assert.equal(matchesToolbarPreset({...preset,toolbarOrder:changed},mode),false);
+}
+assert.equal(matchesToolbarPreset(toolbarPreset("writing"),"all"),false);
+assert.ok(settings.includes("toolbarVisibilityPatch(latest.hiddenToolbar"));
+
+const direct=moveToolbarToolToPosition(original,"audio",4);
+assert.deepEqual(direct,["drawing","camera","gallery","audio",...original.slice(4)]);
+assert.deepEqual(moveToolbarToolToPosition(direct,"audio",1),original);
+for(const invalid of [0,original.length,NaN,1.5])assert.deepEqual(moveToolbarToolToPosition(original,"audio",invalid),original);
+assert.deepEqual(moveToolbarToolToPosition(original,"pageActions",1),original);
+assert.ok(settings.includes("moveToolbarToolToPosition(latest.toolbarOrder,id,position)"));
+assert.ok(editor.includes("moveToolbarToolToPosition(latest.toolbarOrder,toolbarMoveTarget,position)"));
+
+import {readEditorPreferences,saveEditorPreferences} from "../src/lib/editor-preferences";
+const oldWindowPref=Object.getOwnPropertyDescriptor(globalThis,"window");
+let notified=0;
+Object.defineProperty(globalThis,"window",{configurable:true,value:{localStorage:{getItem:()=>null,setItem:()=>{throw Error("quota");}},dispatchEvent:()=>{notified++;return true;}}});
+assert.equal(saveEditorPreferences({spellcheck:false}).spellcheck,false);
+assert.equal(readEditorPreferences().spellcheck,false);
+assert.deepEqual(saveEditorPreferences({hiddenToolbar:["audio"]}).hiddenToolbar,["audio"]);
+assert.equal(readEditorPreferences().spellcheck,false);
+assert.deepEqual(readEditorPreferences().hiddenToolbar,["audio"]);
+assert.equal(notified,2);
+Object.defineProperty(globalThis,"window",{configurable:true,value:{localStorage:{getItem:()=>null,setItem:()=>{}},dispatchEvent:()=>true}});
+saveEditorPreferences({spellcheck:true,hiddenToolbar:[]});
+if(oldWindowPref)Object.defineProperty(globalThis,"window",oldWindowPref);else Reflect.deleteProperty(globalThis,"window");

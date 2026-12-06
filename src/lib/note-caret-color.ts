@@ -1,0 +1,129 @@
+/** Contrast follows paper, independently from font colour.
+ * Composite translucent colors over a known opaque backdrop (white by
+ * default). CSS shorthand, percentage channels and modern rgb are accepted. */
+type RGBA=[number,number,number,number];
+/** CSS has two distinct functional syntaxes: comma-separated legacy
+ * channels, or space-separated channels with optional slash alpha.
+ * Reject mixed or missing separators so saved appearance and actual CSS agree. */
+function paperColorParts(value:string):string[]|undefined{
+ if(value.includes(",")){
+  if(value.includes("/"))return undefined;
+  const parts=value.split(",").map(part=>part.trim());
+  return (parts.length===3||parts.length===4)&&parts.every(part=>part&&!/\s/.test(part))?parts:undefined;
+ }
+ const sections=value.trim().split("/");
+ if(sections.length>2)return undefined;
+ const channels=sections[0].trim().split(/\s+/);
+ if(channels.length!==3||channels.some(part=>!part))return undefined;
+ if(sections.length===1)return channels;
+ const alpha=sections[1].trim();
+ return alpha&&!/\s/.test(alpha)?[...channels,alpha]:undefined;
+}
+function parsePaperColor(value:string):RGBA|undefined{
+ // CSS whitespace is ASCII only; NBSP and other Unicode spaces are not
+ // valid separators in a CSS numeric color. Keep validation and painting aligned.
+ if(/[^\S\t\n\f\r ]/u.test(value))return undefined;
+ const input=value.trim().toLowerCase();
+ if(input==="transparent")return [0,0,0,0];
+ if(input==="white")return [255,255,255,1];
+ if(input==="black")return [0,0,0,1];
+ const hex=/^#([\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/i.exec(input);
+ if(hex){
+  const h=hex[1],full=h.length<=4?h.split("").map(c=>c+c).join(""):h;
+  return [parseInt(full.slice(0,2),16),parseInt(full.slice(2,4),16),parseInt(full.slice(4,6),16),full.length===8?parseInt(full.slice(6,8),16)/255:1];
+ }
+ const hsl=/^hsla?\(([\s\S]*)\)$/.exec(input);
+ if(hsl){
+  const parts=paperColorParts(hsl[1]);
+  if(!parts)return undefined;
+  const hue=/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))(deg|turn|rad|grad)?$/.exec(parts[0]);
+  const percent=(s:string)=>/^(?:\d+(?:\.\d*)?|\.\d+)%$/.test(s)?Number(s.slice(0,-1))/100:NaN;
+  const s=percent(parts[1]),l=percent(parts[2]);
+  const a=parts.length===4?(parts[3].endsWith("%")?percent(parts[3]):/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(parts[3])?Number(parts[3]):NaN):1;
+  if(!hue||![s,l,a].every(v=>Number.isFinite(v)&&v>=0&&v<=1))return undefined;
+  const degrees=Number(hue[1])*(hue[2]==="turn"?360:hue[2]==="rad"?180/Math.PI:hue[2]==="grad" ? .9 : 1);
+  if(!Number.isFinite(degrees))return undefined;
+  const h=((degrees%360)+360)%360;
+  const channel=(n:number)=>{const k=(n+h/30)%12;return 255*(l-s*Math.min(l,1-l)*Math.max(-1,Math.min(k-3,9-k,1)));};
+  return [channel(0),channel(8),channel(4),a];
+ }
+ const rgb=/^rgba?\(([\s\S]*)\)$/.exec(input);
+ if(!rgb)return undefined;
+ const raw=paperColorParts(rgb[1]);
+ if(!raw)return undefined;
+ // Legacy comma RGB requires all three channels to use the same unit.
+ // Modern space-separated RGB allows mixing numbers and percentages.
+ if(rgb[1].includes(",")&&raw.slice(0,3).some(part=>part.endsWith("%")!==raw[0].endsWith("%")))return undefined;
+ const channel=(part:string,max:number)=>{
+  if(!/^(?:\d+(?:\.\d*)?|\.\d+)%?$/.test(part))return NaN;
+  return part.endsWith("%")?Number(part.slice(0,-1))*max/100:Number(part);
+ };
+ const values=raw.slice(0,3).map(v=>channel(v,255)),alpha=raw.length===4?channel(raw[3],1):1;
+ if(values.some(v=>!Number.isFinite(v)||v<0||v>255)||!Number.isFinite(alpha)||alpha<0||alpha>1)return undefined;
+ return [values[0],values[1],values[2],alpha];
+}
+/** Accept only bounded, supported CSS color values; no URLs or CSS functions
+ * that can load resources. Used for the optional remembered paper color. */
+export function validNotePaperColor(value:unknown):value is string{
+ return typeof value==="string"&&value.length<=100&&parsePaperColor(value)!==undefined;
+}
+export function noteCaretColor(bg:string,backdrop="#FFFFFF"):"#000000"|"#FFFFFF"{
+ const under=parsePaperColor(backdrop)??[255,255,255,1];
+ const color=parsePaperColor(bg);
+ // A rejected CSS background is not painted by the browser. If the
+ // caller supplies its actual backdrop, use that rather than assume dark.
+ if(!color){
+  if(arguments.length<2)return "#FFFFFF"; // Retain legacy one-argument fallback.
+  const rgb=under.slice(0,3).map(v=>v*under[3]+255*(1-under[3]));
+  return relativeLuminance(rgb)>Math.sqrt(.0525)-.05?"#000000":"#FFFFFF";
+ }
+ const rgb=color.slice(0,3).map((v,i)=>v*color[3]+(under[i]*under[3]+255*(1-under[3]))*(1-color[3]));
+ return relativeLuminance(rgb)>Math.sqrt(.0525)-.05?"#000000":"#FFFFFF";
+}
+function relativeLuminance(rgb:readonly number[]):number{
+ const c=rgb.map(v=>{const x=v/255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;});
+ return .2126*c[0]+.7152*c[1]+.0722*c[2];
+}
+/** Compare actual sRGB contrast, not a linear average of encoded bytes.
+ * Keep the existing card palette whenever it meets 4.5:1; use the
+ * matching black/white fallback for marginal custom backgrounds. */
+export function noteCardColors(background:string):{ink:string;muted:string}{
+ const bg=parsePaperColor(background);
+ if(!bg||bg[3]!==1)return {ink:"#FFFFFF",muted:"#FFFFFF"};
+ const l=relativeLuminance(bg.slice(0,3));
+ const contrast=(hex:string)=>{
+  const other=relativeLuminance(parsePaperColor(hex)!.slice(0,3));
+  return (Math.max(l,other)+.05)/(Math.min(l,other)+.05);
+ };
+ const fallback=noteCaretColor(background);
+ const light=fallback==="#000000";
+ const ink=light?"#18181B":"#FFFFFF",muted=light?"#3F3F46":"#E5E7EB";
+ return {ink:contrast(ink)>=4.5?ink:fallback,muted:contrast(muted)>=4.5?muted:fallback};
+}
+
+function compositePaperColor(top:RGBA,under:readonly number[]):number[]{
+ return top.slice(0,3).map((value,index)=>value*top[3]+under[index]*(1-top[3]));
+}
+function opaquePaperRgb(bg:string,backdrop:string):number[]{
+ const under=compositePaperColor(parsePaperColor(backdrop)??[255,255,255,1],[255,255,255]);
+ return compositePaperColor(parsePaperColor(bg)??[0,0,0,0],under);
+}
+/** Preview the actual background instead of blending transparent paper
+ * with the unrelated popover background. No saved color is changed. */
+export function opaquePaperPreview(bg:string,backdrop:string):string{
+ return "rgb("+opaquePaperRgb(bg,backdrop).map(value=>Math.round(value)).join(", ")+")";
+}
+/** Choose the better worst-case contrast on base paper and decoration.
+ * Each group contains optional layers in painting order, bottom first.
+ * These are bounded, known paper colors, not arbitrary CSS gradients. */
+export function layeredPaperCaretColor(bg:string,backdrop:string,groups:readonly (readonly string[])[]):"#000000"|"#FFFFFF"{
+ let samples=[opaquePaperRgb(bg,backdrop)];
+ for(const group of groups){
+  const overlays=group.map(parsePaperColor).filter((value):value is RGBA=>value!==undefined);
+  const previous=samples;
+  samples=[...previous,...previous.flatMap(sample=>overlays.map(overlay=>compositePaperColor(overlay,sample)))];
+ }
+ const luminance=samples.map(relativeLuminance);
+ const black=(Math.min(...luminance)+.05)/.05,white=1.05/(Math.max(...luminance)+.05);
+ return black>=white?"#000000":"#FFFFFF";
+}

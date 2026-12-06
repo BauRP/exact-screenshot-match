@@ -1,0 +1,41 @@
+import {strict as assert} from "node:assert";
+import {Schema} from "@tiptap/pm/model";
+import {notePagePositions,noteCurrentPage,collectNoteOutline} from "../src/lib/note-outline";
+import {readFileSync} from "node:fs";
+const schema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},wavePageBreak:{group:"block",atom:true},waveFold:{group:"block",content:"block+"},text:{group:"inline"}},marks:{}});
+const p=(value:string)=>schema.nodes.paragraph.create(null,value?schema.text(value):undefined);
+const doc=schema.nodes.doc.create(null,[p("one"),schema.nodes.wavePageBreak.create(),p("two"),schema.nodes.wavePageBreak.create(),p("three")]);
+const positions=notePagePositions(doc);
+assert.equal(positions.length,3);
+assert.equal(noteCurrentPage(doc,0),1);
+assert.equal(noteCurrentPage(doc,positions[1]),2);
+assert.equal(noteCurrentPage(doc,positions[2]),3);
+assert.equal(collectNoteOutline(doc).filter(item=>item.type==="page").length,2);
+const movement=readFileSync("src/lib/wave-block-motion.ts","utf8");
+for(const term of ["selectedWaveBlockPos","moveSelectedWaveBlock","liftWaveBlock","parent.canReplace","validContent"])assert.ok(movement.includes(term),term);
+const editor=readFileSync("src/routes/editor.$id.tsx","utf8");
+for(const term of ["Страница {currentPage}/{pagePositions.length}","moveSelectedWaveBlock(editor","liftSelectedWaveBlocks(editor","Следующая страница"])assert.ok(editor.includes(term),term);
+console.log("Page boundaries and navigation tested; move/outdent editor integration present");
+
+import {EditorState,TextSelection} from "@tiptap/pm/state";
+import {moveWaveBlock,moveSelectedWaveBlock,liftWaveBlock} from "../src/lib/wave-block-motion";
+{
+ const schema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},waveFold:{group:"block",content:"block+",attrs:{collapsed:{default:false}}},text:{}}});
+ const a=schema.nodes.paragraph.create(null,schema.text("first")),b=schema.nodes.paragraph.create(null,schema.text("second"));
+ const closed=schema.nodes.waveFold.create({collapsed:true},[a,b]);
+ const doc=schema.nodes.doc.create(null,[closed,a,b]);
+ let state=EditorState.create({schema,doc,selection:TextSelection.create(doc,2)});
+ let writes=0;
+ const fake={isEditable:true,isDestroyed:false,get state(){return state;},view:{dispatch(tr:any){writes++;state=state.apply(tr);}}} as any;
+ const detached=()=>{throw Error("detached node");};
+ assert.equal(moveWaveBlock(fake,detached,"down"),false);
+ assert.equal(liftWaveBlock(fake,detached),false);
+ assert.equal(liftWaveBlock(fake,()=>1),false);
+ assert.equal(moveWaveBlock(fake,()=>closed.nodeSize,"invalid" as any),false);
+ assert.equal(moveSelectedWaveBlock(fake,"invalid" as any),false);
+ assert.equal(writes,0);assert.equal(state.doc,doc);
+ assert.equal(moveWaveBlock(fake,()=>closed.nodeSize,"down"),true);
+ assert.equal(state.doc.child(1).textContent,"second");
+ assert.equal(state.doc.child(2).textContent,"first");
+ assert.equal(writes,1);
+}
