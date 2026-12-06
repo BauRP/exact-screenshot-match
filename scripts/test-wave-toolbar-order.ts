@@ -13,7 +13,7 @@ assert.ok(settings.includes("moveToolbarTool(latest.toolbarOrder,id"));
 for(const id of original.filter(id=>id!=="pageActions"))
  assert.ok(editor.includes('prefs.toolbarOrder.indexOf("'+id+'")'),id);
 assert.ok(editor.includes('toolVisible("pageActions")'));
-assert.ok(settings.includes('editorPrefs.toolbarOrder.filter(id=>id!=="pageActions")'));
+assert.ok(settings.includes("toolbarOrderingRows(editorPrefs.toolbarOrder,editorPrefs.hiddenToolbar,toolbarQuery)"));
 assert.deepEqual(moveToolbarTool(original,"pageActions","up"),original);
 console.log("Toolbar ordering saved, backward-compatible and applied to editor");
 
@@ -68,3 +68,16 @@ assert.equal(notified,2);
 Object.defineProperty(globalThis,"window",{configurable:true,value:{localStorage:{getItem:()=>null,setItem:()=>{}},dispatchEvent:()=>true}});
 saveEditorPreferences({spellcheck:true,hiddenToolbar:[]});
 if(oldWindowPref)Object.defineProperty(globalThis,"window",oldWindowPref);else Reflect.deleteProperty(globalThis,"window");
+
+import {toolbarOrderingRows} from "../src/lib/editor-preferences";
+{
+ const order=moveToolbarToolToPosition(original,"gallery",1);
+ const rows=toolbarOrderingRows(order,["gallery"],"фото");
+ assert.equal(rows.find(row=>row.id==="gallery")?.position,1);
+ assert.equal(rows.find(row=>row.id==="gallery")?.visible,false);
+ assert.equal(rows.find(row=>row.id==="camera")?.position,order.indexOf("camera")+1);
+ assert.deepEqual(toolbarOrderingRows(order,[],"—"),[]);
+ assert.ok(toolbarOrderingRows(order,[],"فارسی").some(row=>row.id==="direction"));
+ assert.equal(toolbarOrderingRows(order,[],"").length,original.length-1);
+ assert.ok(settings.includes("orderingRows.map"));
+}

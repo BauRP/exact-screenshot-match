@@ -139,7 +139,9 @@ export function setWaveTextDirection(editor:Editor,mode:WaveDirectionMode,scope:
   // A text or node selection changes only intersecting blocks. This still
   // handles selected paragraphs nested inside folded sections.
   doc.nodesBetween(from,to,(node,pos)=>{
-   if(node.isTextblock&&pos<to&&pos+node.nodeSize>from)inspect(node,pos);
+   // A range ending at the first caret position of the next nonempty
+   // paragraph selects the preceding content, not that paragraph.
+   if(node.isTextblock&&pos<to&&pos+node.nodeSize>from&&!(node.content.size>0&&pos+1===to))inspect(node,pos);
   });
  }
  if(!changes.length)return 0;

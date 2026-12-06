@@ -42,7 +42,7 @@ import {
   biometricAvailability,
 } from "@/lib/app-lock";
 import { pinIsValid } from "@/lib/pin-security";
-import { readEditorPreferences,saveEditorPreferences,TOOLBAR_TOOLS,moveToolbarTool,moveToolbarToolToPosition,toolbarPreset,toolbarVisibilityPatch,matchesToolbarPreset,toolbarToolMatches,toolbarMatchingVisibilityPatch,SPELLCHECK_LANGUAGES,validSpellcheckLanguage,EDITOR_PREFS_CHANGED } from "@/lib/editor-preferences";
+import { readEditorPreferences,saveEditorPreferences,TOOLBAR_TOOLS,moveToolbarTool,moveToolbarToolToPosition,toolbarPreset,toolbarVisibilityPatch,matchesToolbarPreset,toolbarToolMatches,toolbarMatchingVisibilityPatch,toolbarOrderingRows,SPELLCHECK_LANGUAGES,validSpellcheckLanguage,EDITOR_PREFS_CHANGED } from "@/lib/editor-preferences";
 
 export const Route = createFileRoute("/settings")({
   head: () => ({ meta: [
@@ -187,6 +187,8 @@ function SettingsPage() {
   const [automaticBackup, setAutomaticBackup] = useState(false);
   const [editorPrefs,setEditorPrefs]=useState(()=>readEditorPreferences());
   const [toolbarQuery,setToolbarQuery]=useState("");
+  const orderingRows=toolbarOrderingRows(editorPrefs.toolbarOrder,editorPrefs.hiddenToolbar,toolbarQuery);
+  const visibleToolbarCount=TOOLBAR_TOOLS.filter(tool=>!editorPrefs.hiddenToolbar.includes(tool.id)).length;
   const changePref=(update:Partial<typeof editorPrefs>|((latest:typeof editorPrefs)=>Partial<typeof editorPrefs>))=>{
     try{
       const patch=typeof update==="function"?update(readEditorPreferences()):update;
@@ -477,25 +479,26 @@ function SettingsPage() {
               </div>)}
             </div>
             <p className="mt-3 text-xs font-semibold">Порядок инструментов</p>
+            <p className="mt-1 text-xs text-muted-foreground" aria-live="polite">Видимые инструменты: {visibleToolbarCount} из {TOOLBAR_TOOLS.length}. {toolbarQuery.trim()?"Порядок показан для найденных инструментов. Номера соответствуют полной панели.":""}</p>
             <p className="mt-1 text-xs text-muted-foreground">Стрелки меняют порядок кнопок верхнего ряда, двойные стрелки переносят сразу в начало или конец. Отдельную панель страниц можно скрыть выше, её положение фиксировано.</p>
             <div className="mt-2 space-y-1">
-              {editorPrefs.toolbarOrder.filter(id=>id!=="pageActions").map((id,index)=><div key={id} className="flex items-center gap-2 rounded-md border border-border px-2 py-1">
-                <span className="min-w-0 flex-1 text-xs">{TOOLBAR_TOOLS.find(tool=>tool.id===id)?.label||id}</span>
+              {orderingRows.map(({id,label,position,visible})=><div key={id} className="flex items-center gap-2 rounded-md border border-border px-2 py-1">
+                <span className="min-w-0 flex-1 text-xs">{label}{!visible&&<span className="block text-[10px] text-muted-foreground">Скрыт</span>}</span>
                 <select aria-label={"Позиция: "+(TOOLBAR_TOOLS.find(tool=>tool.id===id)?.label||id)}
-                  value={index+1} className="max-w-12 rounded border border-border bg-background px-1 py-1 text-xs"
+                  value={position} className="max-w-12 rounded border border-border bg-background px-1 py-1 text-xs"
                   onChange={event=>{const position=Number(event.target.value);changePref(latest=>({toolbarOrder:moveToolbarToolToPosition(latest.toolbarOrder,id,position)}));}}>
                   {editorPrefs.toolbarOrder.filter(tool=>tool!=="pageActions").map((_,i)=><option key={i} value={i+1}>{i+1}</option>)}
                 </select>
-                <button type="button" aria-label={"В начало: "+id} disabled={index===0}
+                <button type="button" aria-label={"В начало: "+id} disabled={position===1}
                   className="rounded border border-border px-2 py-1 disabled:opacity-30"
                   onClick={()=>changePref(latest=>({toolbarOrder:moveToolbarTool(latest.toolbarOrder,id,"first")}))}>⇈</button>
-                <button type="button" aria-label={"Выше: "+id} disabled={index===0}
+                <button type="button" aria-label={"Выше: "+id} disabled={position===1}
                   className="rounded border border-border px-3 py-1 disabled:opacity-30"
                   onClick={()=>changePref(latest=>({toolbarOrder:moveToolbarTool(latest.toolbarOrder,id,"up")}))}>↑</button>
-                <button type="button" aria-label={"Ниже: "+id} disabled={index===editorPrefs.toolbarOrder.length-2}
+                <button type="button" aria-label={"Ниже: "+id} disabled={position===editorPrefs.toolbarOrder.length-1}
                   className="rounded border border-border px-3 py-1 disabled:opacity-30"
                   onClick={()=>changePref(latest=>({toolbarOrder:moveToolbarTool(latest.toolbarOrder,id,"down")}))}>↓</button>
-                <button type="button" aria-label={"В конец: "+id} disabled={index===editorPrefs.toolbarOrder.length-2}
+                <button type="button" aria-label={"В конец: "+id} disabled={position===editorPrefs.toolbarOrder.length-1}
                   className="rounded border border-border px-2 py-1 disabled:opacity-30"
                   onClick={()=>changePref(latest=>({toolbarOrder:moveToolbarTool(latest.toolbarOrder,id,"last")}))}>⇊</button>
               </div>)}

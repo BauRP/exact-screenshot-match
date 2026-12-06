@@ -276,7 +276,7 @@ function selectedQuoteCalloutRange(editor:Editor):{from:number;to:number;start:n
 /** Group selected existing content into a new section or information block.
  * The original rich nodes are retained; no HTML conversion or media copying. */
 export function wrapSelectedWaveBlocks(editor:Editor,kind:"fold"|"callout",callout:"important"|"tip"|"warning"|"info"="important"):boolean{
- if(!editor.isEditable||editor.isDestroyed)return false;
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing)return false;
  if(kind!=="fold"&&kind!=="callout")return false;
  if(kind==="callout"&&!["important","tip","warning","info"].includes(callout))return false;
  const range=kind==="callout"?(selectedQuoteCalloutRange(editor)??movableWaveRange(editor)):movableWaveRange(editor);
@@ -365,7 +365,7 @@ function selectedCallout(editor:Editor):{node:PMNode;pos:number}|undefined{
 }
 /** Change the highlighted callout without rebuilding paragraphs or losing marks. */
 export function setSelectedCalloutKind(editor:Editor,kind:"important"|"tip"|"warning"|"info"):boolean{
- if(!editor.isEditable||editor.isDestroyed||!["important","tip","warning","info"].includes(kind))return false;
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing||!["important","tip","warning","info"].includes(kind))return false;
  const selected=selectedCallout(editor);
  if(!selected)return false;
  // Selecting the existing type is a successful no-op, not an error.
@@ -381,17 +381,18 @@ export function setSelectedCalloutKind(editor:Editor,kind:"important"|"tip"|"war
  * of replacing it with an empty block. A selection inside a single existing
  * callout changes that box; mixed or protected selections fail unchanged. */
 export function applySelectedCallout(editor:Editor,kind:"important"|"tip"|"warning"|"info"):boolean{
- if(!editor.isEditable||editor.isDestroyed||editor.state.selection.empty||
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing||
     !["important","tip","warning","info"].includes(kind))return false;
  const existing=selectedCallout(editor);
  if(existing)return existing.node.attrs.kind===kind||setSelectedCalloutKind(editor,kind);
+ if(editor.state.selection.empty)return false;
  return wrapSelectedWaveBlocks(editor,"callout",kind);
 }
 
 /** Remove just the information-box wrapper, keeping every child block,
  * mark and attachment. Never turn a nested divider into a page boundary. */
 export function unwrapSelectedCallout(editor:Editor):boolean{
- if(!editor.isEditable||editor.isDestroyed)return false;
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing)return false;
  const selected=selectedCallout(editor);
  if(!selected)return false;
  const {node,pos}=selected,{state,view}=editor;

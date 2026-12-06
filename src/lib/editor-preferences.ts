@@ -199,7 +199,7 @@ export function toolbarToolMatches(tool:typeof TOOLBAR_TOOLS[number],query:strin
   pin:"закрепление булавка pin бекіту",
   paperMood:"фон цвет тема бумага background theme қағаз түсі",
   paperRule:"линейка клетка точки разлиновка поля тетрадь dotted graph paper notebook margins grid lines ruling торкөз сызықтар жиек",
-  direction:"rtl ltr арабский иврит направление справа налево text direction мәтін бағыты",
+  direction:"rtl ltr арабский иврит персидский урду направление справа налево text direction arabic hebrew persian urdu العربية עברית فارسی اردو мәтін бағыты",
   formatting:"шрифт размер стиль формат текст зачёркивание выравнивание bold italic underline strikethrough alignment font text formatting text style қаріп пішімдеу туралау",
   pageActions:"страница лист перенос разрыв разделение page break page actions new page бет парақ жаңа бет",
  };
@@ -212,4 +212,15 @@ export function toolbarToolMatches(tool:typeof TOOLBAR_TOOLS[number],query:strin
 export function toolbarMatchingVisibilityPatch(hidden:readonly EditorTool[],query:string,visible:boolean):Pick<EditorPreferences,"hiddenToolbar">{
  const current=validHiddenToolbar(hidden),matches=TOOLBAR_TOOLS.filter(tool=>toolbarToolMatches(tool,query)).map(tool=>tool.id);
  return {hiddenToolbar:visible?current.filter(id=>!matches.includes(id)):validHiddenToolbar([...current,...matches])};
+}
+
+/** Filter the ordering view without renumbering slots or moving hidden tools.
+ * The separate page-action row remains outside the upper-toolbar order. */
+export function toolbarOrderingRows(order:readonly EditorTool[],hidden:readonly EditorTool[],query:string):{id:EditorTool;label:string;position:number;visible:boolean}[]{
+ const invisible=new Set(validHiddenToolbar(hidden));
+ return validToolbarOrder(order).flatMap((id,index)=>{
+  if(id==="pageActions")return [];
+  const tool=TOOLBAR_TOOLS.find(item=>item.id===id);
+  return tool&&toolbarToolMatches(tool,query)?[{id,label:tool.label,position:index+1,visible:!invisible.has(id)}]:[];
+ });
 }

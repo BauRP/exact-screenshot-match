@@ -350,3 +350,20 @@ import {history,undo} from "@tiptap/pm/history";
   assert.equal(local.doc.textContent,original.textContent);
   local.doc.check();
  }
+
+ // A range ending exactly at the next paragraph's first caret leaves its direction unchanged.
+ {
+  const schema=new Schema({nodes:{doc:{content:"paragraph+"},paragraph:{content:"text*",attrs:{textDirection:{default:"ltr"}}},text:{}}});
+  const p=(text:string)=>schema.nodes.paragraph.create(null,schema.text(text));
+  const first=p("English"),second=p("שלום");
+  const doc=schema.nodes.doc.create(null,[first,second]);
+  let state=EditorState.create({schema,doc,selection:TextSelection.create(doc,first.nodeSize+1,1)});
+  const fake={isEditable:true,isDestroyed:false,get state(){return state;},view:{dispatch(tr:any){state=state.apply(tr);}}} as any;
+  assert.equal(setWaveTextDirection(fake,"rtl"),1);
+  assert.equal(state.doc.child(0).attrs.textDirection,"rtl");
+  assert.equal(state.doc.child(1).attrs.textDirection,"ltr");
+  state=state.apply(state.tr.setSelection(TextSelection.create(state.doc,1,first.nodeSize+2)));
+  assert.equal(setWaveTextDirection(fake,"rtl"),1);
+  assert.equal(state.doc.child(1).attrs.textDirection,"rtl");
+  assert.equal(state.doc.textContent,doc.textContent);
+ }

@@ -16,15 +16,15 @@ const LOCAL_COMMAND_ALIASES:Readonly<Record<string,readonly string[]>>={
  checklist3:["үш тапсырма","three tasks","3 tasks","3 тапсырма"],
  checklist5:["бес тапсырма","five tasks","5 tasks","5 тапсырма"],
  checklist10:["он тапсырма","ten tasks","10 tasks","10 тапсырма"],
- heading1:["бірінші тақырып","heading 1"],
- heading3:["үшінші тақырып","heading 3"],
- heading4:["төртінші тақырып","heading 4"],
- heading5:["бесінші тақырып","heading 5"],
- heading6:["алтыншы тақырып","heading 6"],
+ heading1:["бірінші тақырып","heading 1","заголовок 1","h1"],
+ heading3:["үшінші тақырып","heading 3","заголовок 3","h3"],
+ heading4:["төртінші тақырып","heading 4","заголовок 4","h4"],
+ heading5:["бесінші тақырып","heading 5","заголовок 5","h5"],
+ heading6:["алтыншы тақырып","heading 6","заголовок 6","h6"],
  code:["код блогы","бағдарлама","code block"],
  bullets:["маркерлі тізім","bullet list"],
  numbered:["нөмірленген тізім","numbered list"],
- heading:["тақырып","heading","heading 2","екінші тақырып"],
+ heading:["тақырып","heading","heading 2","екінші тақырып","заголовок 2","h2"],
  paragraph:["мәтін","абзац","paragraph","plain text"],
  quote:["дәйексөз","quote"],
  callout:["маңызды","important"],
@@ -52,7 +52,7 @@ export function matchingSlashCommands<T extends SlashCommand>(
  // ligatures or collapse spaces; neither should change that input limit.
  if(Array.from(query).length>40)return [];
  const phrase=normalizeTerm(query.trim());
- if(!phrase)return [...commands];
+ if(!phrase)return query.trim()?[]:[...commands];
  const words=phrase.split(/\s+/);
  return commands.map((item,index)=>{
   const fields=[item.label,item.id,...(item.keywords??[]),...(Object.prototype.hasOwnProperty.call(LOCAL_COMMAND_ALIASES,item.id)?LOCAL_COMMAND_ALIASES[item.id]:[])].map(value=>normalizeTerm(value));

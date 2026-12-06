@@ -333,3 +333,21 @@ import {history,undo,redo} from "@tiptap/pm/history";
  assert.equal(wrapSelectedWaveBlocks(fake,"callout","warning"),false);
  assert.equal(writes,0);assert.equal(state.doc,doc);
 }
+
+ // Choosing an information style from the insert menu with a caret in
+ // an existing box changes that box; an ordinary caret must not wrap text.
+ {
+  const schema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},waveCallout:{group:"block",content:"block+",attrs:{kind:{default:"important"}}},text:{}}});
+  const p=schema.nodes.paragraph.create(null,schema.text("keep"));
+  const doc=schema.nodes.doc.create(null,[schema.nodes.waveCallout.create({kind:"tip"},[p]),p]);
+  let state=EditorState.create({schema,doc,selection:TextSelection.create(doc,3),plugins:[history()]});
+  const view={composing:false,dispatch(tr:any){state=state.apply(tr);}};
+  const fake={isEditable:true,isDestroyed:false,get state(){return state;},view} as any;
+  assert.equal(applySelectedCallout(fake,"info"),true);
+  assert.equal(state.doc.childCount,2);assert.equal(state.doc.child(0).attrs.kind,"info");
+  assert.ok(state.doc.child(0).firstChild!.eq(p));assert.equal(state.selection.from,3);
+  view.composing=true;assert.equal(applySelectedCallout(fake,"warning"),false);assert.equal(unwrapSelectedCallout(fake),false);
+  view.composing=false;assert.equal(undo(state,tr=>{state=state.apply(tr);}),true);assert.ok(state.doc.eq(doc));
+  state=state.apply(state.tr.setSelection(TextSelection.create(state.doc,doc.child(0).nodeSize+1)));
+  assert.equal(applySelectedCallout(fake,"warning"),false);assert.ok(state.doc.eq(doc));
+ }

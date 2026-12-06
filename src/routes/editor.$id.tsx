@@ -608,6 +608,7 @@ function EditorPage() {
 
   const insertWaveBlock=(kind:"quote"|"callout"|"fold"|"tape"|"date"|"separator"|"bullets"|"numbered"|"heading"|"heading1"|"heading3"|"heading4"|"heading5"|"heading6"|"paragraph"|"code"|"checklist"|"checklist3"|"checklist5"|"checklist10"|"page"|"page3"|"page5"|"gallery"|"camera"|"drawing"|"audio"|"foldnested",callout:CalloutKind="important",fromSlash=false)=>{
     if(!editor||!editor.isEditable||editor.isDestroyed)return;
+    if(editor.view.composing)return;
     // Do not consume a slash query if the command cannot apply. In
     // particular the Tape command needs a real text selection.
     if(kind==="tape"&&editor.state.selection.empty){
@@ -617,6 +618,9 @@ function EditorPage() {
     }
     // A chosen information-box style must preserve already selected text.
     // Do not fall back to inserting an empty node when wrapping is unsafe.
+    if(kind==="callout"&&!fromSlash&&editor.state.selection.empty&&applySelectedCallout(editor,callout)){
+      setSlashText(null);return;
+    }
     if(kind==="callout"&&!fromSlash&&!editor.state.selection.empty){
       setSlashText(null);
       if(!applySelectedCallout(editor,callout))toast("Выберите текст одной страницы и одного раздела");

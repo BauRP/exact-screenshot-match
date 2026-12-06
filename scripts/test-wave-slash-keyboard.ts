@@ -220,3 +220,13 @@ assert.deepEqual(matchingSlashCommands([
  {id:"b",label:"Счёт представления"},
  {id:"c",label:"Предварительный подсчёт"}
 ],"счёт пред").map(item=>item.id),["b","a","c"]);
+
+assert.deepEqual(matchingSlashCommands(list,"—"),[]);
+assert.deepEqual(matchingSlashCommands(list,"- -"),[]);
+assert.deepEqual(matchingSlashCommands(list," "),list);
+const headingShortcuts=[{id:"heading1",label:"Заголовок первого уровня"},{id:"heading",label:"Заголовок второго уровня"},{id:"heading3",label:"Заголовок третьего уровня"},{id:"heading4",label:"Заголовок четвёртого уровня"},{id:"heading5",label:"Заголовок пятого уровня"},{id:"heading6",label:"Заголовок шестого уровня"}];
+for(let n=1;n<=6;n++){
+ const id=n===2?"heading":"heading"+n;
+ assert.equal(matchingSlashCommands(headingShortcuts,"h"+n)[0]?.id,id);
+ assert.equal(matchingSlashCommands(headingShortcuts,"заголовок "+n)[0]?.id,id);
+}
