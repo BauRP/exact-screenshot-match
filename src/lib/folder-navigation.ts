@@ -1,4 +1,4 @@
-import {folderAncestors,folderParent,orderedFolderTree,type Folder} from "./folders-store";
+import {descendantFolderIds,folderAncestors,folderParent,orderedFolderTree,type Folder} from "./folders-store";
 
 /** Drawer rows are computed from the stored tree, never a second folder
  * database. Search opens matching descendants without changing saved state.
@@ -247,4 +247,21 @@ export function drawerFolderHorizontalAction(
  if(id==="all")return null;
  if(row.hasChildren&&!searching&&!collapsed.has(id))return {kind:"collapse",id};
  return parent!==id&&rows.some(item=>item.folder.id===parent)?{kind:"focus",id:parent}:null;
+}
+
+/** A parent picker must never list the moving folder or its descendants.
+ * Build exclusions once, retain the selected valid parent during filtering,
+ * and keep the root as a usable destination even with no search matches. */
+export function folderParentPickerRows(folders:readonly Folder[],movingId:string|undefined,parentId:string,search:string):FolderNavigationRow[]{
+ const excluded=movingId?descendantFolderIds(folders,movingId):new Set<string>();
+ const matches=new Set(folderNavigationRows(folders,new Set(),search).map(row=>row.folder.id));
+ return folderNavigationRows(folders).filter(({folder})=>!excluded.has(folder.id)&&
+   (folder.id==="all"||folder.id===parentId||matches.has(folder.id)));
+}
+/** Clickable path from root to the active folder. Do not expose a missing
+ * ID or repeat a row from a corrupt legacy hierarchy. */
+export function drawerFolderBreadcrumbs(folders:readonly Folder[],activeId:string):Folder[]{
+ const root=folders.find(folder=>folder.id==="all");
+ const chain=folderAncestors(folders,activeId);
+ return [...(root?[root]:[]),...chain];
 }

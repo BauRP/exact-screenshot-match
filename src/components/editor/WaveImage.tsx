@@ -61,10 +61,10 @@ function ImageView({node,deleteNode,editor,getPos}:NodeViewProps){
   return ()=>{disposed=true;if(url)URL.revokeObjectURL(url);};
  },[id,retry]);
  return <NodeViewWrapper data-image-id={id} className="wave-image-block my-3" contentEditable={false}>
-   <div ref={photoBoxRef} className="w-full max-w-full" style={{width:shownWidth+"px",marginLeft:align==="right"?"auto":align==="center"?"auto":0,marginRight:align==="left"?"auto":align==="center"?"auto":0}}>
+   <div ref={photoBoxRef} className="w-full max-w-full" style={{width:annotating?"100%":shownWidth+"px",marginLeft:align==="right"?"auto":align==="center"?"auto":0,marginRight:align==="left"?"auto":align==="center"?"auto":0}}>
     {src?<WaveInkCanvas key={id} value={storedInkEncoding(node.attrs.ink)} editable={editor.isEditable} active={annotating}
       onChange={(ink,expected)=>commitLiveWaveInk(editor,getPos,"waveImage",expected,ink,id)}
-      surfaceClassName="relative aspect-auto w-full overflow-hidden rounded-xl" surface={<>
+      surfaceClassName="relative aspect-auto w-full overflow-hidden rounded-xl" surfaceStyle={{width:shownWidth+"px",maxWidth:"100%",marginLeft:align==="left"?0:"auto",marginRight:align==="right"?0:"auto"}} surface={<>
       <img src={src} alt={String(node.attrs.alt||"Фото в заметке")} draggable={false} className="block h-auto w-full"
         onError={()=>{setError(true);setSrc("");}} />
       {editor.isEditable&&!annotating&&<div role="button" tabIndex={0} aria-label="Изменить размер фото перетаскиванием"

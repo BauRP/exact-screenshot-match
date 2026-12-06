@@ -51,7 +51,7 @@ import {
 import { Input } from "@/components/ui/input";
 import {Sheet,SheetContent,SheetHeader,SheetTitle} from "@/components/ui/sheet";
 import {noteCountsByFolder} from "@/lib/folder-tree-counts";
-import {folderNavigationRows,folderDisplayPath,folderNavigationQuery,parentFolderMoves,expandFolderBranch,revealFolderPath,collapseFolderBranch,readDrawerCollapsed,saveDrawerCollapsed,drawerFolderFocusTarget,drawerFolderHorizontalAction} from "@/lib/folder-navigation";
+import {folderNavigationRows,folderDisplayPath,folderNavigationQuery,parentFolderMoves,expandFolderBranch,revealFolderPath,collapseFolderBranch,readDrawerCollapsed,saveDrawerCollapsed,drawerFolderFocusTarget,drawerFolderHorizontalAction,folderParentPickerRows,drawerFolderBreadcrumbs} from "@/lib/folder-navigation";
 import {folderPageForAnchor,folderPageForNote,selectFolderPage,folderSelectionSummary,retainFolderResultSelection,selectedFolderPages,paginateFolderNotes,readFolderNotePageSize,saveFolderNotePageSize,readRememberedFolderPage,rememberFolderPage,forgetFolderPage,clampRememberedFolderPage,FOLDER_NOTE_PAGE_SIZES,folderPageKeyboardTarget,exactFolderPageNumber,selectedFolderReorderAnchor,folderPageShortcuts,type FolderNotePageSize} from "@/lib/folder-note-pages";
 import {normalizedCardColor,commonCardColor} from "@/lib/note-appearance";
 import {noteCardColors} from "@/lib/note-caret-color";
@@ -569,7 +569,9 @@ function Index() {
   const scopedFolderIds=useMemo(()=>descendantFolderIds(folders,activeFolder),[folders,activeFolder]);
   const countsByFolder=useMemo(()=>noteCountsByFolder(folders,notes),[folders,notes]);
   const drawerRows=useMemo(()=>folderNavigationRows(folders,drawerCollapsed,drawerQuery),[folders,drawerCollapsed,drawerQuery]);
-  const searchedParentIds=useMemo(()=>new Set(folderNavigationRows(folders,new Set(),folderParentSearch).map(row=>row.folder.id)),[folders,folderParentSearch]);
+  const folderDialogParent=folderDialog?.parentId??(folderDialog?.mode==="add"?activeFolder:"all");
+  const parentPickerRows=useMemo(()=>folderDialog?folderParentPickerRows(folders,folderDialog.mode==="rename"?folderDialog.id:undefined,folderDialogParent,folderParentSearch):[],[folders,folderDialog?.mode,folderDialog?.id,folderDialogParent,folderParentSearch]);
+  const drawerBreadcrumbs=useMemo(()=>drawerFolderBreadcrumbs(folders,activeFolder),[folders,activeFolder]);
   const filteredNotes = useMemo(() => notes.filter((note) => {
     const inScope=searchOpen&&searchAllFolders||activeFolder==="all"||scopedFolderIds.has(note.folderId??"all");
     return inScope && (!searchOpen || noteMatchesSearch(note,searchTerm,searchFilter));
@@ -922,7 +924,7 @@ function Index() {
       } else if (folderDialog.id) {
         renameFolder(folderDialog.id, value,folderDialog.parentId);
       }
-      setFolderDialog(null);
+      setFolderDialog(null);setFolderParentSearch("");
     } catch(error) {
       // Don't close the rename/create dialog if Android storage is full.
       toast.error(error instanceof Error ? error.message : "Не удалось сохранить папку");
@@ -1067,7 +1069,7 @@ function Index() {
                 onSort={changeSortWithHistory}
                 onCreateNote={createNoteInCurrentFolder}
                 onCreateChecklist={createChecklistInCurrentFolder}
-                onCreateFolder={() => setFolderDialog({ mode: "add", value: "" })}
+                onCreateFolder={() => {setFolderParentSearch("");setFolderDialog({ mode: "add", value: "",parentId:activeFolder });}}
                 onImportPdf={() => void importPdf()}
                 onImportWave={importWave}
               />
@@ -1097,7 +1099,7 @@ function Index() {
           activeFolder={activeFolder}
           getLabel={localizedFolderName}
           onSelect={setActiveFolder}
-          onRename={(folder) => setFolderDialog({ mode: "rename", id: folder.id, value: folder.name, parentId:folderParent(folder) })}
+          onRename={(folder) => {setFolderParentSearch("");setFolderDialog({ mode: "rename", id: folder.id, value: folder.name, parentId:folderParent(folder) });}}
           onDelete={(folder) => {
             try {
               moveNotesToFolder(folder.id);
@@ -1310,7 +1312,16 @@ function Index() {
                 maxLength={80} onChange={event=>setDrawerQuery(event.target.value)}/>
               {drawerQuery&&<button type="button" aria-label="Очистить поиск папки" className="shrink-0 rounded-lg border px-3 py-2 text-xs" onClick={()=>setDrawerQuery("")}>×</button>}
             </div>
-            {activeFolder!=="all"&&<p className="break-words text-xs text-muted-foreground" aria-label="Путь текущей папки">{folderDisplayPath(folders,activeFolder)}</p>}
+            {activeFolder!=="all"&&<nav aria-label="Путь текущей папки" className="flex flex-wrap items-center gap-1 break-words text-xs text-muted-foreground">
+              {drawerBreadcrumbs.map((folder,index)=><Fragment key={folder.id}>
+                {index>0&&<span aria-hidden="true">/</span>}
+                <button type="button" aria-current={folder.id===activeFolder?"page":undefined} disabled={folder.id===activeFolder}
+                  className="min-w-0 break-words rounded-md px-1 py-1 text-left underline disabled:no-underline disabled:font-semibold"
+                  onClick={()=>{setActiveFolder(folder.id);setDrawerOpen(false);setDrawerQuery("");}}>{localizedFolderName(folder)}</button>
+              </Fragment>)}
+            </nav>}
+            <button type="button" aria-label="Создать папку в текущем разделе" className="w-full rounded-lg border px-3 py-2 text-left text-xs"
+              onClick={()=>{setDrawerOpen(false);setDrawerQuery("");setFolderParentSearch("");setFolderDialog({mode:"add",value:"",parentId:activeFolder});}}>{activeFolder==="all"?"+ Новая папка":"+ Новая подпапка"}</button>
             {activeFolder!=="all"&&<button type="button" aria-label="Перейти в родительскую папку"
               className="w-full rounded-lg border px-3 py-2 text-left text-xs"
               onClick={()=>{const current=folders.find(folder=>folder.id===activeFolder);
@@ -1690,7 +1701,7 @@ function Index() {
             value={folderDialog?.value ?? ""}
             onChange={(event) => setFolderDialog((current) => (current ? { ...current, value: event.target.value } : current))}
             onKeyDown={(event) => {
-              if (event.key === "Enter") saveFolderDialog();
+              if (event.key === "Enter"&&!event.nativeEvent.isComposing) {event.preventDefault();saveFolderDialog();}
             }}
           />
           <div className="space-y-2">
@@ -1699,22 +1710,17 @@ function Index() {
               onChange={event=>setFolderParentSearch(event.target.value)}/>
             <label className="block text-xs">Родительская папка
               <select aria-label="Родительская папка"
-                value={folderDialog?.parentId??(folderDialog?.mode==="add"?activeFolder:"all")}
+                value={folderDialogParent}
                 onChange={event=>setFolderDialog(current=>current?{...current,parentId:event.target.value}:current)}
                 className="mt-1 w-full rounded-lg border border-border bg-background p-2 text-sm">
-                {folderNavigationRows(folders,new Set())
-                  .filter(({folder})=>(folderDialog?.mode!=="rename"||
-                    !descendantFolderIds(folders,folderDialog.id??"").has(folder.id))&&
-                    (!folderParentSearch.trim()||folder.id==="all"||
-                      folder.id===(folderDialog?.parentId??activeFolder)||
-                      searchedParentIds.has(folder.id)))
-                  .map(({folder,path})=>
+                {parentPickerRows.map(({folder,path})=>
                     <option key={folder.id} value={folder.id}>{folder.id==="all"?localizedFolderName(folder):path}</option>)}
               </select>
             </label>
+            <p className="break-words text-xs text-muted-foreground" aria-label="Будущий путь папки">{folderDialogParent==="all"?"":folderDisplayPath(folders,folderDialogParent)+" / "}{folderDialog?.value.trim()||"Новая папка"}</p>
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setFolderDialog(null)}>
+            <Button variant="ghost" onClick={() => {setFolderDialog(null);setFolderParentSearch("");}}>
               {t("cancel")}
             </Button>
             <Button onClick={saveFolderDialog} disabled={!folderDialog?.value.trim()}>

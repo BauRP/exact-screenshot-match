@@ -11,3 +11,9 @@ for(const align of ["left","center","right"] as const){
  assert.ok(imageWidthForKey(120,"ArrowLeft",align)>=120);
  assert.ok(imageWidthForKey(720,"ArrowRight",align)<=720);
 }
+
+const sharedInkCanvas=readFileSync("src/components/editor/WaveInkCanvas.tsx","utf8");
+assert.ok(image.includes('width:annotating?"100%":shownWidth+"px"'));
+assert.ok(image.includes('surfaceStyle={{width:shownWidth+"px",maxWidth:"100%"'));
+assert.ok(sharedInkCanvas.includes('style={surfaceStyle}'));
+assert.ok(sharedInkCanvas.indexOf('style={surfaceStyle}')<sharedInkCanvas.indexOf('aria-label="Инструменты рисунка"'));

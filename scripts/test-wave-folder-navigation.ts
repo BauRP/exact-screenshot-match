@@ -29,8 +29,8 @@ assert.ok(editor.includes("folderNavigationRows(folders,new Set(),editorFolderQu
 
 assert.ok(home.includes('aria-label="Найти родительскую папку"'));
 assert.ok(home.includes('aria-label="Перейти в родительскую папку"'));
-assert.ok(home.includes("searchedParentIds.has(folder.id)"));
-assert.ok(home.includes("folderNavigationRows(folders,new Set(),folderParentSearch)"));
+assert.ok(home.includes("parentPickerRows.map(({folder,path})"));
+assert.ok(home.includes("folderParentPickerRows(folders,folderDialog.mode"));
 assert.ok(home.includes("folderParentSearch"));
 assert.ok(home.includes("folderAncestors(folders,activeFolder)"));
 assert.ok(editor.includes('aria-label="Поиск папки в редакторе"'));
@@ -231,4 +231,18 @@ import {drawerFolderHorizontalAction} from "../src/lib/folder-navigation";
  assert.deepEqual(folderNavigationRows(named,hidden,"Релиз → Android").map(row=>row.folder.id),["all","work","a","release"]);
  assert.deepEqual([...hidden],["a"]);
  assert.equal(folderNavigationQuery("𐐨".repeat(121)),"𐐨".repeat(120));
+}
+
+import {folderParentPickerRows,drawerFolderBreadcrumbs} from "../src/lib/folder-navigation";
+{
+ assert.deepEqual(folderParentPickerRows(folders,"a","work","Android").map(row=>row.folder.id),["all","work"]);
+ assert.deepEqual(folderParentPickerRows(folders,"a","c","missing").map(row=>row.folder.id),["all","c"]);
+ assert.deepEqual(folderParentPickerRows(folders,undefined,"all","Android").map(row=>row.folder.id),["all","work","a","b"]);
+ assert.deepEqual(folderParentPickerRows(folders,"a","work","").map(row=>row.folder.id),["all","work","c","d"]);
+ assert.deepEqual(drawerFolderBreadcrumbs(folders,"b").map(folder=>folder.id),["all","work","a","b"]);
+ assert.deepEqual(drawerFolderBreadcrumbs(folders,"missing").map(folder=>folder.id),["all"]);
+ assert.deepEqual(drawerFolderBreadcrumbs(folders,"all").map(folder=>folder.id),["all"]);
+ assert.ok(home.includes('aria-label="Создать папку в текущем разделе"'));
+ assert.ok(home.includes('aria-label="Будущий путь папки"'));
+ assert.ok(home.includes("drawerBreadcrumbs.map"));
 }

@@ -1,5 +1,5 @@
 import {memo,useEffect,useMemo,useRef,useState} from "react";
-import type {PointerEvent as ReactPointerEvent,ReactNode} from "react";
+import type {PointerEvent as ReactPointerEvent,ReactNode,CSSProperties} from "react";
 import {commonInkStyle,inkPointerPosition,appendInkPoint,arrowInkPoints,ellipseInkPoints,inkStrokeAt,inkStrokeIndicesAlong,parseInk,serializeInk,isValidInkEncoding,prepareInkTransform,prepareInkStyle,prepareInkLayerMove,prepareInkScale,type InkLayerMove,prepareInkGroupTranslation,moveInkGroupAt,prepareInkGroupLayerMove,prepareInkGroupScale,prepareInkGroupDuplicate,prepareInkGroupRemoval,prepareInkGroupStyle,moveInkStrokeAt,translateInkStrokes,duplicateInkStrokeAt,type InkTransform,type InkPoint,type InkStroke} from "@/lib/wave-ink";
 import {copyWaveInk,pasteWaveInk} from "@/lib/wave-ink-transfer";
 type InkTool="select"|"pen"|"marker"|"line"|"arrow"|"rectangle"|"ellipse"|"eraser";
@@ -20,8 +20,8 @@ const InkStrokeView=memo(function InkStrokeView({stroke,selected}:{stroke:InkStr
 });
 
 /** Per-drawing undo/redo also works for ink layered over a photograph. */
-export function WaveInkCanvas({value,onChange,editable,active=false,surface,surfaceClassName="relative aspect-[16/10] w-full overflow-hidden rounded-md bg-white"}:{
- value:string;onChange:(value:string,expected:string)=>boolean;editable:boolean;active?:boolean;surface?:ReactNode;surfaceClassName?:string;
+export function WaveInkCanvas({value,onChange,editable,active=false,surface,surfaceStyle,surfaceClassName="relative aspect-[16/10] w-full overflow-hidden rounded-md bg-white"}:{
+ value:string;onChange:(value:string,expected:string)=>boolean;editable:boolean;active?:boolean;surface?:ReactNode;surfaceClassName?:string;surfaceStyle?:CSSProperties;
 }){
  const [strokes,setStrokes]=useState<InkStroke[]>(()=>parseInk(value));
  const sourceValid=useMemo(()=>isValidInkEncoding(value),[value]);
@@ -430,7 +430,7 @@ export function WaveInkCanvas({value,onChange,editable,active=false,surface,surf
    replace(next);setSelectedStroke(null);setSelectedGroup(null);setHistoryVersion(v=>v+1);
  };
  return <div className="relative w-full">
-   <div className={surfaceClassName}>
+   <div className={surfaceClassName} style={surfaceStyle}>
    {surface}
    {!sourceValid&&<div role="alert" className="absolute left-2 right-2 top-2 z-10 rounded-lg bg-destructive px-3 py-2 text-xs text-destructive-foreground">
      Данные рисунка повреждены. Редактирование отключено, исходные данные сохранены.
