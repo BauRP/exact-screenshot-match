@@ -113,3 +113,16 @@ for(const invalid of [0,119.9,-1,Infinity,NaN])assert.equal(fitPhotoWidth(invali
 assert.ok(image.includes('min={120} max={720} step={1}'),"Slider must retain exact widths such as 323px");
 assert.ok(image.includes('aria-label="Подогнать фотографию по ширине листа"'));
 assert.ok(image.includes("fitPhotoWidth(photoBoxRef.current?.parentElement?.clientWidth??0)"));
+
+import {imageWidthForKey} from "../src/lib/wave-image-resize";
+assert.equal(imageWidthForKey(320,"ArrowRight","left"),340);
+assert.equal(imageWidthForKey(320,"ArrowRight","center"),340);
+assert.equal(imageWidthForKey(320,"ArrowRight","right"),300);
+assert.equal(imageWidthForKey(320,"ArrowLeft","right"),340);
+assert.equal(imageWidthForKey(720,"ArrowLeft","left",300),280);
+assert.equal(imageWidthForKey(720,"ArrowRight","left",300),720);
+assert.equal(imageWidthForKey(320,"Home","center"),120);
+assert.equal(imageWidthForKey(320,"End","center"),720);
+assert.equal(imageWidthForKey(323,"Escape","right"),323);
+assert.ok(image.includes("imageWidthForKey(width,e.key,align,e.currentTarget.parentElement?.getBoundingClientRect().width)"));
+assert.ok(image.includes('surfaceClassName="relative aspect-auto w-full overflow-hidden rounded-xl" surface={<>'));

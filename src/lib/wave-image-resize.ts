@@ -25,6 +25,17 @@ export function imageWidthForDrag(width:number,startX:number,currentX:number,ali
  return Math.max(120,Math.min(720,directional));
 }
 
+/** Keyboard movement follows the same physical handle and visible width as drag. */
+export function imageWidthForKey(width:number,key:string,align:"left"|"center"|"right",renderedWidth?:number):number{
+ const base=imageWidthForDrag(width,0,0,align,renderedWidth);
+ if(key==="Home")return 120;
+ if(key==="End")return 720;
+ if(key!=="ArrowLeft"&&key!=="ArrowRight")return base;
+ // Centered handles move half as far to produce the same 20px width step.
+ const direction=key==="ArrowLeft"?-1:1;
+ return imageWidthForDrag(base,0,direction*(align==="center"?10:20),align,renderedWidth);
+}
+
 export const PHOTO_WIDTH_PRESETS=[
  {id:"small",label:"Маленькое",width:160},
  {id:"medium",label:"Среднее",width:320},

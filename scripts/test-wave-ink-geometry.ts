@@ -455,3 +455,22 @@ assert.deepEqual(prepareInkScale(fractionalScaled.strokes,2)!.strokes[0].points,
 // Finite but pathological layout coordinates must not create an invalid gesture.
 assert.equal(inkPointerPosition(Number.MAX_VALUE,0,{left:-Number.MAX_VALUE,top:0,width:1,height:1}),null);
 assert.deepEqual(inkPointerPosition(10,20,{left:10,top:20,width:100,height:100}),[0,0]);
+
+// Common group style represents the selection, not the last active pen.
+import {commonInkStyle} from "../src/lib/wave-ink";
+{
+ const a:InkStroke={tool:"pen",color:"#161b22",width:4,points:[[10,20]]};
+ const b:InkStroke={...a,points:[[30,40]]};
+ assert.deepEqual(commonInkStyle([a,b],[1,0]),{color:"#161b22",width:4});
+ assert.deepEqual(commonInkStyle([a,{...b,color:"#e11d48"}],[0,1]),{color:null,width:4});
+ assert.deepEqual(commonInkStyle([a,{...b,width:8}],[0,1]),{color:"#161b22",width:null});
+ for(const invalid of [[],[0,0],[-1],[2]])assert.equal(commonInkStyle([a,b],invalid),null);
+ assert.deepEqual(a.points,[[10,20]]);
+}
+// The shared SVG surface is separate from the controls, including on small photos.
+assert.ok(canvas.includes("const InkStrokeView=memo("));
+assert.ok(canvas.includes("stroke={stroke} selected={selectedStroke===i||!!selectedGroup?.includes(i)}"));
+assert.ok(canvas.indexOf("</svg>\n   </div>")<canvas.indexOf('aria-label="Инструменты рисунка"'));
+assert.ok(canvas.includes('className="mt-2 flex max-h-[min(40dvh,240px)]'));
+assert.ok(canvas.includes("value={shownSize}"));
+assert.ok(canvas.includes("aria-pressed={shownColor===ink}"));

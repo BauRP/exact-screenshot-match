@@ -15,10 +15,8 @@ function DrawingView({node,deleteNode,editor,getPos}:NodeViewProps){
  const strokes=storedInkEncoding(node.attrs.strokes);
  return <NodeViewWrapper className="wave-drawing my-3" contentEditable={false}>
    <div className="rounded-xl border border-border bg-white p-2">
-    <div className="relative aspect-[16/10] w-full overflow-hidden rounded-md bg-white">
-      <WaveInkCanvas value={strokes} editable={editor.isEditable} active={editing}
+    <WaveInkCanvas value={strokes} editable={editor.isEditable} active={editing}
        onChange={(encoded,expected)=>commitLiveWaveInk(editor,getPos,"waveDrawing",expected,encoded)}/>
-    </div>
     {editor.isEditable&&<div className="mt-2 flex flex-wrap items-center gap-1">
       <button type="button" onClick={()=>setEditing(v=>!v)}
         aria-label={editing?"Завершить рисование":"Редактировать рисунок"}

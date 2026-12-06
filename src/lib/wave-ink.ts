@@ -354,6 +354,14 @@ function inkGroupIndices(strokes:readonly InkStroke[],indices:readonly number[])
  const sorted=[...new Set(indices)].sort((a,b)=>a-b);
  return sorted.length===indices.length&&sorted.every(i=>Number.isSafeInteger(i)&&i>=0&&i<strokes.length)?sorted:null;
 }
+/** A group shows a common color or thickness only when every selected stroke agrees. */
+export function commonInkStyle(strokes:readonly InkStroke[],indices:readonly number[]):{color:string|null;width:number|null}|null{
+ const selected=inkGroupIndices(strokes,indices);
+ if(!selected)return null;
+ const first=strokes[selected[0]];
+ return {color:selected.every(i=>strokes[i].color===first.color)?first.color:null,
+  width:selected.every(i=>strokes[i].width===first.width)?first.width:null};
+}
 /** Geometry-only preview; serialize once at the end of a pointer gesture. */
 export function moveInkGroupAt(strokes:readonly InkStroke[],indices:readonly number[],dx:number,dy:number):InkStroke[]|null{
  const selected=inkGroupIndices(strokes,indices);

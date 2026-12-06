@@ -1,12 +1,27 @@
-import {useEffect,useMemo,useRef,useState} from "react";
-import type {PointerEvent as ReactPointerEvent} from "react";
-import {inkPointerPosition,appendInkPoint,arrowInkPoints,ellipseInkPoints,inkStrokeAt,inkStrokeIndicesAlong,parseInk,serializeInk,isValidInkEncoding,prepareInkTransform,prepareInkStyle,prepareInkLayerMove,prepareInkScale,type InkLayerMove,prepareInkGroupTranslation,moveInkGroupAt,prepareInkGroupLayerMove,prepareInkGroupScale,prepareInkGroupDuplicate,prepareInkGroupRemoval,prepareInkGroupStyle,moveInkStrokeAt,translateInkStrokes,duplicateInkStrokeAt,type InkTransform,type InkPoint,type InkStroke} from "@/lib/wave-ink";
+import {memo,useEffect,useMemo,useRef,useState} from "react";
+import type {PointerEvent as ReactPointerEvent,ReactNode} from "react";
+import {commonInkStyle,inkPointerPosition,appendInkPoint,arrowInkPoints,ellipseInkPoints,inkStrokeAt,inkStrokeIndicesAlong,parseInk,serializeInk,isValidInkEncoding,prepareInkTransform,prepareInkStyle,prepareInkLayerMove,prepareInkScale,type InkLayerMove,prepareInkGroupTranslation,moveInkGroupAt,prepareInkGroupLayerMove,prepareInkGroupScale,prepareInkGroupDuplicate,prepareInkGroupRemoval,prepareInkGroupStyle,moveInkStrokeAt,translateInkStrokes,duplicateInkStrokeAt,type InkTransform,type InkPoint,type InkStroke} from "@/lib/wave-ink";
 import {copyWaveInk,pasteWaveInk} from "@/lib/wave-ink-transfer";
 type InkTool="select"|"pen"|"marker"|"line"|"arrow"|"rectangle"|"ellipse"|"eraser";
 
+/** Immutable stroke objects let unchanged SVG geometry skip pointer-move renders. */
+const InkStrokeView=memo(function InkStrokeView({stroke,selected}:{stroke:InkStroke;selected:boolean}){
+ const points=stroke.points.length>1?stroke.points.map(p=>p.join(",")).join(" "):"";
+ return <g>
+  {stroke.points.length===1
+    ?<circle cx={stroke.points[0][0]} cy={stroke.points[0][1]} r={stroke.width/2} fill={stroke.color} opacity={stroke.tool==="marker"?.4:1}/>
+    :<polyline points={points} fill="none" stroke={stroke.color}
+      strokeWidth={stroke.width} strokeLinecap="round" strokeLinejoin="round" opacity={stroke.tool==="marker"?.4:1}/>}
+  {selected&&(stroke.points.length===1
+    ?<circle cx={stroke.points[0][0]} cy={stroke.points[0][1]} r={stroke.width/2+8} fill="none" stroke="var(--primary)" strokeWidth={4} strokeDasharray="5 4"/>
+    :<polyline points={points} fill="none" stroke="var(--primary)"
+      strokeWidth={stroke.width+9} strokeLinecap="round" strokeLinejoin="round" strokeDasharray="8 6" opacity={0.8}/>)}
+ </g>;
+});
+
 /** Per-drawing undo/redo also works for ink layered over a photograph. */
-export function WaveInkCanvas({value,onChange,editable,active=false}:{
- value:string;onChange:(value:string,expected:string)=>boolean;editable:boolean;active?:boolean;
+export function WaveInkCanvas({value,onChange,editable,active=false,surface,surfaceClassName="relative aspect-[16/10] w-full overflow-hidden rounded-md bg-white"}:{
+ value:string;onChange:(value:string,expected:string)=>boolean;editable:boolean;active?:boolean;surface?:ReactNode;surfaceClassName?:string;
 }){
  const [strokes,setStrokes]=useState<InkStroke[]>(()=>parseInk(value));
  const sourceValid=useMemo(()=>isValidInkEncoding(value),[value]);
@@ -386,6 +401,9 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
  };
  const selectedStyle=tool==="select"&&selectedStroke!==null?strokes[selectedStroke]:undefined;
  const groupEmpty=selectedGroup!==null&&selectedGroup.length===0;
+ const selectedGroupStyle=selectedGroup===null?null:commonInkStyle(strokes,selectedGroup);
+ const shownColor=selectedGroup!==null?selectedGroupStyle?.color:selectedStyle?.color??color;
+ const shownSize=selectedGroup!==null?selectedGroupStyle?.width??"":selectedStyle?.width??size;
  const groupStyle=(patch:{color?:string;width?:number})=>{
   if(!editable||!active||gesture.current!==null||selectedGroup===null)return;
   const prepared=prepareInkGroupStyle(current.current,selectedGroup,patch);
@@ -411,7 +429,9 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
    past.current=[...past.current.slice(-29),current.current];
    replace(next);setSelectedStroke(null);setSelectedGroup(null);setHistoryVersion(v=>v+1);
  };
- return <div className="relative h-full w-full">
+ return <div className="relative w-full">
+   <div className={surfaceClassName}>
+   {surface}
    {!sourceValid&&<div role="alert" className="absolute left-2 right-2 top-2 z-10 rounded-lg bg-destructive px-3 py-2 text-xs text-destructive-foreground">
      Данные рисунка повреждены. Редактирование отключено, исходные данные сохранены.
    </div>}
@@ -422,18 +442,10 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
      className={`absolute inset-0 h-full w-full ${editable&&active&&sourceValid?"touch-none cursor-crosshair":"pointer-events-none"}`}
      onPointerDown={start} onPointerMove={move} onPointerUp={stop}
      onPointerCancel={cancel} onLostPointerCapture={cancel}>
-     {strokes.map((stroke,i)=><g key={i}>
-       {stroke.points.length===1
-         ?<circle cx={stroke.points[0][0]} cy={stroke.points[0][1]} r={stroke.width/2} fill={stroke.color} opacity={stroke.tool==="marker"?.4:1}/>
-         :<polyline points={stroke.points.map(p=>p.join(",")).join(" ")} fill="none" stroke={stroke.color}
-           strokeWidth={stroke.width} strokeLinecap="round" strokeLinejoin="round" opacity={stroke.tool==="marker"?.4:1}/>}
-       {(selectedStroke===i||selectedGroup?.includes(i))&&(stroke.points.length===1
-         ?<circle cx={stroke.points[0][0]} cy={stroke.points[0][1]} r={stroke.width/2+8} fill="none" stroke="var(--primary)" strokeWidth={4} strokeDasharray="5 4"/>
-         :<polyline points={stroke.points.map(p=>p.join(",")).join(" ")} fill="none" stroke="var(--primary)"
-           strokeWidth={stroke.width+9} strokeLinecap="round" strokeLinejoin="round" strokeDasharray="8 6" opacity={0.8}/>)}
-     </g>)}
+     {strokes.map((stroke,i)=><InkStrokeView key={i} stroke={stroke} selected={selectedStroke===i||!!selectedGroup?.includes(i)}/>)}
    </svg>
-   {editable&&active&&sourceValid&&<div className="absolute bottom-2 left-2 right-2 flex flex-wrap items-center gap-1 rounded-xl border border-border bg-card/95 p-2 shadow-lg">
+   </div>
+   {editable&&active&&sourceValid&&<div aria-label="Инструменты рисунка" className="mt-2 flex max-h-[min(40dvh,240px)] flex-wrap items-center gap-1 overflow-y-auto rounded-xl border border-border bg-card/95 p-2 shadow-lg">
      {(["select","pen","marker","line","arrow","rectangle","ellipse","eraser"] as const).map(item=><button key={item} type="button" aria-pressed={tool===item}
        className={`rounded-lg px-2 py-1 text-xs ${tool===item?"bg-primary text-primary-foreground":"bg-secondary"}`}
        onClick={()=>chooseInkTool(item)}>{item==="select"?"Выбрать":item==="pen"?"Ручка":item==="marker"?"Маркер":item==="line"?"Прямая":item==="arrow"?"Стрелка":item==="rectangle"?"Прямоугольник":item==="ellipse"?"Овал":"Ластик"}</button>)}
@@ -516,15 +528,15 @@ export function WaveInkCanvas({value,onChange,editable,active=false}:{
      <button type="button" aria-label="Вернуть штрих" title="Вернуть штрих" disabled={!future.current.length}
        onClick={redo} className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">↷</button>
      {tool!=="eraser"&&(tool!=="select"||selectedStyle||(selectedGroup!==null&&!groupEmpty))&&<>
-       <div className="flex items-center gap-1" aria-label="Цвет пера">
+       <div className="flex flex-wrap items-center gap-1" aria-label="Цвет пера">
          {(["#161b22","#e11d48","#2563eb","#16a34a","#f8fafc","#f59e0b","#7c3aed","#0d9488","#ca8a04","#64748b","#f97316","#be185d"] as const).map(ink=>
-           <button key={ink} type="button" aria-label={"Цвет "+ink} aria-pressed={selectedGroup!==null?selectedGroup.length>0&&selectedGroup.every(i=>strokes[i]?.color===ink):(selectedStyle?.color??color)===ink}
+           <button key={ink} type="button" aria-label={"Цвет "+ink} aria-pressed={shownColor===ink}
              onClick={()=>selectedGroup!==null?groupStyle({color:ink}):selectedStyle?changeSelectedStyle({color:ink}):setColor(ink)} className="h-6 w-6 rounded-full border-2"
-             style={{backgroundColor:ink,borderColor:(selectedStyle?.color??color)===ink?"#64748b":"transparent"}}/>)}
+             style={{backgroundColor:ink,borderColor:shownColor===ink?"#64748b":"transparent"}}/>)}
        </div>
-       <select aria-label={selectedStyle?"Толщина выбранной линии":"Толщина линии"} value={selectedGroup!==null?"":selectedStyle?.width??size}
+       <select aria-label={selectedGroup!==null?"Толщина выбранных линий":selectedStyle?"Толщина выбранной линии":"Толщина линии"} value={shownSize}
          onChange={e=>selectedGroup!==null?groupStyle({width:Number(e.target.value)}):selectedStyle?changeSelectedStyle({width:Number(e.target.value)}):setSize(Number(e.target.value))}
-         className="rounded-lg bg-secondary px-1 py-1 text-xs">{selectedGroup!==null&&<option value="" disabled>Толщина группы</option>}{Array.from(new Set([1,2,4,8,14,24,28,selectedStyle?.width??size])).sort((a,b)=>a-b).map(v=><option value={v} key={v}>{v}px</option>)}</select>
+         className="rounded-lg bg-secondary px-1 py-1 text-xs">{selectedGroup!==null&&<option value="" disabled>Разная толщина</option>}{Array.from(new Set([1,2,4,8,14,24,28,typeof shownSize==="number"?shownSize:size])).sort((a,b)=>a-b).map(v=><option value={v} key={v}>{v}px</option>)}</select>
      </>}
      {tool==="eraser"&&<label className="flex items-center gap-1 text-xs">
        <span>Размер ластика</span>

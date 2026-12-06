@@ -4,7 +4,7 @@ import {useEffect,useRef,useState} from "react";
 import {loadImageFile} from "@/lib/image-files";
 import {WaveInkCanvas} from "@/components/editor/WaveInkCanvas";
 import {moveWaveBlock} from "@/lib/wave-block-motion";
-import {imageWidthForDrag,photoWidthPreset,exactPhotoWidth,fitPhotoWidth,PHOTO_WIDTH_PRESETS} from "@/lib/wave-image-resize";
+import {imageWidthForDrag,imageWidthForKey,photoWidthPreset,exactPhotoWidth,fitPhotoWidth,PHOTO_WIDTH_PRESETS} from "@/lib/wave-image-resize";
 import {copyWaveInk,pasteWaveInk} from "@/lib/wave-ink-transfer";
 import {storedInkEncoding} from "@/lib/wave-ink";
 import {commitLiveWaveInk} from "@/lib/wave-ink-actions";
@@ -62,13 +62,11 @@ function ImageView({node,deleteNode,editor,getPos}:NodeViewProps){
  },[id,retry]);
  return <NodeViewWrapper data-image-id={id} className="wave-image-block my-3" contentEditable={false}>
    <div ref={photoBoxRef} className="w-full max-w-full" style={{width:shownWidth+"px",marginLeft:align==="right"?"auto":align==="center"?"auto":0,marginRight:align==="left"?"auto":align==="center"?"auto":0}}>
-    {src?<div className="relative aspect-auto w-full overflow-hidden rounded-xl">
+    {src?<WaveInkCanvas key={id} value={storedInkEncoding(node.attrs.ink)} editable={editor.isEditable} active={annotating}
+      onChange={(ink,expected)=>commitLiveWaveInk(editor,getPos,"waveImage",expected,ink,id)}
+      surfaceClassName="relative aspect-auto w-full overflow-hidden rounded-xl" surface={<>
       <img src={src} alt={String(node.attrs.alt||"Фото в заметке")} draggable={false} className="block h-auto w-full"
         onError={()=>{setError(true);setSrc("");}} />
-      <div className={annotating?"absolute inset-0":"pointer-events-none absolute inset-0"}>
-        <WaveInkCanvas key={id} value={storedInkEncoding(node.attrs.ink)} editable={editor.isEditable} active={annotating}
-          onChange={(ink,expected)=>commitLiveWaveInk(editor,getPos,"waveImage",expected,ink,id)}/>
-      </div>
       {editor.isEditable&&!annotating&&<div role="button" tabIndex={0} aria-label="Изменить размер фото перетаскиванием"
         className={"absolute bottom-1 z-10 h-7 w-7 touch-none rounded border-2 border-white bg-primary/80 shadow "+(align==="right"?"left-1":"right-1")}
         onPointerDown={e=>{
@@ -113,11 +111,11 @@ function ImageView({node,deleteNode,editor,getPos}:NodeViewProps){
           if(!editor.isEditable||editor.isDestroyed||resizeStart.current||sliderGesture.current)return;
           if(!["ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;
           e.preventDefault();e.stopPropagation();
-          const next=e.key==="Home"?120:e.key==="End"?720:Math.max(120,Math.min(720,width+(e.key==="ArrowLeft"?-20:20)));
+          const next=imageWidthForKey(width,e.key,align,e.currentTarget.parentElement?.getBoundingClientRect().width);
           if(next!==width)commitPhoto({width:next});
         }}/>
       }
-    </div>:
+      </>}/>:
       <div role="status" className="rounded-xl border border-border p-5 text-sm text-muted-foreground">
         {error?<div className="flex flex-col items-center gap-2"><span>Не удалось открыть фотографию из памяти телефона</span><button type="button" className="rounded-lg border border-border px-3 py-2" onClick={()=>setRetry(value=>value+1)}>Повторить загрузку</button></div>:"Загрузка фотографии…"}
       </div>}
