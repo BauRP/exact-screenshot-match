@@ -67,3 +67,10 @@ assert.deepEqual(toolbarMatchingVisibilityPatch(["audio"],"",true),{hiddenToolba
 assert.equal(toolbarMatchingVisibilityPatch([],"",false).hiddenToolbar.length,TOOLBAR_TOOLS.length);
 assert.ok(settings.includes("toolbarMatchingVisibilityPatch(latest.hiddenToolbar,toolbarQuery,true)"));
 assert.ok(settings.includes("toolbarMatchingVisibilityPatch(latest.hiddenToolbar,toolbarQuery,false)"));
+
+// A punctuation-only or overlong search must never silently match every tool.
+assert.deepEqual(TOOLBAR_TOOLS.filter(tool=>toolbarToolMatches(tool,"—")),[]);
+assert.deepEqual(toolbarMatchingVisibilityPatch(["audio"],"—",false),{hiddenToolbar:["audio"]});
+assert.deepEqual(toolbarMatchingVisibilityPatch(["audio"],"диктофон"+" ".repeat(90)+"missing",false),{hiddenToolbar:["audio"]});
+assert.ok(TOOLBAR_TOOLS.some(tool=>tool.id==="paperRule"&&toolbarToolMatches(tool,"notebook margins")));
+assert.ok(TOOLBAR_TOOLS.some(tool=>tool.id==="formatting"&&toolbarToolMatches(tool,"выравнивание")));

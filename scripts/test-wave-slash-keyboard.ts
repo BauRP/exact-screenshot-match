@@ -213,3 +213,10 @@ assert.ok(imageInsert.includes("if(original&&!range)throw Error"));
 assert.ok(imageInsert.includes("if(!chain.insertWaveImage(imageId).run())throw Error"));
 assert.ok(imageInsert.includes("await deleteImageFile(imageId)"));
 assert.ok(imageInsert.includes('picker.addEventListener("cancel",()=>picker.remove()'));
+
+// Reordered partial words still prioritise command word beginnings over arbitrary substrings.
+assert.deepEqual(matchingSlashCommands([
+ {id:"a",label:"Представление пересчёт"},
+ {id:"b",label:"Счёт представления"},
+ {id:"c",label:"Предварительный подсчёт"}
+],"счёт пред").map(item=>item.id),["b","a","c"]);

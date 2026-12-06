@@ -222,3 +222,13 @@ import {drawerFolderHorizontalAction} from "../src/lib/folder-navigation";
  assert.equal(drawerFolderHorizontalAction(visible,hidden,"missing","ArrowRight",false),null);
  assert.ok(home.includes("drawerFolderHorizontalAction(drawerRows,drawerCollapsed,folder.id,key,drawerSearching)"));
 }
+
+// Breadcrumbs copied from navigation and typographic hyphens share the same search semantics.
+{
+ const named:Folder[]=[...folders,{id:"release",name:"Релиз — Android",parentId:"a"}];
+ const hidden=new Set(["a"]);
+ assert.deepEqual(folderNavigationRows(named,hidden,"Работа › Проекты › релиз-android").map(row=>row.folder.id),["all","work","a","release"]);
+ assert.deepEqual(folderNavigationRows(named,hidden,"Релиз → Android").map(row=>row.folder.id),["all","work","a","release"]);
+ assert.deepEqual([...hidden],["a"]);
+ assert.equal(folderNavigationQuery("𐐨".repeat(121)),"𐐨".repeat(120));
+}

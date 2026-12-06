@@ -59,7 +59,8 @@ export function matchingSlashCommands<T extends SlashCommand>(
   if(!words.every(word=>fields.some(field=>field.includes(word))))return null;
   const rank=fields.some(field=>field===phrase)?0:
    fields.some(field=>field.startsWith(phrase))?1:
-   fields.some(field=>field.split(/\s+/).some(token=>token.startsWith(phrase)))?2:3;
+   fields.some(field=>field.split(/\s+/).some(token=>token.startsWith(phrase)))?2:
+   words.every(word=>fields.some(field=>field.split(/\s+/).some(token=>token.startsWith(word))))?3:4;
   return {item,index,rank};
  }).filter((match):match is {item:T;index:number;rank:number}=>match!==null)
   .sort((a,b)=>a.rank-b.rank||a.index-b.index)

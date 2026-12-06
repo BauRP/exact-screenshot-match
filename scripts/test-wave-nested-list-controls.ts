@@ -33,3 +33,26 @@ import {continueSelectedOrdinaryListRows} from "../src/lib/wave-checklist-action
  assert.equal(undo(state,tr=>{state=state.apply(tr);}),true);assert.ok(state.doc.eq(original));
 }
 assert.ok(editor.includes("continueSelectedOrdinaryListRows(editor)"));
+
+// Selecting up to (not into) the next ordinary item continues only the selected row.
+{
+ const schema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},listItem:{content:"paragraph block*"},orderedList:{group:"block",content:"listItem+",attrs:{start:{default:1}}},text:{}}});
+ const p=(value:string)=>schema.nodes.paragraph.create(null,schema.text(value));
+ const a=schema.nodes.listItem.create(null,p("one")),b=schema.nodes.listItem.create(null,[p("two"),p("detail")]);
+ const doc=schema.nodes.doc.create(null,schema.nodes.orderedList.create({start:7},[a,b]));
+ let state=EditorState.create({schema,doc,selection:TextSelection.create(doc,3+a.nodeSize,3),plugins:[history()]});
+ const fake={isEditable:true,isDestroyed:false,get state(){return state;},view:{dispatch(tr:any){state=state.apply(tr);}}} as any;
+ assert.equal(continueSelectedOrdinaryListRows(fake),1);
+ assert.equal(state.doc.firstChild!.attrs.start,7);
+ assert.equal(state.doc.firstChild!.childCount,3);
+ assert.ok(state.doc.firstChild!.lastChild!.eq(b));
+ assert.equal(state.doc.firstChild!.child(1).textContent,"");
+ assert.ok(undo(state,tr=>{state=state.apply(tr);}));
+ assert.ok(state.doc.eq(doc));
+ // The start of the second paragraph DOES belong to the selected item.
+ state=state.apply(state.tr.setSelection(TextSelection.create(state.doc,3,3+a.nodeSize+b.firstChild!.nodeSize)));
+ assert.equal(continueSelectedOrdinaryListRows(fake),2);
+ assert.equal(state.doc.firstChild!.childCount,4);
+ assert.ok(state.doc.firstChild!.child(2).eq(b));
+ state.doc.check();
+}

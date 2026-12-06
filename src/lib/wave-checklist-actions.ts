@@ -580,7 +580,11 @@ export function continueSelectedOrdinaryListRows(editor:Editor):number{
  if(depth<1||$to.depth!==$from.depth||$from.parent.type.name!=="paragraph"||$to.parent.type.name!=="paragraph")return 0;
  const list=$from.node(depth);
  if(!["bulletList","orderedList"].includes(list.type.name)||$to.node(depth)!==list||$from.start(depth)!==$to.start(depth))return 0;
- const first=$from.index(depth),last=$to.index(depth);
+ const first=$from.index(depth);
+ let last=$to.index(depth);
+ // A range ending at the very start of the next item did not select its
+ // text. Only exclude that item when the endpoint is in its FIRST paragraph.
+ if(last>first&&$to.parentOffset===0&&$to.index(depth+1)===0)last--;
  if(first<0||last<first||last>=list.childCount||last-first+1>100)return 0;
  const rows:{pos:number;node:PMNode}[]=[];
  for(let index=first;index<=last;index++){

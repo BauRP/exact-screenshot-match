@@ -182,7 +182,11 @@ export function matchesToolbarPreset(prefs:Pick<EditorPreferences,"hiddenToolbar
 
 export function toolbarToolMatches(tool:typeof TOOLBAR_TOOLS[number],query:string):boolean{
  const norm=(value:string)=>value.normalize("NFKC").toLowerCase().replace(/ё/g,"е").replace(/[\s\p{Pd}]+/gu," ").trim();
- const words=norm(query).slice(0,80).split(/\s+/).filter(Boolean);
+ // Do not truncate a nonempty filter into a broader bulk visibility action.
+ if(Array.from(query.trim()).length>80)return false;
+ const normalized=norm(query);
+ if(!normalized&&query.trim())return false;
+ const words=normalized.split(/\s+/).filter(Boolean);
  const aliases:Record<EditorTool,string>={
   audio:"звук запись диктофон аудио voice sound recording дыбыс дыбыс жазу микрофон",
   drawing:"рисунок кисть карандаш эскиз sketch draw сурет сурет салу қалам",
@@ -194,9 +198,9 @@ export function toolbarToolMatches(tool:typeof TOOLBAR_TOOLS[number],query:strin
   insert:"добавить вставка таблица цитата блок insert кірістіру дәйексөз",
   pin:"закрепление булавка pin бекіту",
   paperMood:"фон цвет тема бумага background theme қағаз түсі",
-  paperRule:"линейка клетка точки разлиновка grid lines ruling торкөз сызықтар",
+  paperRule:"линейка клетка точки разлиновка поля тетрадь dotted graph paper notebook margins grid lines ruling торкөз сызықтар жиек",
   direction:"rtl ltr арабский иврит направление справа налево text direction мәтін бағыты",
-  formatting:"шрифт размер стиль формат текст bold italic underline font text formatting text style қаріп пішімдеу",
+  formatting:"шрифт размер стиль формат текст зачёркивание выравнивание bold italic underline strikethrough alignment font text formatting text style қаріп пішімдеу туралау",
   pageActions:"страница лист перенос разрыв разделение page break page actions new page бет парақ жаңа бет",
  };
  const field=norm(tool.label+" "+tool.id+" "+aliases[tool.id]);

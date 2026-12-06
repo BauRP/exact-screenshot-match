@@ -16,10 +16,10 @@ export function folderDisplayPath(folders:readonly Folder[],id:string):string{
  return folders.find(f=>f.id===id)?.name??id;
 }
 function normalizeFolderTerm(s:string):string{
- return s.normalize("NFKC").toLowerCase().replace(/ё/g,"е").replace(/\s+/g," ").trim();
+ return s.normalize("NFKC").toLowerCase().replace(/ё/g,"е").replace(/[\s\p{Pd}\\/›»→]+/gu," ").trim();
 }
 export function folderNavigationQuery(search:string):string{
- return normalizeFolderTerm(search.normalize("NFKC").replace(/[\\/]+/g," ")).slice(0,120).trim();
+ return Array.from(normalizeFolderTerm(search)).slice(0,120).join("").trim();
 }
 export function folderNavigationRows(
  folders:readonly Folder[],
