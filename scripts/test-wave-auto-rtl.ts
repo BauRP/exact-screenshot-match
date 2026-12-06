@@ -86,7 +86,11 @@ const nestedFirst=sectionPos+2;
 const nestedThird=sectionPos+bigState.doc.child(1200).child(0).nodeSize+
  bigState.doc.child(1200).child(1).nodeSize+2;
 bigState=bigState.apply(bigState.tr.setSelection(TextSelection.create(bigState.doc,nestedFirst,nestedThird)));
-assert.equal(setWaveTextDirection(bigEditor,"auto"),1,"Range affects the second RTL paragraph too");
+assert.equal(setWaveTextDirection(bigEditor,"auto"),0,"Range ending at the next paragraph's first caret leaves it unchanged");
+assert.equal(bigState.doc.child(1200).child(2).attrs.textDirection,"ltr");
+assert.equal(bigChanges,1);
+bigState=bigState.apply(bigState.tr.setSelection(TextSelection.create(bigState.doc,nestedFirst,nestedThird+1)));
+assert.equal(setWaveTextDirection(bigEditor,"auto"),1,"Including a character updates the second RTL paragraph");
 assert.equal(bigState.doc.child(1200).child(2).attrs.textDirection,"rtl");
 assert.equal(bigState.doc.child(1200).child(1).attrs.textDirection,"ltr");
 assert.equal(bigState.doc.child(1799).attrs.textDirection,"ltr");
@@ -367,3 +371,11 @@ import {history,undo} from "@tiptap/pm/history";
   assert.equal(state.doc.child(1).attrs.textDirection,"rtl");
   assert.equal(state.doc.textContent,doc.textContent);
  }
+
+// Imported auto direction ignores concealed and non-document letters.
+{
+ let remaining="שלום English";
+ const removed={remove(){remaining="English";}};
+ const value=dirAttribute.parseHTML({getAttribute:()=> "auto",cloneNode:()=>({querySelectorAll:(selector:string)=>selector.includes("data-collapsed")&&selector.includes("script")?[removed]:[],get textContent(){return remaining;}})});
+ assert.equal(value,"ltr");
+}

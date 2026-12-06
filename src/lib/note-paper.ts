@@ -41,15 +41,31 @@ export function paperRuleDescription(rule:PaperRule):string{
  if(step===null)return "Без разметки";
  return "Шаг "+step+" px"+(rule==="margin"?" · поле слева":rule==="marginRight"?" · поле справа":"");
 }
+/** Share the actual painted decorative layers with contrast calculation. */
+function paperMoodLayers(mood:PaperMood):string[][]{
+ if(mood==="mist")return [["rgba(255,255,255,.6)"]];
+ if(mood==="warm")return [["rgba(255,255,255,.18)","rgba(204,187,165,.15)"]];
+ if(mood==="sage")return [["rgba(255,255,255,.45)"]];
+ if(mood==="sky")return [["rgba(255,255,255,.45)","rgba(186,205,231,.15)"]];
+ if(mood==="lavender")return [["rgba(255,255,255,.48)"]];
+ return [];
+}
+function paperRulePalette(mood:PaperMood,background:string,backdrop?:string){
+ const groups=paperMoodLayers(mood);
+ const dark=(groups.length?layeredPaperCaretColor(background,backdrop??"#FFFFFF",groups):
+  backdrop===undefined?noteCaretColor(background):noteCaretColor(background,backdrop))==="#FFFFFF";
+ return {
+  line:dark?"rgba(226,232,240,.26)":"rgba(66,84,112,.15)",
+  dot:dark?"rgba(226,232,240,.34)":"rgba(66,84,112,.22)",
+  marginInk:dark?"rgba(251,113,133,.56)":"rgba(216,79,90,.3)"
+ };
+}
 /** Dark custom paper needs brighter ruling, without modifying stored styles. */
 export function paperAppearance(mood:PaperMood,rule:PaperRule,background?:string,backdrop?:string):{backgroundImage?:string;backgroundSize?:string}{
  const active=PAPER_MOODS.find(m=>m.id===mood);
  const theme=active?.gradient||"";
  const paperColor=background||active?.background||"#FDE68A";
- const dark=(backdrop===undefined?noteCaretColor(paperColor):noteCaretColor(paperColor,backdrop))==="#FFFFFF";
- const line=dark?"rgba(226,232,240,.26)":"rgba(66,84,112,.15)";
- const dot=dark?"rgba(226,232,240,.34)":"rgba(66,84,112,.22)";
- const marginInk=dark?"rgba(251,113,133,.56)":"rgba(216,79,90,.3)";
+ const {line,dot,marginInk}=paperRulePalette(mood,paperColor,backdrop);
  const margin=`linear-gradient(to ${rule==="marginRight"?"left":"right"},transparent 0,transparent 35px,${marginInk} 35px,${marginInk} 37px,transparent 37px)`;
  // One exact period per row (28/20/36 CSS px), rather than accumulating
  // an extra pixel on every line. Grid spacing and notebook margins stay unchanged.
@@ -94,18 +110,13 @@ export function solidPaperColorForSave(mood:PaperMood,background:string,solid:st
  * colors, including notebook margin intersections. This improves the
  * minimum cursor contrast without modifying the saved paper or ink. */
 export function paperCaretColor(mood:PaperMood,rule:PaperRule,background:string,backdrop:string):"#000000"|"#FFFFFF"{
- const dark=noteCaretColor(background,backdrop)==="#FFFFFF";
- const groups:string[][]=[];
- if(mood==="mist")groups.push(["rgba(255,255,255,.6)"]);
- else if(mood==="warm")groups.push(["rgba(255,255,255,.18)","rgba(204,187,165,.15)"]);
- else if(mood==="sage"||mood==="sky")groups.push(["rgba(255,255,255,.45)",...(mood==="sky"?["rgba(186,205,231,.15)"]:[])]);
- else if(mood==="lavender")groups.push(["rgba(255,255,255,.48)"]);
+ const groups=paperMoodLayers(mood);
+ const palette=paperRulePalette(mood,background,backdrop);
  if(rule!=="plain"){
-  const dotted=rule==="dots"||rule==="dotsFine";
-  const line=dark?(dotted?"rgba(226,232,240,.34)":"rgba(226,232,240,.26)"):(dotted?"rgba(66,84,112,.22)":"rgba(66,84,112,.15)");
+  const line=rule==="dots"||rule==="dotsFine"?palette.dot:palette.line;
   groups.push([line]);
   if(rule==="grid"||rule==="gridFine"||rule==="gridWide")groups.push([line]);
-  if(rule==="margin"||rule==="marginRight")groups.push([dark?"rgba(251,113,133,.56)":"rgba(216,79,90,.3)"]);
+  if(rule==="margin"||rule==="marginRight")groups.push([palette.marginInk]);
  }
  return layeredPaperCaretColor(background,backdrop,groups);
 }

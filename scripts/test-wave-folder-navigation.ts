@@ -246,3 +246,8 @@ import {folderParentPickerRows,drawerFolderBreadcrumbs} from "../src/lib/folder-
  assert.ok(home.includes('aria-label="Будущий путь папки"'));
  assert.ok(home.includes("drawerBreadcrumbs.map"));
 }
+
+// A filtered parent picker keeps the selected destination in its tree context.
+assert.deepEqual(folderParentPickerRows(folders,undefined,"b","missing").map(row=>row.folder.id),["all","work","a","b"]);
+assert.deepEqual(folderParentPickerRows(folders,undefined,"b","Идеи").map(row=>row.folder.id),["all","work","a","b","c","d"]);
+assert.deepEqual(folderParentPickerRows(folders,"a","b","missing").map(row=>row.folder.id),["all"]);

@@ -255,6 +255,10 @@ export function drawerFolderHorizontalAction(
 export function folderParentPickerRows(folders:readonly Folder[],movingId:string|undefined,parentId:string,search:string):FolderNavigationRow[]{
  const excluded=movingId?descendantFolderIds(folders,movingId):new Set<string>();
  const matches=new Set(folderNavigationRows(folders,new Set(),search).map(row=>row.folder.id));
+ // Keep the selected allowed destination in its full tree context.
+ if(!excluded.has(parentId)){
+  for(const ancestor of folderAncestors(folders,parentId))matches.add(ancestor.id);
+ }
  return folderNavigationRows(folders).filter(({folder})=>!excluded.has(folder.id)&&
    (folder.id==="all"||folder.id===parentId||matches.has(folder.id)));
 }

@@ -230,3 +230,12 @@ for(let n=1;n<=6;n++){
  assert.equal(matchingSlashCommands(headingShortcuts,"h"+n)[0]?.id,id);
  assert.equal(matchingSlashCommands(headingShortcuts,"заголовок "+n)[0]?.id,id);
 }
+
+// Compact, spaced and typographic shortcuts must select the exact heading level.
+{
+ const headings=[{id:"heading",label:"Заголовок"},{id:"heading1",label:"Заголовок 1"},{id:"heading3",label:"Заголовок 3"},{id:"heading4",label:"Заголовок 4"},{id:"heading5",label:"Заголовок 5"},{id:"heading6",label:"Заголовок 6"}];
+ for(const [query,id] of [["h 1","heading1"],["h-2","heading"],["heading3","heading3"],["заголовок4","heading4"],["тақырып 5","heading5"],["h６","heading6"]]){
+  assert.deepEqual(matchingSlashCommands(headings,query).map(item=>item.id),[id]);
+  assert.deepEqual(slashCommandAtCaret("/"+query),{query,length:query.length+1});
+ }
+}

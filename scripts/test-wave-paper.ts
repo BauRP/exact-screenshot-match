@@ -213,3 +213,13 @@ assert.equal(paperInkContrast("unsupported","#fff","#fff"),null);
 assert.ok((paperInkContrast("rgba(0,0,0,.1)","#fff","#fff")??21)<4.5);
 assert.ok(e.includes("color:previewInk"));
 assert.ok(e.includes('borderLeft:"2px solid "+paperCaretColor'));
+
+// Decorative gradients affect the palette; the caret samples the same layers.
+{
+ const bg="#666666",backdrop="#ffffff";
+ assert.ok(paperAppearance("solid","grid",bg,backdrop).backgroundImage?.includes("226,232,240"));
+ assert.ok(paperAppearance("mist","grid",bg,backdrop).backgroundImage?.includes("66,84,112"));
+ assert.ok(paperAppearance("mist","marginRight",bg,backdrop).backgroundImage?.includes("216,79,90"));
+ assert.equal(paperCaretColor("mist","grid",bg,backdrop),layeredPaperCaretColor(bg,backdrop,[["rgba(255,255,255,.6)"],["rgba(66,84,112,.15)"],["rgba(66,84,112,.15)"]]));
+ assert.equal(paperCaretColor("mist","marginRight",bg,backdrop),layeredPaperCaretColor(bg,backdrop,[["rgba(255,255,255,.6)"],["rgba(66,84,112,.15)"],["rgba(216,79,90,.3)"]]));
+}

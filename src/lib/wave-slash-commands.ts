@@ -53,6 +53,13 @@ export function matchingSlashCommands<T extends SlashCommand>(
  if(Array.from(query).length>40)return [];
  const phrase=normalizeTerm(query.trim());
  if(!phrase)return query.trim()?[]:[...commands];
+ // A numbered heading shortcut resolves its exact existing command.
+ const heading=/^(?:h|heading|заголовок|тақырып)\s*([1-6])$/u.exec(phrase);
+ if(heading){
+  const id=heading[1]==="2"?"heading":"heading"+heading[1];
+  const exact=commands.filter(item=>item.id===id);
+  if(exact.length)return exact;
+ }
  const words=phrase.split(/\s+/);
  return commands.map((item,index)=>{
   const fields=[item.label,item.id,...(item.keywords??[]),...(Object.prototype.hasOwnProperty.call(LOCAL_COMMAND_ALIASES,item.id)?LOCAL_COMMAND_ALIASES[item.id]:[])].map(value=>normalizeTerm(value));
