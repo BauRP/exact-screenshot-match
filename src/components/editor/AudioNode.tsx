@@ -8,6 +8,8 @@ import { useEffect, useRef, useState } from "react";
 import { Pause, Play, Trash2 } from "lucide-react";
 import { audioEventMatchesSource,boundedAudioPosition,claimAudioPlayback,ownsAudioPlayback,releaseAudioPlayback,validAudioRate,formatAudioTime,retryAudioPosition,rememberAudioRetry } from "@/lib/wave-audio-position";
 import { loadAudioFile } from "@/lib/audio-files";
+import {shareStoredWaveAudio,storedWaveAudioId} from "@/lib/note-transfer";
+import {audioRestartPosition} from "@/lib/wave-audio-position";
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -84,6 +86,24 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
   const [duration, setDuration] = useState(0);
   const [speed,setSpeed]=useState(1);
   const [progress, setProgress] = useState(0);
+  const [sharing,setSharing]=useState(false);
+  const [shareError,setShareError]=useState("");
+  const shareLock=useRef(false);
+  const currentAudio=useRef(src);currentAudio.current=src;
+  const audioMounted=useRef(false);
+  useEffect(()=>{audioMounted.current=true;return ()=>{audioMounted.current=false;};},[]);
+  useEffect(()=>{setShareError("");},[src]);
+  const shareRecording=async()=>{
+    const player=audioRef.current;
+    if(shareLock.current||!storedWaveAudioId(src)||!playbackSrc||!player||document.hidden||player.closest('[data-collapsed="true"]'))return;
+    const checkpoint=()=>{
+      if(!audioMounted.current||editor.isDestroyed||currentAudio.current!==src||audioRef.current!==player||document.hidden||player.closest('[data-collapsed="true"]'))throw Error("Отправка аудио отменена");
+    };
+    shareLock.current=true;setSharing(true);setShareError("");
+    try{await shareStoredWaveAudio(src,{checkpoint});}
+    catch(error){if(audioMounted.current&&currentAudio.current===src)setShareError(error instanceof Error?error.message:"Не удалось отправить аудио");}
+    finally{shareLock.current=false;if(audioMounted.current)setSharing(false);}
+  };
 
   useEffect(() => {
     const player=audioRef.current;
@@ -241,6 +261,8 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
         }).catch(()=>undefined);
       }catch{}
       try{
+        const restart=audioRestartPosition(audio.currentTime,audio.duration,audio.ended);
+        if(restart!==null){audio.currentTime=restart;retryPosition.current=null;setProgress(restart);}
         await audio.play();
         if(playAttempt.current!==attempt)return;
         if(!ownsAudioPlayback(audio)||audioRef.current!==audio||document.hidden||audio.closest('[data-collapsed="true"]')){releaseAudioPlayback(audio);audio.pause();return;}
@@ -256,7 +278,7 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
 
   const seekTo=(requested:number)=>{
     const player=audioRef.current;
-    if(!player||!playbackSrc)return;
+    if(!player||!playbackSrc||document.hidden||player.closest('[data-collapsed="true"]')||!audioEventMatchesSource(player,playbackSrc))return;
     const at=boundedAudioPosition(requested,player.duration);
     if(at===null)return;
     try{player.currentTime=at;retryPosition.current=null;setProgress(at);}catch{setAudioError("Не удалось изменить позицию записи");}
@@ -327,6 +349,10 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
             <button type="button" disabled={!playbackSrc||!Number.isFinite(duration)||duration<=0} aria-label="К концу аудиозаписи"
               className="rounded-md border px-2 py-1 disabled:opacity-40" onClick={()=>seekTo(duration)}>В конец</button>
           </div>
+          {storedWaveAudioId(src)&&<button type="button" disabled={sharing||!playbackSrc}
+            aria-label="Поделиться отдельной аудиозаписью" className="mt-1 rounded-md border px-2 py-1 text-xs disabled:opacity-40"
+            onClick={()=>void shareRecording()}>{sharing?"Подготовка аудио…":"Поделиться аудио"}</button>}
+          {shareError&&<p role="alert" className="mt-1 text-xs">{shareError}</p>}
           {audioError&&<div role="alert" className="mt-1 flex items-center gap-2 text-xs text-amber-300">
             <span>{audioError}</span>
             <button type="button" onClick={()=>{

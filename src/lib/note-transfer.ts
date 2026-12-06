@@ -280,6 +280,31 @@ export async function withWaveDownloadUrl(blob:Blob,name:string):Promise<void>{
   }
  }
 }
+/** Share a single locally stored recording without including the note text,
+ * metadata or other attachments. Never fetch a URL from imported HTML. */
+export function storedWaveAudioId(src:string):string|null{
+ const match=/^audiodb:([a-zA-Z0-9_-]{1,128})$/.exec(src);
+ return match?.[1]??null;
+}
+export async function prepareWaveAudioShare(blob:Blob):Promise<{blob:Blob;extension:string}>{
+ if(!blob.size||blob.size>LIMIT)throw Error("Аудиозапись пуста или превышает 80 МБ");
+ const mime=transferAudioMime(new Uint8Array(await blob.slice(0,12).arrayBuffer()),blob.type).split(";")[0].toLowerCase();
+ const extensions:Record<string,string>={"audio/mp4":"m4a","audio/webm":"webm","audio/ogg":"ogg","audio/wav":"wav","audio/aac":"aac","audio/3gpp":"3gp"};
+ const extension=extensions[mime];
+ if(!extension)throw Error("Неизвестный формат аудиозаписи");
+ return {blob:blob.slice(0,blob.size,mime),extension};
+}
+export async function shareStoredWaveAudio(src:string,control?:WaveShareControl):Promise<void>{
+ control?.checkpoint();
+ const id=storedWaveAudioId(src);
+ if(!id)throw Error("Эта аудиозапись не поддерживает отдельную отправку");
+ const original=await loadAudioFile(id);
+ control?.checkpoint();
+ if(!original)throw Error("Аудиофайл не найден");
+ const prepared=await prepareWaveAudioShare(original);
+ control?.checkpoint();
+ return shareWaveBlob(prepared.blob,"WaveAudio-"+Date.now()+"-"+crypto.randomUUID()+"."+prepared.extension,"Аудиозапись Wave Notes",control);
+}
 async function shareWaveBlob(blob:Blob,name:string,title:string,control?:WaveShareControl):Promise<void>{
  control?.checkpoint();
  const {Capacitor}=await import("@capacitor/core");

@@ -102,3 +102,21 @@ import {withWaveDownloadUrl} from "../src/lib/note-transfer";
  }
 }
 assert.ok(transferSource.includes("reader.onabort=()=>reject("));
+
+import {prepareWaveAudioShare,storedWaveAudioId} from "../src/lib/note-transfer";
+assert.equal(storedWaveAudioId("audiodb:record-1"),"record-1");
+for(const value of ["audiodb:","audiodb:../other","audiodb:a/b","https://example.org/audio.mp4","data:audio/mp4;base64,AAAA","audiodb:"+"a".repeat(129)])assert.equal(storedWaveAudioId(value),null);
+{
+ const bytes=new Uint8Array([0,0,0,12,102,116,121,112,0,0,0,0]);
+ const original=new Blob([bytes],{type:"application/octet-stream"});
+ const prepared=await prepareWaveAudioShare(original);
+ assert.equal(prepared.extension,"m4a");assert.equal(prepared.blob.type,"audio/mp4");
+ assert.deepEqual(new Uint8Array(await prepared.blob.arrayBuffer()),bytes);
+ assert.equal(original.type,"application/octet-stream");
+ const ogg=await prepareWaveAudioShare(new Blob(["OggS"]));
+ assert.equal(ogg.extension,"ogg");assert.equal(ogg.blob.type,"audio/ogg");
+ const aac=await prepareWaveAudioShare(new Blob(["sample"],{type:"audio/aac"}));
+ assert.equal(aac.extension,"aac");
+ await assert.rejects(prepareWaveAudioShare(new Blob()),/пуста/);
+ await assert.rejects(prepareWaveAudioShare(new Blob(["unknown"],{type:"text/html"})),/Неизвестный формат/);
+}

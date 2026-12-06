@@ -58,3 +58,9 @@ export function audioEventMatchesSource(media:Pick<HTMLMediaElement,"getAttribut
  return Boolean(expected)&&media.getAttribute("src")===expected&&
   (media.currentSrc===media.src||(allowUnresolved&&!media.currentSrc));
 }
+
+/** Explicit replay from the end; ordinary pause/resume preserves position. */
+export function audioRestartPosition(position:number,duration:number,ended:boolean):number|null{
+ if(!Number.isFinite(position)||!Number.isFinite(duration)||duration<=0||position<0)return null;
+ return ended||position>=duration?0:null;
+}

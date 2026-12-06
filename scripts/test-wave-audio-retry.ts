@@ -92,3 +92,14 @@ assert.deepEqual(rememberAudioRetry({src:"audiodb:one",position:22},"audiodb:one
  assert.equal(audioEventMatchesSource({...media,currentSrc:"blob:new"},"blob:new"),true);
  assert.equal(audioEventMatchesSource({...media,currentSrc:"blob:new"},""),false);
 }
+
+import {audioRestartPosition} from "../src/lib/wave-audio-position";
+assert.equal(audioRestartPosition(24,24,true),0);
+assert.equal(audioRestartPosition(24,24,false),0);
+assert.equal(audioRestartPosition(12,24,false),null);
+assert.equal(audioRestartPosition(24,Infinity,true),null);
+assert.equal(audioRestartPosition(NaN,24,true),null);
+assert.ok(audio.includes("audioRestartPosition(audio.currentTime,audio.duration,audio.ended)"));
+assert.ok(audio.includes('aria-label="Поделиться отдельной аудиозаписью"'));
+assert.ok(audio.includes("currentAudio.current!==src"));
+assert.ok(audio.includes("await shareStoredWaveAudio(src,{checkpoint})"));
