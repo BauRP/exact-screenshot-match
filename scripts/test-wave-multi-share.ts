@@ -120,3 +120,7 @@ for(const value of ["audiodb:","audiodb:../other","audiodb:a/b","https://example
  await assert.rejects(prepareWaveAudioShare(new Blob()),/пуста/);
  await assert.rejects(prepareWaveAudioShare(new Blob(["unknown"],{type:"text/html"})),/Неизвестный формат/);
 }
+
+const singleAudioShare=transferSource.slice(transferSource.indexOf("export async function shareStoredWaveAudio"),transferSource.indexOf("async function shareWaveBlob"));
+assert.ok(singleAudioShare.includes("control?.onProgress?.(1,1)"));
+assert.ok(singleAudioShare.indexOf("control?.checkpoint()",singleAudioShare.indexOf("control?.onProgress"))<singleAudioShare.indexOf("return shareWaveBlob"));

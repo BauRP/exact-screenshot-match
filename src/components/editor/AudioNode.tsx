@@ -9,7 +9,7 @@ import { Pause, Play, Trash2 } from "lucide-react";
 import { audioEventMatchesSource,boundedAudioPosition,claimAudioPlayback,ownsAudioPlayback,releaseAudioPlayback,validAudioRate,formatAudioTime,retryAudioPosition,rememberAudioRetry } from "@/lib/wave-audio-position";
 import { loadAudioFile } from "@/lib/audio-files";
 import {shareStoredWaveAudio,storedWaveAudioId} from "@/lib/note-transfer";
-import {audioRestartPosition} from "@/lib/wave-audio-position";
+import {audioRestartPosition,remainingAudioSeconds,AudioSharePreparation} from "@/lib/wave-audio-position";
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -89,6 +89,8 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
   const [sharing,setSharing]=useState(false);
   const [shareError,setShareError]=useState("");
   const shareLock=useRef(false);
+  const sharePreparation=useRef<AudioSharePreparation|null>(null);
+  const [shareStage,setShareStage]=useState<"preparing"|"ready"|"handoff">("preparing");
   const currentAudio=useRef(src);currentAudio.current=src;
   const audioMounted=useRef(false);
   useEffect(()=>{audioMounted.current=true;return ()=>{audioMounted.current=false;};},[]);
@@ -96,13 +98,16 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
   const shareRecording=async()=>{
     const player=audioRef.current;
     if(shareLock.current||!storedWaveAudioId(src)||!playbackSrc||!player||document.hidden||player.closest('[data-collapsed="true"]'))return;
+    const preparation=new AudioSharePreparation();
+    sharePreparation.current=preparation;
     const checkpoint=()=>{
+      preparation.checkpoint();
       if(!audioMounted.current||editor.isDestroyed||currentAudio.current!==src||audioRef.current!==player||document.hidden||player.closest('[data-collapsed="true"]'))throw Error("Отправка аудио отменена");
     };
-    shareLock.current=true;setSharing(true);setShareError("");
-    try{await shareStoredWaveAudio(src,{checkpoint});}
-    catch(error){if(audioMounted.current&&currentAudio.current===src)setShareError(error instanceof Error?error.message:"Не удалось отправить аудио");}
-    finally{shareLock.current=false;if(audioMounted.current)setSharing(false);}
+    shareLock.current=true;setSharing(true);setShareStage("preparing");setShareError("");
+    try{await shareStoredWaveAudio(src,{checkpoint,onProgress:()=>{if(audioMounted.current&&currentAudio.current===src)setShareStage("ready");},onHandoff:()=>{preparation.handoff();if(audioMounted.current&&currentAudio.current===src)setShareStage("handoff");}});}
+    catch(error){if(audioMounted.current&&currentAudio.current===src&&!preparation.cancelled)setShareError(error instanceof Error?error.message:"Не удалось отправить аудио");}
+    finally{sharePreparation.current=null;shareLock.current=false;if(audioMounted.current)setSharing(false);}
   };
 
   useEffect(() => {
@@ -351,7 +356,8 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
           </div>
           {storedWaveAudioId(src)&&<button type="button" disabled={sharing||!playbackSrc}
             aria-label="Поделиться отдельной аудиозаписью" className="mt-1 rounded-md border px-2 py-1 text-xs disabled:opacity-40"
-            onClick={()=>void shareRecording()}>{sharing?"Подготовка аудио…":"Поделиться аудио"}</button>}
+            onClick={()=>void shareRecording()}>{sharing?(shareStage==="handoff"?"Открытие меню отправки…":shareStage==="ready"?"Подготовка файла…":"Подготовка аудио…"):"Поделиться аудио"}</button>}
+          {sharing&&shareStage!=="handoff"&&<button type="button" className="ml-1 mt-1 rounded-md border px-2 py-1 text-xs" aria-label="Отменить подготовку аудио" onClick={()=>{if(sharePreparation.current?.cancel()){setShareError("Подготовка отменена. Запись сохранена.");}}}>Отменить</button>}
           {shareError&&<p role="alert" className="mt-1 text-xs">{shareError}</p>}
           {audioError&&<div role="alert" className="mt-1 flex items-center gap-2 text-xs text-amber-300">
             <span>{audioError}</span>
@@ -366,6 +372,7 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
               {fmt(progress)} / {fmt(duration)}
             </span>
           </div>
+          {remainingAudioSeconds(progress,duration)!==null&&<p className="mt-1 text-[10px] opacity-70" aria-label="Оставшееся время записи">Осталось {fmt(remainingAudioSeconds(progress,duration)??0)}</p>}
         </div>
 
         <button

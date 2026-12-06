@@ -303,6 +303,8 @@ export async function shareStoredWaveAudio(src:string,control?:WaveShareControl)
  if(!original)throw Error("Аудиофайл не найден");
  const prepared=await prepareWaveAudioShare(original);
  control?.checkpoint();
+ control?.onProgress?.(1,1);
+ control?.checkpoint();
  return shareWaveBlob(prepared.blob,"WaveAudio-"+Date.now()+"-"+crypto.randomUUID()+"."+prepared.extension,"Аудиозапись Wave Notes",control);
 }
 async function shareWaveBlob(blob:Blob,name:string,title:string,control?:WaveShareControl):Promise<void>{

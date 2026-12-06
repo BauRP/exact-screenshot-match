@@ -64,3 +64,21 @@ export function audioRestartPosition(position:number,duration:number,ended:boole
  if(!Number.isFinite(position)||!Number.isFinite(duration)||duration<=0||position<0)return null;
  return ended||position>=duration?0:null;
 }
+
+/** Remaining media time is independent of playback speed and never negative. */
+export function remainingAudioSeconds(position:number,duration:number):number|null{
+ const at=boundedAudioPosition(position,duration);
+ return at===null?null:duration-at;
+}
+/** Only preparation is cancellable. After handoff the receiver owns the file. */
+export class AudioSharePreparation{
+ private stopped=false;
+ private handedOff=false;
+ get cancelled(){return this.stopped;}
+ cancel():boolean{
+  if(this.handedOff||this.stopped)return false;
+  this.stopped=true;return true;
+ }
+ checkpoint():void{if(this.stopped)throw Error("Отправка аудио отменена");}
+ handoff():void{this.checkpoint();this.handedOff=true;}
+}

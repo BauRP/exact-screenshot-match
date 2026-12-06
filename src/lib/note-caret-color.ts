@@ -127,3 +127,14 @@ export function layeredPaperCaretColor(bg:string,backdrop:string,groups:readonly
  const black=(Math.min(...luminance)+.05)/.05,white=1.05/(Math.max(...luminance)+.05);
  return black>=white?"#000000":"#FFFFFF";
 }
+
+/** Contrast of saved text against the composite base paper. Advisory only;
+ * do not change user formatting, and do not guess unsupported CSS colors. */
+export function paperInkContrast(ink:string,bg:string,backdrop:string):number|null{
+ const foreground=parsePaperColor(ink);
+ if(!foreground)return null;
+ const paper=opaquePaperRgb(bg,backdrop);
+ const text=compositePaperColor(foreground,paper);
+ const a=relativeLuminance(text),b=relativeLuminance(paper);
+ return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+}

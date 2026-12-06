@@ -204,3 +204,12 @@ assert.equal(commonCardColor([{},{}]),"");
 assert.equal(commonCardColor([{cardColor:"#abc"},{cardColor:"#AABBCC"}]),"#AABBCC");
 assert.equal(commonCardColor([{}, {cardColor:"#abc"}]),null);
 assert.equal(commonCardColor([{cardColor:"bad color"}]),null);
+
+import {paperInkContrast} from "../src/lib/note-caret-color";
+assert.equal(paperInkContrast("#000","#fff","#fff"),21);
+assert.equal(paperInkContrast("#fff","#fff","#fff"),1);
+assert.equal(paperInkContrast("#fff","transparent","#000"),21);
+assert.equal(paperInkContrast("unsupported","#fff","#fff"),null);
+assert.ok((paperInkContrast("rgba(0,0,0,.1)","#fff","#fff")??21)<4.5);
+assert.ok(e.includes("color:previewInk"));
+assert.ok(e.includes('borderLeft:"2px solid "+paperCaretColor'));

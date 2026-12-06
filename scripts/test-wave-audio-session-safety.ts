@@ -75,7 +75,7 @@ assert.ok(native.includes("if(total!=size)"));
 
 {
  const webStop=editor.slice(editor.indexOf("rec.onstop=async()=>"),editor.indexOf("rec.onerror=()=>"));
- assert.ok(webStop.includes("if(imageSessionRef.current)setRecording(false)"),"Unexpected recorder stop resets the visible recording state");
+ assert.ok(webStop.includes("if(imageSessionRef.current){setRecording(false);setSavingAudio(true);}"),"Unexpected recorder stop resets the visible recording state");
  assert.ok(webStop.indexOf("stream.getTracks().forEach(t=>t.stop())")<webStop.indexOf("await attachAudio(blob)"),"Release microphone before attachment storage");
  assert.ok(webStop.includes("chunks.length=0;"));
  assert.ok(webStop.includes("rec.ondataavailable=null;rec.onerror=null;rec.onstop=null"));
@@ -89,3 +89,7 @@ const audioStore=readFileSync("src/lib/audio-files.ts","utf8");
 const newRecording=audioStore.slice(audioStore.indexOf("export async function saveAudioFile("),audioStore.indexOf("export async function saveAudioFileWithId("));
 assert.ok(newRecording.includes("store.add(blob, id)"),"Recording creation cannot overwrite another audio attachment");
 assert.ok(!newRecording.includes("store.put("));
+
+assert.ok(editor.includes("disabled={startingAudio||savingAudio}"));
+assert.ok(editor.includes("Сохранение аудиозаписи…"));
+assert.ok(editor.includes("if(imageSessionRef.current)setSavingAudio(false)"));

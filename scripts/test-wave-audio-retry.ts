@@ -102,4 +102,21 @@ assert.equal(audioRestartPosition(NaN,24,true),null);
 assert.ok(audio.includes("audioRestartPosition(audio.currentTime,audio.duration,audio.ended)"));
 assert.ok(audio.includes('aria-label="Поделиться отдельной аудиозаписью"'));
 assert.ok(audio.includes("currentAudio.current!==src"));
-assert.ok(audio.includes("await shareStoredWaveAudio(src,{checkpoint})"));
+assert.ok(audio.includes("await shareStoredWaveAudio(src,{checkpoint,onProgress:"));
+
+import {remainingAudioSeconds,AudioSharePreparation} from "../src/lib/wave-audio-position";
+assert.equal(remainingAudioSeconds(12,24),12);
+assert.equal(remainingAudioSeconds(25,24),0);
+assert.equal(remainingAudioSeconds(-1,24),24);
+assert.equal(remainingAudioSeconds(2,Infinity),null);
+assert.equal(remainingAudioSeconds(NaN,24),null);
+{
+ const preparation=new AudioSharePreparation();
+ preparation.checkpoint();assert.equal(preparation.cancel(),true);
+ assert.equal(preparation.cancel(),false);assert.throws(()=>preparation.checkpoint(),/отменена/);
+ assert.throws(()=>preparation.handoff(),/отменена/);
+ const handedOff=new AudioSharePreparation();handedOff.handoff();
+ assert.equal(handedOff.cancel(),false);handedOff.checkpoint();
+}
+assert.ok(audio.includes('aria-label="Отменить подготовку аудио"'));
+assert.ok(audio.includes("preparation.handoff()"));

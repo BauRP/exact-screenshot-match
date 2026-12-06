@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { saveAudioFile, deleteAudioFile, audioIdsInHtml } from "@/lib/audio-files";
 import { ColorGrid, PALETTE } from "@/components/ColorGrid";
 import {NEW_NOTE_INK,editorBackground,editorInk} from "@/lib/note-appearance";
-import { opaquePaperPreview } from "@/lib/note-caret-color";
+import { opaquePaperPreview,paperInkContrast } from "@/lib/note-caret-color";
 import {useTheme} from "@/lib/theme";
 import {parseReminderInput,toReminderInput,reminderPresetTime,type ReminderRepeat} from "@/lib/note-reminders";
 import { nativeAudioAvailable, startNativeAudio, stopNativeAudio, cancelNativeAudio } from "@/lib/native-audio";
@@ -157,6 +157,7 @@ function EditorPage() {
   const [editorFolderQuery,setEditorFolderQuery]=useState("");
   const [recording, setRecording] = useState(false);
   const [recordingSeconds,setRecordingSeconds]=useState(0);
+  const [savingAudio,setSavingAudio]=useState(false);
   const recordingStartedAt=useRef(0);
   useEffect(()=>{
     if(!recording){setRecordingSeconds(0);return;}
@@ -239,6 +240,7 @@ function EditorPage() {
   const [canvasBg, setCanvasBg] = useState<string>(editorBackground(isNew,note?.style?.background));
   const {theme:paperTheme}=useTheme();
   const paperBackdrop=paperTheme==="dark"?"#101218":"#FFFFFF";
+  const previewInk=editorInk(isNew,note?.style?.color);
   const [paperMood,setPaperMood]=useState<PaperMood>(note?.style?.paperMood??"solid");
   const [paperRule,setPaperRule]=useState<PaperRule>(note?.style?.paperRule??"plain");
   const solidBackgroundRef=useRef(rememberedSolidPaperColor(paperMood,canvasBg,note?.style?.solidPaperColor));
@@ -1032,7 +1034,7 @@ function EditorPage() {
         // Android/browser can end the stream independently of the Stop button.
         // Release the microphone before awaiting a potentially slow disk write.
         rec.ondataavailable=null;rec.onerror=null;rec.onstop=null;
-        if(imageSessionRef.current)setRecording(false);
+        if(imageSessionRef.current){setRecording(false);setSavingAudio(true);}
         stream.getTracks().forEach(t=>t.stop());
         if(streamRef.current===stream)streamRef.current=null;
         if(recorderRef.current===rec)recorderRef.current=null;
@@ -1041,7 +1043,7 @@ function EditorPage() {
           chunks.length=0;
           await attachAudio(blob);settleRecordingRef.current?.resolve();
         }catch(err){settleRecordingRef.current?.reject(err);if(imageSessionRef.current)alert("Не удалось сохранить аудио");}
-        finally{chunks.length=0;recordingWriteRef.current=null;settleRecordingRef.current=null;}
+        finally{chunks.length=0;recordingWriteRef.current=null;settleRecordingRef.current=null;if(imageSessionRef.current)setSavingAudio(false);}
       };
       rec.onerror=()=>{
         rec.onstop=null;recorderRef.current=null;
@@ -1049,7 +1051,7 @@ function EditorPage() {
         settleRecordingRef.current?.reject(new Error("Ошибка аудиозаписи"));
         recordingWriteRef.current=null;settleRecordingRef.current=null;
         stream.getTracks().forEach(t=>t.stop());streamRef.current=null;
-        if(imageSessionRef.current){setRecording(false);toast.error("Запись прервана. Не удалось сохранить аудио.");}
+        if(imageSessionRef.current){setRecording(false);setSavingAudio(false);toast.error("Запись прервана. Не удалось сохранить аудио.");}
       };
       rec.start();recorderRef.current=rec;recordingStartedAt.current=performance.now();setRecording(true);
       return true;
@@ -1065,20 +1067,20 @@ function EditorPage() {
   };
   const stopRecording=()=>{
     if(nativeRecordingRef.current){
-      nativeRecordingRef.current=false;setRecording(false);
+      nativeRecordingRef.current=false;setRecording(false);setSavingAudio(true);
       void stopNativeAudio().then(attachAudio).then(()=>settleRecordingRef.current?.resolve())
         .catch(err=>{settleRecordingRef.current?.reject(err);if(imageSessionRef.current)alert(err instanceof Error?err.message:"Не удалось сохранить запись");})
-        .finally(()=>{recordingWriteRef.current=null;settleRecordingRef.current=null;});
+        .finally(()=>{recordingWriteRef.current=null;settleRecordingRef.current=null;if(imageSessionRef.current)setSavingAudio(false);});
       return;
     }
-    try {if(recorderRef.current?.state==="recording")recorderRef.current.stop();}catch(err){
+    try {if(recorderRef.current?.state==="recording"){setSavingAudio(true);recorderRef.current.stop();}}catch(err){
       const failed=recorderRef.current;
       if(failed){failed.onstop=null;failed.ondataavailable=null;failed.onerror=null;}
       streamRef.current?.getTracks().forEach(track=>track.stop());
       streamRef.current=null;
       settleRecordingRef.current?.reject(err);
       settleRecordingRef.current=null;recordingWriteRef.current=null;
-      if(imageSessionRef.current)toast.error("Не удалось завершить аудиозапись");
+      if(imageSessionRef.current){setSavingAudio(false);toast.error("Не удалось завершить аудиозапись");}
     }
     recorderRef.current=null;setRecording(false);
   };
@@ -1239,6 +1241,7 @@ function EditorPage() {
         <span className="flex items-center gap-2 text-destructive"><span className="h-2 w-2 rounded-full bg-destructive" aria-hidden="true"/>Запись <span role="timer" aria-label="Время записи" className="tabular-nums">{formatAudioTime(recordingSeconds)}</span></span>
         <button type="button" aria-label="Остановить аудиозапись" onClick={stopRecording} className="rounded-md border px-3 py-1.5">Стоп</button>
       </div>}
+      {savingAudio&&!recording&&<p role="status" className="mx-3 mt-2 rounded-lg border border-border px-3 py-1.5 text-xs">Сохранение аудиозаписи…</p>}
       {/* ROW 2: Action toolbar — undo/redo/mic/star + arrow + folder */}
       <div className="mx-3 mt-3">
         <div className="glass no-scrollbar flex items-center gap-1 overflow-x-auto rounded-xl px-2 py-1">
@@ -1260,7 +1263,7 @@ function EditorPage() {
           </button>
                     {toolVisible("audio")&&<button style={{order:10+prefs.toolbarOrder.indexOf("audio")}}
             onClick={recording ? stopRecording : startRecording}
-            disabled={startingAudio}
+            disabled={startingAudio||savingAudio}
             className={`grid h-8 w-8 shrink-0 place-items-center rounded-full hover:bg-secondary ${
               recording ? "bg-destructive text-destructive-foreground animate-pulse" : ""
             }`}
@@ -1473,9 +1476,10 @@ function EditorPage() {
             </PopoverTrigger>
             <PopoverContent align="start" className="w-56 rounded-xl p-2">
               <p className="px-2 py-1 text-xs font-semibold">Спокойное оформление</p>
-              <div aria-label="Предпросмотр оформления листа" className="mx-1 mb-2 min-h-16 rounded-lg border p-2 text-xs" style={{backgroundColor:opaquePaperPreview(canvasBg,paperBackdrop),...paperAppearance(paperMood,paperRule,canvasBg,paperBackdrop),color:paperCaretColor(paperMood,paperRule,canvasBg,paperBackdrop)}}>
-                <span className="font-semibold">Заголовок</span><span className="block">Пример текста <span aria-hidden="true" style={{borderLeft:"2px solid currentColor"}}>&nbsp;</span></span>
+              <div aria-label="Предпросмотр оформления листа" className="mx-1 mb-2 min-h-16 rounded-lg border p-2 text-xs" style={{backgroundColor:opaquePaperPreview(canvasBg,paperBackdrop),...paperAppearance(paperMood,paperRule,canvasBg,paperBackdrop),color:previewInk}}>
+                <span className="font-semibold">Заголовок</span><span className="block">Пример текста <span aria-hidden="true" style={{borderLeft:"2px solid "+paperCaretColor(paperMood,paperRule,canvasBg,paperBackdrop)}}>&nbsp;</span></span>
               </div>
+              {(paperInkContrast(previewInk,canvasBg,paperBackdrop)??4.5)<4.5&&<p role="status" className="mx-1 mb-2 text-[10px] text-muted-foreground">Текст может быть плохо виден на этом фоне. Цвет текста не изменён.</p>}
               {PAPER_MOODS.map(mood=><button type="button" key={mood.id}
                 aria-pressed={paperMood===mood.id} onClick={()=>handlePaperMood(mood.id)}
                 className={`flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-secondary ${paperMood===mood.id?"text-primary":""}`}>
