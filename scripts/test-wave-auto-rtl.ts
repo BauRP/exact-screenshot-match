@@ -379,3 +379,12 @@ import {history,undo} from "@tiptap/pm/history";
  const value=dirAttribute.parseHTML({getAttribute:()=> "auto",cloneNode:()=>({querySelectorAll:(selector:string)=>selector.includes("data-collapsed")&&selector.includes("script")?[removed]:[],get textContent(){return remaining;}})});
  assert.equal(value,"ltr");
 }
+
+ // Independently directed inline runs and HTML-hidden nodes cannot supply
+ // the enclosing auto paragraph's first strong letter.
+ {
+  let remaining="שלום English";
+  const removed={remove(){remaining="English";}};
+  const value=dirAttribute.parseHTML({getAttribute:()=> "auto",cloneNode:()=>({querySelectorAll:(selector:string)=>selector.includes("[hidden]")&&selector.includes("bdi")&&selector.includes("[dir]")?[removed]:[],get textContent(){return remaining;}})});
+  assert.equal(value,"ltr");
+ }

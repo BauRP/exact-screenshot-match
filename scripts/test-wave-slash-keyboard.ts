@@ -239,3 +239,13 @@ for(let n=1;n<=6;n++){
   assert.deepEqual(slashCommandAtCaret("/"+query),{query,length:query.length+1});
  }
 }
+
+ // Numeric shortcuts for existing bulk actions must not choose another count.
+ {
+  const choices=[{id:"checklist",label:"Список дел"},{id:"checklist3",label:"Три задачи"},{id:"checklist5",label:"Пять задач"},{id:"checklist10",label:"Десять задач"},{id:"page",label:"Страница"},{id:"page3",label:"Три страницы"},{id:"page5",label:"Пять страниц"}];
+  for(const [query,id] of [["3tasks","checklist3"],["задач 10","checklist10"],["5-тапсырма","checklist5"],["1 task","checklist"],["страниц3","page3"],["5pages","page5"],["бет 5","page5"],["1 парақ","page"]]){
+   assert.deepEqual(matchingSlashCommands(choices,query).map(item=>item.id),[id]);
+   assert.deepEqual(slashCommandAtCaret("/"+query),{query,length:query.length+1});
+  }
+  for(const query of ["2 tasks","10 pages","0 задач","4 бет"])assert.deepEqual(matchingSlashCommands(choices,query),[]);
+ }

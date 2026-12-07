@@ -125,4 +125,14 @@ assert.equal(imageWidthForKey(320,"Home","center"),120);
 assert.equal(imageWidthForKey(320,"End","center"),720);
 assert.equal(imageWidthForKey(323,"Escape","right"),323);
 assert.ok(image.includes("imageWidthForKey(width,e.key,align,e.currentTarget.parentElement?.getBoundingClientRect().width)"));
-assert.ok(image.includes('surfaceClassName="relative aspect-auto w-full overflow-hidden rounded-xl" surface={<>'));
+// Drawing tools use the full editor width, while the image surface keeps
+// its own width and physical alignment (including on narrow screens).
+assert.ok(image.includes('surfaceClassName="relative aspect-auto w-full overflow-hidden rounded-xl"'));
+assert.ok(image.includes('surfaceStyle={{width:shownWidth+"px",maxWidth:"100%",marginLeft:align==="left"?0:"auto",marginRight:align==="right"?0:"auto"}} surface={<>'));
+assert.ok(image.includes('width:annotating?"100%":shownWidth+"px"'));
+assert.ok(canvas.includes('<div className={surfaceClassName} style={surfaceStyle}>'));
+assert.ok(image.includes('disabled={!annotating&&(!src||previewWidth!==null||sliderPreview!==null)}'));
+assert.ok(image.includes('if(annotating||src)setAnnotating(v=>!v)'));
+assert.ok(image.includes('setError(false);setSrc("");setAnnotating(false);'));
+assert.ok(image.includes('sliderGesture.current||e.nativeEvent.isComposing||e.keyCode===229'));
+

@@ -52,7 +52,7 @@ function ImageView({node,deleteNode,editor,getPos}:NodeViewProps){
  const [retry,setRetry]=useState(0);
  useEffect(()=>{
   let disposed=false,url="";
-  setError(false);setSrc("");
+  setError(false);setSrc("");setAnnotating(false);
   void loadImageFile(id).then(blob=>{
    if(disposed)return;
    if(!blob){setError(true);return;}
@@ -108,7 +108,7 @@ function ImageView({node,deleteNode,editor,getPos}:NodeViewProps){
           resizeStart.current=null;setPreviewWidth(null);
         }}
         onKeyDown={e=>{
-          if(!editor.isEditable||editor.isDestroyed||resizeStart.current||sliderGesture.current)return;
+          if(!editor.isEditable||editor.isDestroyed||annotating||resizeStart.current||sliderGesture.current||e.nativeEvent.isComposing||e.keyCode===229)return;
           if(!["ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;
           e.preventDefault();e.stopPropagation();
           const next=imageWidthForKey(width,e.key,align,e.currentTarget.parentElement?.getBoundingClientRect().width);
@@ -239,7 +239,10 @@ function ImageView({node,deleteNode,editor,getPos}:NodeViewProps){
         className="rounded-lg border border-border bg-background px-2 py-2 text-xs">
         <option value="left">Слева</option><option value="center">По центру</option><option value="right">Справа</option>
       </select>
-      <button type="button" onClick={()=>setAnnotating(v=>!v)} className="rounded-lg border border-border px-3 py-2 text-xs">
+      <button type="button" disabled={!annotating&&(!src||previewWidth!==null||sliderPreview!==null)} onClick={()=>{
+        if(!editor.isEditable||editor.isDestroyed||resizeStart.current||sliderGesture.current)return;
+        if(annotating||src)setAnnotating(v=>!v);
+      }} className="rounded-lg border border-border px-3 py-2 text-xs disabled:opacity-40">
         {annotating?"Готово":"Рисовать поверх"}
       </button>
       <button type="button" aria-label="Скопировать линии с фото"

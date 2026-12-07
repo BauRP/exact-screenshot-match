@@ -60,6 +60,17 @@ export function matchingSlashCommands<T extends SlashCommand>(
   const exact=commands.filter(item=>item.id===id);
   if(exact.length)return exact;
  }
+ // Existing bulk insertions also accept compact numeric shortcuts in
+ // the three supported languages. Do not fall back to a different count.
+ const bulk=/^(?:(\d+)\s*(tasks?|задач(?:а|и|у)?|тапсырма(?:лар)?|pages?|страниц(?:а|ы|у)?|бет(?:тер)?|парақ(?:тар)?)|(tasks?|задач(?:а|и|у)?|тапсырма(?:лар)?|pages?|страниц(?:а|ы|у)?|бет(?:тер)?|парақ(?:тар)?)\s*(\d+))$/u.exec(phrase);
+ if(bulk){
+  const count=Number(bulk[1]??bulk[4]);
+  const noun=bulk[2]??bulk[3];
+  const task=/^(?:task|задач|тапсырма)/u.test(noun);
+  const id=task?(count===1?"checklist":[3,5,10].includes(count)?"checklist"+count:null):
+   (count===1?"page":[3,5].includes(count)?"page"+count:null);
+  return id?commands.filter(item=>item.id===id):[];
+ }
  const words=phrase.split(/\s+/);
  return commands.map((item,index)=>{
   const fields=[item.label,item.id,...(item.keywords??[]),...(Object.prototype.hasOwnProperty.call(LOCAL_COMMAND_ALIASES,item.id)?LOCAL_COMMAND_ALIASES[item.id]:[])].map(value=>normalizeTerm(value));

@@ -20,7 +20,7 @@ export const WaveTextDirection=Extension.create({
      if(dir==="auto"){
       const visible=element.cloneNode(true) as HTMLElement;
       // Hidden sections and non-document nodes do not supply visible letters.
-      visible.querySelectorAll("[data-wave-tape],section[data-wave-fold][data-collapsed='true'],script,style,template,noscript").forEach(node=>node.remove());
+      visible.querySelectorAll("[data-wave-tape],section[data-wave-fold][data-collapsed='true'],[hidden],bdi,[dir],script,style,template,noscript").forEach(node=>node.remove());
       return directionForText(visible.textContent??"");
      }
      return dir==="rtl"?"rtl":"ltr";
