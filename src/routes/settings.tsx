@@ -42,7 +42,7 @@ import {
   biometricAvailability,
 } from "@/lib/app-lock";
 import { pinIsValid } from "@/lib/pin-security";
-import { readEditorPreferences,saveEditorPreferences,TOOLBAR_TOOLS,moveToolbarTool,moveToolbarToolToPosition,toolbarPreset,toolbarVisibilityPatch,matchesToolbarPreset,toolbarToolMatches,toolbarMatchingVisibilityPatch,toolbarOrderingRows,SPELLCHECK_LANGUAGES,validSpellcheckLanguage,EDITOR_PREFS_CHANGED } from "@/lib/editor-preferences";
+import { readEditorPreferences,saveEditorPreferences,TOOLBAR_TOOLS,moveToolbarTool,moveToolbarToolToPosition,toolbarPreset,toolbarVisibilityPatch,matchesToolbarPreset,toolbarToolMatches,toolbarMatchingVisibilityPatch,toolbarMatchVisibility,toolbarOrderingRows,SPELLCHECK_LANGUAGES,validSpellcheckLanguage,EDITOR_PREFS_CHANGED } from "@/lib/editor-preferences";
 
 export const Route = createFileRoute("/settings")({
   head: () => ({ meta: [
@@ -188,6 +188,7 @@ function SettingsPage() {
   const [editorPrefs,setEditorPrefs]=useState(()=>readEditorPreferences());
   const [toolbarQuery,setToolbarQuery]=useState("");
   const orderingRows=toolbarOrderingRows(editorPrefs.toolbarOrder,editorPrefs.hiddenToolbar,toolbarQuery);
+  const matchedToolbarVisibility=toolbarMatchVisibility(editorPrefs.hiddenToolbar,toolbarQuery);
   const visibleToolbarCount=TOOLBAR_TOOLS.filter(tool=>!editorPrefs.hiddenToolbar.includes(tool.id)).length;
   const changePref=(update:Partial<typeof editorPrefs>|((latest:typeof editorPrefs)=>Partial<typeof editorPrefs>))=>{
     try{
@@ -467,9 +468,9 @@ function SettingsPage() {
               placeholder="Поиск инструмента" className="mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 text-xs"/>
             {toolbarQuery&&!TOOLBAR_TOOLS.some(tool=>toolbarToolMatches(tool,toolbarQuery))&&<p className="mt-2 text-xs text-muted-foreground">Инструмент не найден</p>}
             {toolbarQuery.trim()&&TOOLBAR_TOOLS.some(tool=>toolbarToolMatches(tool,toolbarQuery))&&<div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-              <span className="text-muted-foreground">Найдено: {TOOLBAR_TOOLS.filter(tool=>toolbarToolMatches(tool,toolbarQuery)).length}</span>
-              <button type="button" className="rounded-lg border px-3 py-2" onClick={()=>changePref(latest=>toolbarMatchingVisibilityPatch(latest.hiddenToolbar,toolbarQuery,true))}>Показать найденные</button>
-              <button type="button" className="rounded-lg border px-3 py-2" onClick={()=>changePref(latest=>toolbarMatchingVisibilityPatch(latest.hiddenToolbar,toolbarQuery,false))}>Скрыть найденные</button>
+              <span className="text-muted-foreground" aria-live="polite">Найдено: {matchedToolbarVisibility.total} · видны: {matchedToolbarVisibility.visible} · скрыты: {matchedToolbarVisibility.hidden}</span>
+              <button type="button" disabled={matchedToolbarVisibility.hidden===0} className="rounded-lg border px-3 py-2 disabled:opacity-40" onClick={()=>changePref(latest=>toolbarMatchingVisibilityPatch(latest.hiddenToolbar,toolbarQuery,true))}>Показать найденные</button>
+              <button type="button" disabled={matchedToolbarVisibility.visible===0} className="rounded-lg border px-3 py-2 disabled:opacity-40" onClick={()=>changePref(latest=>toolbarMatchingVisibilityPatch(latest.hiddenToolbar,toolbarQuery,false))}>Скрыть найденные</button>
             </div>}
             <div className="mt-3 grid grid-cols-2 gap-2">
               {TOOLBAR_TOOLS.map(tool=>toolbarToolMatches(tool,toolbarQuery)&&<div key={tool.id} className="flex items-center justify-between gap-2 rounded-xl border border-border p-2">

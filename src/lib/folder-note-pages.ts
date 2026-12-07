@@ -178,8 +178,11 @@ export function folderPageForNote<T extends {id:string}>(notes:readonly T[],id:s
 /** Page entry accepts a literal positive decimal number, never scientific
  * notation or a fractional index. The current page stays unchanged on error. */
 export function exactFolderPageNumber(raw:string,pageCount:number):number|null{
- if(!Number.isSafeInteger(pageCount)||pageCount<1||!/^\d{1,16}$/.test(raw))return null;
- const value=Number(raw);
+ if(!Number.isSafeInteger(pageCount)||pageCount<1||!/^[0-9\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]{1,16}$/u.test(raw))return null;
+ // Decimal digits from Arabic/Persian and full-width mobile keyboards
+ // are accepted, without admitting fractions, spaces or scientific notation.
+ const ascii=raw.replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/gu,digit=>String(digit.charCodeAt(0)%16));
+ const value=Number(ascii);
  return Number.isSafeInteger(value)&&value>=1&&value<=pageCount?value:null;
 }
 export function folderPageKeyboardTarget(page:number,pageCount:number,key:string):number|null{

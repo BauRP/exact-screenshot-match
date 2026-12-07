@@ -2103,7 +2103,7 @@ function FolderPageControls({page,pageCount,from,to,total,size,onPageChange,onSi
 }){
  return <nav aria-label="Страницы раздела" className="my-3 rounded-xl border border-border bg-card/50 p-2"
    onKeyDown={event=>{
-     if(event.nativeEvent.isComposing||event.ctrlKey||event.altKey||event.metaKey||event.shiftKey||!(event.target instanceof HTMLButtonElement))return;
+     if(event.nativeEvent.isComposing||event.keyCode===229||event.ctrlKey||event.altKey||event.metaKey||event.shiftKey||!(event.target instanceof HTMLButtonElement))return;
      const next=folderPageKeyboardTarget(page,pageCount,event.key);
      if(next!==null){event.preventDefault();event.stopPropagation();if(next!==page)onPageChange(next);}
    }}>
@@ -2127,11 +2127,11 @@ function FolderPageControls({page,pageCount,from,to,total,size,onPageChange,onSi
        aria-label="Следующая страница раздела" disabled={page>=pageCount} onClick={()=>onPageChange(page+1)}>›</button>
      <button type="button" className="min-h-10 min-w-10 rounded-lg border px-2 disabled:opacity-30"
        aria-label="Последняя страница раздела" disabled={page>=pageCount} onClick={()=>onPageChange(pageCount)}>»</button>
-      <input type="text" inputMode="numeric" pattern="[0-9]*" maxLength={String(pageCount).length} defaultValue={page} key={page}
+      <input type="text" inputMode="numeric" maxLength={String(pageCount).length} defaultValue={page} key={page+":"+pageCount}
         aria-label="Перейти на страницу раздела" title="Введите номер страницы и нажмите Enter"
         className="h-10 w-16 rounded-lg border border-border bg-background px-1 text-center text-xs"
         onKeyDown={event=>{
-          if(event.nativeEvent.isComposing)return;
+          if(event.nativeEvent.isComposing||event.keyCode===229)return;
           if(event.key==="Escape"){event.preventDefault();event.currentTarget.value=String(page);event.currentTarget.blur();}
           else if(event.key==="Enter"){event.preventDefault();event.currentTarget.blur();}
         }}
@@ -2142,7 +2142,7 @@ function FolderPageControls({page,pageCount,from,to,total,size,onPageChange,onSi
           }else event.currentTarget.value=String(page);
         }}/>
    </div>}
-   {pageCount>3&&<div aria-label="Ближайшие страницы раздела" className="mt-2 flex justify-center gap-1">
+   {pageCount>1&&<div aria-label="Ближайшие страницы раздела" className="mt-2 flex justify-center gap-1">
      {folderPageShortcuts(page,pageCount).map(number=><button type="button" key={number} aria-label={"Страница раздела "+number} aria-current={number===page?"page":undefined}
        className={`min-h-9 min-w-9 rounded-lg border px-2 text-xs ${number===page?"bg-primary text-primary-foreground":""}`} onClick={()=>{if(number!==page)onPageChange(number);}}>{number}</button>)}
    </div>}

@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { saveAudioFile, deleteAudioFile, audioIdsInHtml } from "@/lib/audio-files";
 import { ColorGrid, PALETTE } from "@/components/ColorGrid";
 import {NEW_NOTE_INK,editorBackground,editorInk} from "@/lib/note-appearance";
-import { opaquePaperPreview,paperInkContrast } from "@/lib/note-caret-color";
+import { opaquePaperPreview } from "@/lib/note-caret-color";
 import {useTheme} from "@/lib/theme";
 import {parseReminderInput,toReminderInput,reminderPresetTime,type ReminderRepeat} from "@/lib/note-reminders";
 import { nativeAudioAvailable, startNativeAudio, stopNativeAudio, cancelNativeAudio } from "@/lib/native-audio";
@@ -104,7 +104,7 @@ import {setAllChecklistItems,checklistCounts} from "@/lib/wave-checklist-batch";
 import {setSelectedChecklistShape,setSelectedTasksDone,continueSelectedListItem,insertEmptyListItems,insertUncheckedChecklistBefore,insertUncheckedChecklistAfter,insertUncheckedChecklistRowsAfter,insertUncheckedChecklistRowsBefore,continueSelectedChecklistRows,convertSelectedChecklistBlocks,convertSelectedListItemsToTasks,convertSelectedTasksToList,continueSelectedOrdinaryListRows,selectedSectionTaskCounts,setSelectedSectionTasksDone,currentPageTaskCounts,setCurrentPageTasksDone} from "@/lib/wave-checklist-actions";
 import {setAllFoldSections,setFoldSectionsToDepth,setCurrentPageFoldSections,setSelectedFoldSubsections,setSelectedFoldBranch,countFoldSections,canInsertWaveFold} from "@/lib/wave-section-batch";
 import {elapsedRecordingSeconds,formatAudioTime} from "@/lib/wave-audio-position";
-import { PAPER_MOODS,PAPER_RULES,paperAppearance,paperCaretColor,paperRuleDescription,paperMoodBackground,rememberedSolidPaperColor,solidPaperColorForSave,type PaperMood,type PaperRule } from "@/lib/note-paper";
+import { PAPER_MOODS,PAPER_RULES,paperAppearance,paperCaretColor,paperTextContrast,paperRuleDescription,paperMoodBackground,rememberedSolidPaperColor,solidPaperColorForSave,type PaperMood,type PaperRule } from "@/lib/note-paper";
 import { WaveCallout, WaveFold, WaveTape, closeRevealedTape, removeSelectedTape, hideSelectedTape, type CalloutKind } from "@/lib/wave-blocks";
 import {openExternalUrl,normalizedSafeNoteLink,captureNoteLinkSelection,editSelectedNoteLink,savedNoteLinkForOpen,type NoteLinkSelection} from "@/lib/external-links";
 import {hasMeaningfulNoteContent} from "@/lib/note-content";
@@ -1479,7 +1479,7 @@ function EditorPage() {
               <div aria-label="Предпросмотр оформления листа" className="mx-1 mb-2 min-h-16 rounded-lg border p-2 text-xs" style={{backgroundColor:opaquePaperPreview(canvasBg,paperBackdrop),...paperAppearance(paperMood,paperRule,canvasBg,paperBackdrop),color:previewInk}}>
                 <span className="font-semibold">Заголовок</span><span className="block">Пример текста <span aria-hidden="true" style={{borderLeft:"2px solid "+paperCaretColor(paperMood,paperRule,canvasBg,paperBackdrop)}}>&nbsp;</span></span>
               </div>
-              {(paperInkContrast(previewInk,canvasBg,paperBackdrop)??4.5)<4.5&&<p role="status" className="mx-1 mb-2 text-[10px] text-muted-foreground">Текст может быть плохо виден на этом фоне. Цвет текста не изменён.</p>}
+              {(paperTextContrast(previewInk,paperMood,paperRule,canvasBg,paperBackdrop)??4.5)<4.5&&<p role="status" className="mx-1 mb-2 text-[10px] text-muted-foreground">Текст может быть плохо виден на этом фоне. Цвет текста не изменён.</p>}
               {PAPER_MOODS.map(mood=><button type="button" key={mood.id}
                 aria-pressed={paperMood===mood.id} onClick={()=>handlePaperMood(mood.id)}
                 className={`flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-secondary ${paperMood===mood.id?"text-primary":""}`}>
@@ -1496,7 +1496,10 @@ function EditorPage() {
             </PopoverTrigger>
             <PopoverContent align="start" className="w-56 rounded-xl p-2">
               <p className="px-2 py-1 text-xs font-semibold">Разметка листа</p>
-              <div aria-label="Предпросмотр разметки листа" className="mx-1 mb-2 h-[84px] rounded-lg border" style={{backgroundColor:opaquePaperPreview(canvasBg,paperBackdrop),...paperAppearance(paperMood,paperRule,canvasBg,paperBackdrop)}}/>
+              <div aria-label="Предпросмотр разметки листа" className="mx-1 mb-2 h-[84px] rounded-lg border p-2 text-xs" style={{backgroundColor:opaquePaperPreview(canvasBg,paperBackdrop),...paperAppearance(paperMood,paperRule,canvasBg,paperBackdrop),color:previewInk}}>
+                <span className="font-semibold">Заголовок</span><span className="block">Пример текста <span aria-hidden="true" style={{borderLeft:"2px solid "+paperCaretColor(paperMood,paperRule,canvasBg,paperBackdrop)}}>&nbsp;</span></span>
+              </div>
+              {(paperTextContrast(previewInk,paperMood,paperRule,canvasBg,paperBackdrop)??4.5)<4.5&&<p role="status" className="mx-1 mb-2 text-[10px] text-muted-foreground">Текст может быть плохо виден на этой разметке. Цвет текста не изменён.</p>}
               <p className="px-2 pb-1 text-[10px] text-muted-foreground">Текущая разметка: {PAPER_RULES.find(rule=>rule.id===paperRule)?.name} · {paperRuleDescription(paperRule)}</p>
               <div className="max-h-[min(55vh,360px)] overflow-y-auto">
               {PAPER_RULES.map(rule=><button type="button" key={rule.id} onClick={()=>setPaperRule(rule.id)} aria-pressed={paperRule===rule.id}

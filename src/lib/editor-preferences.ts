@@ -224,3 +224,12 @@ export function toolbarOrderingRows(order:readonly EditorTool[],hidden:readonly 
   return tool&&toolbarToolMatches(tool,query)?[{id,label:tool.label,position:index+1,visible:!invisible.has(id)}]:[];
  });
 }
+
+/** Summarize the existing filtered controls before bulk visibility actions.
+ * The action buttons reflect the real mixed state, not the last click. */
+export function toolbarMatchVisibility(hidden:readonly EditorTool[],query:string):{total:number;visible:number;hidden:number}{
+ const invisible=new Set(validHiddenToolbar(hidden));
+ const matches=TOOLBAR_TOOLS.filter(tool=>toolbarToolMatches(tool,query));
+ const hiddenCount=matches.filter(tool=>invisible.has(tool.id)).length;
+ return {total:matches.length,visible:matches.length-hiddenCount,hidden:hiddenCount};
+}

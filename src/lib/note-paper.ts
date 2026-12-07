@@ -2,7 +2,7 @@
  * Paper rulings may layer with pastel themes; choosing a solid palette colour
  * automatically disables the pastel theme while preserving the paper ruling.
  */
-import {noteCaretColor,validNotePaperColor,layeredPaperCaretColor} from "./note-caret-color";
+import {noteCaretColor,validNotePaperColor,layeredPaperCaretColor,layeredPaperInkContrast} from "./note-caret-color";
 
 export type PaperMood="solid"|"mist"|"warm"|"sage"|"sky"|"lavender";
 export type PaperRule="plain"|"lined"|"grid"|"dots"|"margin"|"linedWide"|"gridFine"|"gridWide"|"linedFine"|"dotsFine"|"marginRight";
@@ -109,7 +109,7 @@ export function solidPaperColorForSave(mood:PaperMood,background:string,solid:st
 /** Sample the endpoints of the existing decorative gradients and ruling
  * colors, including notebook margin intersections. This improves the
  * minimum cursor contrast without modifying the saved paper or ink. */
-export function paperCaretColor(mood:PaperMood,rule:PaperRule,background:string,backdrop:string):"#000000"|"#FFFFFF"{
+function paperContrastLayers(mood:PaperMood,rule:PaperRule,background:string,backdrop:string):string[][]{
  const groups=paperMoodLayers(mood);
  const palette=paperRulePalette(mood,background,backdrop);
  if(rule!=="plain"){
@@ -118,5 +118,12 @@ export function paperCaretColor(mood:PaperMood,rule:PaperRule,background:string,
   if(rule==="grid"||rule==="gridFine"||rule==="gridWide")groups.push([line]);
   if(rule==="margin"||rule==="marginRight")groups.push([palette.marginInk]);
  }
- return layeredPaperCaretColor(background,backdrop,groups);
+ return groups;
+}
+export function paperCaretColor(mood:PaperMood,rule:PaperRule,background:string,backdrop:string):"#000000"|"#FFFFFF"{
+ return layeredPaperCaretColor(background,backdrop,paperContrastLayers(mood,rule,background,backdrop));
+}
+/** Match the same paper/ruling layers used for the caret, without changing ink. */
+export function paperTextContrast(ink:string,mood:PaperMood,rule:PaperRule,background:string,backdrop:string):number|null{
+ return layeredPaperInkContrast(ink,background,backdrop,paperContrastLayers(mood,rule,background,backdrop));
 }

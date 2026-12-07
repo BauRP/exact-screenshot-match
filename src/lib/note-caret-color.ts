@@ -116,14 +116,17 @@ export function opaquePaperPreview(bg:string,backdrop:string):string{
 /** Choose the better worst-case contrast on base paper and decoration.
  * Each group contains optional layers in painting order, bottom first.
  * These are bounded, known paper colors, not arbitrary CSS gradients. */
-export function layeredPaperCaretColor(bg:string,backdrop:string,groups:readonly (readonly string[])[]):"#000000"|"#FFFFFF"{
+function paperLayerSamples(bg:string,backdrop:string,groups:readonly (readonly string[])[]):number[][]{
  let samples=[opaquePaperRgb(bg,backdrop)];
  for(const group of groups){
   const overlays=group.map(parsePaperColor).filter((value):value is RGBA=>value!==undefined);
   const previous=samples;
   samples=[...previous,...previous.flatMap(sample=>overlays.map(overlay=>compositePaperColor(overlay,sample)))];
  }
- const luminance=samples.map(relativeLuminance);
+ return samples;
+}
+export function layeredPaperCaretColor(bg:string,backdrop:string,groups:readonly (readonly string[])[]):"#000000"|"#FFFFFF"{
+ const luminance=paperLayerSamples(bg,backdrop,groups).map(relativeLuminance);
  const black=(Math.min(...luminance)+.05)/.05,white=1.05/(Math.max(...luminance)+.05);
  return black>=white?"#000000":"#FFFFFF";
 }
@@ -137,4 +140,21 @@ export function paperInkContrast(ink:string,bg:string,backdrop:string):number|nu
  const text=compositePaperColor(foreground,paper);
  const a=relativeLuminance(text),b=relativeLuminance(paper);
  return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+}
+
+/** Lowest sampled ink contrast on the actual base, decoration and ruling.
+ * For opaque text, a luminance between sampled extremes can also occur
+ * along a continuous gradient, so conservatively warn rather than promise
+ * that an intermediate colour is readable. Advisory only. */
+export function layeredPaperInkContrast(ink:string,bg:string,backdrop:string,groups:readonly (readonly string[])[]):number|null{
+ const foreground=parsePaperColor(ink);
+ if(!foreground)return null;
+ const samples=paperLayerSamples(bg,backdrop,groups);
+ const levels=samples.map(relativeLuminance);
+ const inkLevel=relativeLuminance(foreground.slice(0,3));
+ if(foreground[3]===1&&inkLevel>=Math.min(...levels)&&inkLevel<=Math.max(...levels))return 1;
+ return Math.min(...samples.map(paper=>{
+  const a=relativeLuminance(compositePaperColor(foreground,paper)),b=relativeLuminance(paper);
+  return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+ }));
 }

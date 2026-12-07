@@ -81,3 +81,10 @@ import {toolbarOrderingRows} from "../src/lib/editor-preferences";
  assert.equal(toolbarOrderingRows(order,[],"").length,original.length-1);
  assert.ok(settings.includes("orderingRows.map"));
 }
+
+import {toolbarMatchVisibility} from "../src/lib/editor-preferences";
+assert.deepEqual(toolbarMatchVisibility(["camera"],"фото"),{total:2,visible:1,hidden:1});
+assert.deepEqual(toolbarMatchVisibility(["camera","gallery"],"фото"),{total:2,visible:0,hidden:2});
+assert.deepEqual(toolbarMatchVisibility([],"—"),{total:0,visible:0,hidden:0});
+assert.ok(settings.includes("disabled={matchedToolbarVisibility.hidden===0}"));
+assert.ok(settings.includes("disabled={matchedToolbarVisibility.visible===0}"));

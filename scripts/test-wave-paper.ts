@@ -223,3 +223,12 @@ assert.ok(e.includes('borderLeft:"2px solid "+paperCaretColor'));
  assert.equal(paperCaretColor("mist","grid",bg,backdrop),layeredPaperCaretColor(bg,backdrop,[["rgba(255,255,255,.6)"],["rgba(66,84,112,.15)"],["rgba(66,84,112,.15)"]]));
  assert.equal(paperCaretColor("mist","marginRight",bg,backdrop),layeredPaperCaretColor(bg,backdrop,[["rgba(255,255,255,.6)"],["rgba(66,84,112,.15)"],["rgba(216,79,90,.3)"]]));
 }
+
+import {paperTextContrast} from "../src/lib/note-paper";
+import {layeredPaperInkContrast} from "../src/lib/note-caret-color";
+assert.equal(paperTextContrast("#000","solid","plain","#fff","#fff"),21);
+assert.equal(paperTextContrast("unsupported","mist","grid","#fff","#fff"),null);
+assert.ok(paperTextContrast("#fff","mist","plain","#000","#fff")!<4.5);
+assert.ok(paperTextContrast("#000","solid","grid","#fff","#fff")!<21);
+assert.equal(layeredPaperInkContrast("#888","#000","#fff",[["rgba(255,255,255,.8)"]]),1);
+assert.equal((e.match(/paperTextContrast\(previewInk,paperMood,paperRule,canvasBg,paperBackdrop\)/g)??[]).length,2);

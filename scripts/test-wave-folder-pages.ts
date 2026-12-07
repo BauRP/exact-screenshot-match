@@ -223,3 +223,9 @@ assert.deepEqual(folderPageShortcuts(20,20),[18,19,20]);
 assert.deepEqual(folderPageShortcuts(1,1),[1]);
 assert.deepEqual(folderPageShortcuts(0,20),[]);
 assert.ok(ui.includes("folderPageShortcuts(page,pageCount)"));
+
+for(const raw of ["１２","١٢","۱۲","1٢"])assert.equal(exactFolderPageNumber(raw,20),12);
+for(const raw of ["١٢.٥","²","１e１","٢١"," ２"])assert.equal(exactFolderPageNumber(raw,20),null);
+assert.deepEqual(folderPageShortcuts(1,2),[1,2]);
+assert.deepEqual(folderPageShortcuts(2,3),[1,2,3]);
+assert.ok(ui.includes('key={page+":"+pageCount}'));
