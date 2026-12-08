@@ -48,8 +48,10 @@ export function photoWidthPreset(id:unknown):number|null{
 
 /** Exact user-entered width, no fractional, exponential or empty coercion. */
 export function exactPhotoWidth(input:unknown):number|null{
- if(typeof input!=="string"||!/^\d{3}$/.test(input.trim()))return null;
- const n=Number(input.trim());
+ if(typeof input!=="string")return null;
+ const value=input.trim();
+ if(!/^[0-9\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]{3}$/u.test(value))return null;
+ const n=Number(value.replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/gu,digit=>String(digit.charCodeAt(0)%16)));
  return Number.isSafeInteger(n)&&n>=120&&n<=720?n:null;
 }
 

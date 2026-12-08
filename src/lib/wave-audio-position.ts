@@ -82,3 +82,11 @@ export class AudioSharePreparation{
  checkpoint():void{if(this.stopped)throw Error("Отправка аудио отменена");}
  handoff():void{this.checkpoint();this.handedOff=true;}
 }
+
+/** Estimated wall-clock time at the selected playback speed. Keep the
+ * original media duration independent of the speed setting. */
+export function remainingAudioPlaybackSeconds(position:number,duration:number,rate:number):number|null{
+ if(!validAudioRate(rate))return null;
+ const remaining=remainingAudioSeconds(position,duration);
+ return remaining===null?null:remaining/rate;
+}

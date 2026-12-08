@@ -9,7 +9,7 @@ import { Pause, Play, Trash2 } from "lucide-react";
 import { audioEventMatchesSource,boundedAudioPosition,claimAudioPlayback,ownsAudioPlayback,releaseAudioPlayback,validAudioRate,formatAudioTime,retryAudioPosition,rememberAudioRetry } from "@/lib/wave-audio-position";
 import { loadAudioFile } from "@/lib/audio-files";
 import {shareStoredWaveAudio,storedWaveAudioId} from "@/lib/note-transfer";
-import {audioRestartPosition,remainingAudioSeconds,AudioSharePreparation} from "@/lib/wave-audio-position";
+import {audioRestartPosition,remainingAudioSeconds,remainingAudioPlaybackSeconds,AudioSharePreparation} from "@/lib/wave-audio-position";
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -297,7 +297,14 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
     setDuration(Number.isFinite(next)&&next>0?next:0);
     if(!Number.isFinite(next)||next<=0)return; // Keep the pending retry for durationchange.
     const resume=retryAudioPosition(retryPosition.current,src,next);
-    if(resume===null){retryPosition.current=null;return;}
+    if(resume===null){
+      retryPosition.current=null;
+      // A late duration change may shorten the valid playback interval.
+      // Synchronise the visible position with the actual current source.
+      const at=boundedAudioPosition(media.currentTime,next);
+      if(at!==null)setProgress(at);
+      return;
+    }
     try{media.currentTime=resume;retryPosition.current=null;setProgress(resume);setAudioError("");}
     catch{setAudioError("Не удалось восстановить позицию записи");}
   };
@@ -373,6 +380,7 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
             </span>
           </div>
           {remainingAudioSeconds(progress,duration)!==null&&<p className="mt-1 text-[10px] opacity-70" aria-label="Оставшееся время записи">Осталось {fmt(remainingAudioSeconds(progress,duration)??0)}</p>}
+          {speed!==1&&remainingAudioPlaybackSeconds(progress,duration,speed)!==null&&<p className="mt-1 text-[10px] opacity-70" aria-label="Оставшееся время воспроизведения">При {speed}×: {fmt(Math.ceil(remainingAudioPlaybackSeconds(progress,duration,speed)??0))}</p>}
         </div>
 
         <button

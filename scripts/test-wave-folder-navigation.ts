@@ -251,3 +251,15 @@ import {folderParentPickerRows,drawerFolderBreadcrumbs} from "../src/lib/folder-
 assert.deepEqual(folderParentPickerRows(folders,undefined,"b","missing").map(row=>row.folder.id),["all","work","a","b"]);
 assert.deepEqual(folderParentPickerRows(folders,undefined,"b","Идеи").map(row=>row.folder.id),["all","work","a","b","c","d"]);
 assert.deepEqual(folderParentPickerRows(folders,"a","b","missing").map(row=>row.folder.id),["all"]);
+
+ // Full breadcrumbs include the root label. The same copied path works
+ // in the drawer and in the parent picker without modifying collapsed state.
+ {
+  const collapsed=new Set(["work","a"]);
+  assert.deepEqual(folderNavigationRows(folders,collapsed,"Все / Работа / Проекты / Android").map(row=>row.folder.id),["all","work","a","b"]);
+  assert.deepEqual(folderNavigationRows(folders,collapsed,"Все › Личное › Идеи").map(row=>row.folder.id),["all","c","d"]);
+  assert.deepEqual(folderNavigationRows(folders,collapsed,"Все /").map(row=>row.folder.id),["all"]);
+  assert.deepEqual(folderNavigationRows(folders,collapsed,"Все").map(row=>row.folder.id),["all"]);
+  assert.deepEqual(folderParentPickerRows(folders,"a","c","Все / Личное / Идеи").map(row=>row.folder.id),["all","c","d"]);
+  assert.deepEqual([...collapsed],["work","a"]);
+ }

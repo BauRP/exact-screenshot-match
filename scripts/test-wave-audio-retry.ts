@@ -120,3 +120,13 @@ assert.equal(remainingAudioSeconds(NaN,24),null);
 }
 assert.ok(audio.includes('aria-label="Отменить подготовку аудио"'));
 assert.ok(audio.includes("preparation.handoff()"));
+
+import {remainingAudioPlaybackSeconds} from "../src/lib/wave-audio-position";
+assert.equal(remainingAudioPlaybackSeconds(10,70,2),30);
+assert.equal(remainingAudioPlaybackSeconds(10,70,.75),80);
+assert.equal(remainingAudioPlaybackSeconds(10,70,1),60);
+assert.equal(remainingAudioPlaybackSeconds(80,70,2),0);
+for(const rate of [0,NaN,Infinity,3])assert.equal(remainingAudioPlaybackSeconds(10,70,rate),null);
+assert.equal(remainingAudioPlaybackSeconds(10,Infinity,2),null);
+assert.ok(audio.includes('aria-label="Оставшееся время воспроизведения"'));
+assert.ok(audio.includes("const at=boundedAudioPosition(media.currentTime,next)"));

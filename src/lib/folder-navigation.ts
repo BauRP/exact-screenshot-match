@@ -30,7 +30,14 @@ export function folderNavigationRows(
  const byId=new Map(folders.map(folder=>[folder.id,folder]));
  const parents=new Set(folders.filter(f=>f.id!==folderParent(f)).map(f=>folderParent(f)));
  const query=folderNavigationQuery(search);
- const terms=query?query.split(" "):[];
+ // Breadcrumbs copied from the drawer include the root label, whereas
+ // the stored paths deliberately do not. Strip it only when an explicit
+ // path separator follows that exact label, not from ordinary name search.
+ const rootName=byId.get("all")?.name??"Все заметки";
+ const pathParts=search.split(/[\\/›»→]/u);
+ const relativeQuery=pathParts.length>1&&normalizeFolderTerm(pathParts[0])===normalizeFolderTerm(rootName)
+  ?folderNavigationQuery(pathParts.slice(1).join(" ")):query;
+ const terms=relativeQuery?relativeQuery.split(" "):[];
  // Build each breadcrumb once using constant-time folder lookups. Repeated
  // linear ancestor searches were expensive in folders with many levels.
  // The preorder guarantees that a valid parent's breadcrumb is already
@@ -65,7 +72,7 @@ export function folderNavigationRows(
  if(query){
   for(const {folder,ancestors,path} of entries){
    const searchablePath=normalizeFolderTerm(path);
-   if(!terms.every(term=>searchablePath.includes(term)))continue;
+   if(!terms.length||!terms.every(term=>searchablePath.includes(term)))continue;
    show.add(folder.id);
    for(const ancestor of ancestors)show.add(ancestor.id);
   }

@@ -136,3 +136,7 @@ assert.ok(image.includes('if(annotating||src)setAnnotating(v=>!v)'));
 assert.ok(image.includes('setError(false);setSrc("");setAnnotating(false);'));
 assert.ok(image.includes('sliderGesture.current||e.nativeEvent.isComposing||e.keyCode===229'));
 
+
+ // Exact photo sizing works with the same decimal keyboards as page entry.
+ for(const value of ["３２１","٣٢١","۳۲۱","3２١"])assert.equal(exactPhotoWidth(value),321);
+ for(const value of ["٣٢١.٥","０３２０","７２１","١١٩","³²¹"])assert.equal(exactPhotoWidth(value),null);
