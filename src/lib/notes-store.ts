@@ -585,6 +585,21 @@ export function noteOrderNeighbors(notes:readonly Note[],id:string):{previous?:s
  return {previous,next};
 }
 
+/** One linear scan provides both neighbours for every card. Reuse the
+ * index while the visible ordering is unchanged; folder and pin groups
+ * remain independent even when their slots are interleaved. */
+export function noteOrderNeighborIndex(notes:readonly Note[]):Map<string,{previous?:string;next?:string}>{
+ const result=new Map<string,{previous?:string;next?:string}>(),last=new Map<string,string>();
+ for(const note of notes){
+  const key=JSON.stringify([note.folderId??"all",Boolean(note.pinned)]);
+  const previous=last.get(key);
+  result.set(note.id,{previous,next:undefined});
+  if(previous!==undefined)result.get(previous)!.next=note.id;
+  last.set(key,note.id);
+ }
+ return result;
+}
+
 /** Move one saved note without affecting native ad slots or binary files. */
 export function moveNoteBefore(sourceId:string,targetId:string):boolean{
  ensureReadyForMutation();

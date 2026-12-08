@@ -54,9 +54,11 @@ export function matchingSlashCommands<T extends SlashCommand>(
  const phrase=normalizeTerm(query.trim()).replace(/[\u0660-\u0669\u06F0-\u06F9]/gu,digit=>String(digit.charCodeAt(0)%16));
  if(!phrase)return query.trim()?[]:[...commands];
  // A numbered heading shortcut resolves its exact existing command.
- const heading=/^(?:h|heading|заголовок|тақырып)\s*([1-6])$/u.exec(phrase);
+ const heading=/^(?:h|heading|заголовок|тақырып)\s*(\d+)$/u.exec(phrase);
  if(heading){
-  const id=heading[1]==="2"?"heading":"heading"+heading[1];
+  const level=Number(heading[1]);
+  if(!Number.isSafeInteger(level)||level<1||level>6)return [];
+  const id=level===2?"heading":"heading"+level;
   return commands.filter(item=>item.id===id);
  }
  // Existing bulk insertions also accept compact numeric shortcuts in

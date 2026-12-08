@@ -3,7 +3,7 @@ import {readFileSync} from "node:fs";
 const card=readFileSync("src/components/NoteCard.tsx","utf8");
 const home=readFileSync("src/routes/index.tsx","utf8");
 for(const term of ["onMoveUp","onMoveDown","canMoveUp","canMoveDown","Переместить заметку выше","Переместить заметку ниже"])assert.ok(card.includes(term),term);
-for(const term of ["onMoveUp={()=>","onMoveDown={()=>","noteOrderNeighbors(orderNotes,note.id)","canMoveUp={!!neighbours.previous}","canMoveDown={!!neighbours.next}","moveNoteBefore(id,target)"])assert.ok(home.includes(term),term);
+for(const term of ["onMoveUp={()=>","onMoveDown={()=>","noteOrderNeighborIndex(orderNotes)","neighbourIndex.get(note.id)","canMoveUp={!!neighbours.previous}","canMoveDown={!!neighbours.next}","moveNoteBefore(id,target)"])assert.ok(home.includes(term),term);
 console.log("Accessible reorder controls use same-folder, same-pin saved note order");
 
 assert.ok(card.includes("dragging.current!==e.pointerId"));
@@ -89,4 +89,14 @@ import {selectedReorderGroup,reorderCardsAtPosition} from "../src/lib/note-list-
  assert.deepEqual(source.map(note=>note.id),["a","x","b","p","c","d"]);
  assert.ok(home.includes("moveSelectedNotesToPosition(target.ids,position,target.group,target.groupFolder,target.pinned)"));
  assert.ok(home.includes("setPositionTarget(null);setSelected(new Set())"));
+}
+
+import {noteOrderNeighborIndex} from "../src/lib/notes-store";
+{
+ const source=[...interleaved,{...make("root-a","all"),folderId:undefined},make("root-b","all"),make("root-p","all",true)];
+ const index=noteOrderNeighborIndex(source);
+ for(const note of source)assert.deepEqual(index.get(note.id),noteOrderNeighbors(source,note.id));
+ assert.deepEqual([...noteOrderNeighborIndex([])],[]);
+ assert.equal(index.has("missing"),false);
+ assert.ok(home.includes("useMemo(()=>noteOrderNeighborIndex(orderNotes),[orderNotes])"));
 }

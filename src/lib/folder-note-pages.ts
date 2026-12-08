@@ -206,3 +206,12 @@ export function folderPageShortcuts(page:number,pageCount:number):number[]{
  const first=Math.max(1,Math.min(page-1,pageCount-2)),last=Math.min(pageCount,first+2);
  return Array.from({length:last-first+1},(_,i)=>first+i);
 }
+
+/** Toggle each distinct visible ID once, preserving selections on other pages. */
+export function invertFolderPageSelection<T extends {id:string}>(selected:ReadonlySet<string>,items:readonly T[]):Set<string>{
+ const next=new Set(selected);
+ for(const id of new Set(items.map(item=>item.id))){
+  if(next.has(id))next.delete(id);else next.add(id);
+ }
+ return next;
+}

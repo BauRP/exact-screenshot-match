@@ -52,7 +52,7 @@ import { Input } from "@/components/ui/input";
 import {Sheet,SheetContent,SheetHeader,SheetTitle} from "@/components/ui/sheet";
 import {noteCountsByFolder} from "@/lib/folder-tree-counts";
 import {folderNavigationRows,folderDisplayPath,folderNavigationQuery,parentFolderMoves,expandFolderBranch,revealFolderPath,collapseFolderBranch,readDrawerCollapsed,saveDrawerCollapsed,drawerFolderFocusTarget,drawerFolderHorizontalAction,folderParentPickerRows,drawerFolderBreadcrumbs} from "@/lib/folder-navigation";
-import {folderPageForAnchor,folderPageForNote,selectFolderPage,folderSelectionSummary,retainFolderResultSelection,selectedFolderPages,paginateFolderNotes,readFolderNotePageSize,saveFolderNotePageSize,readRememberedFolderPage,rememberFolderPage,forgetFolderPage,clampRememberedFolderPage,FOLDER_NOTE_PAGE_SIZES,folderPageKeyboardTarget,exactFolderPageNumber,selectedFolderReorderAnchor,folderPageShortcuts,type FolderNotePageSize} from "@/lib/folder-note-pages";
+import {folderPageForAnchor,folderPageForNote,selectFolderPage,invertFolderPageSelection,folderSelectionSummary,retainFolderResultSelection,selectedFolderPages,paginateFolderNotes,readFolderNotePageSize,saveFolderNotePageSize,readRememberedFolderPage,rememberFolderPage,forgetFolderPage,clampRememberedFolderPage,FOLDER_NOTE_PAGE_SIZES,folderPageKeyboardTarget,exactFolderPageNumber,selectedFolderReorderAnchor,folderPageShortcuts,type FolderNotePageSize} from "@/lib/folder-note-pages";
 import {normalizedCardColor,commonCardColor} from "@/lib/note-appearance";
 import {noteCardColors} from "@/lib/note-caret-color";
 import {
@@ -102,7 +102,7 @@ import {
   reverseNoteCardChanges,
   captureNoteOrder,
   restoreNoteOrder,
-  noteOrderNeighbors,
+  noteOrderNeighborIndex,
   type NoteOrderSnapshot,
   type NoteCardChange,
   type NoteCardField,
@@ -1264,6 +1264,8 @@ function Index() {
                 <button type="button" className="rounded-md border border-border px-2 py-1.5"
                   onClick={()=>setSelected(current=>selectFolderPage(current,pagedNotes.items,true))}
                   disabled={pagedNotes.items.every(note=>selected.has(note.id))}>Выбрать страницу</button>
+                {selectionSummary.onPage>0&&selectionSummary.onPage<pagedNotes.items.length&&<button type="button" className="rounded-md border border-border px-2 py-1.5"
+                  onClick={()=>setSelected(current=>invertFolderPageSelection(current,pagedNotes.items))}>Инвертировать выбор страницы</button>}
                 {pagedNotes.pageCount>1&&<button type="button" className="rounded-md border border-border px-2 py-1.5"
                   disabled={selectionSummary.onPage+selectionSummary.otherPages===filteredNotes.length}
                   onClick={()=>setSelected(current=>selectFolderPage(current,filteredNotes,true))}>Выбрать все результаты ({filteredNotes.length})</button>}
@@ -2178,6 +2180,7 @@ function NotesGrid({
   onPin:(note:Note)=>void;
   pinDisabled:boolean;
 }) {
+  const neighbourIndex=useMemo(()=>noteOrderNeighborIndex(orderNotes),[orderNotes]);
   return (
     <div className={view === "grid"
       ? "grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4"
@@ -2188,7 +2191,7 @@ function NotesGrid({
       {notes.map((note, index) => {
         // Arrow controls use the entire unfiltered folder view, not just
         // the current page. Search retains the old visible-page boundary.
-        const neighbours=noteOrderNeighbors(orderNotes,note.id);
+        const neighbours=neighbourIndex.get(note.id)??{};
         return <Fragment key={note.id}>
           <NoteCard
             searchQuery={searchQuery}

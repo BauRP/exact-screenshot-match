@@ -115,7 +115,7 @@ export function safeClipboardBold(value:string):boolean{
 /** Match the content actually retained by the sanitizer. Removed scripts,
  * styles and other forbidden elements must not determine dir=auto. */
 export function clipboardVisibleText(element:HTMLElement):string{
- if(element.hasAttribute("data-wave-tape")||forbidden.has(element.tagName)||
+ if(element.hasAttribute("data-wave-tape")||element.hasAttribute("hidden")||forbidden.has(element.tagName)||
     ["PICTURE","SOURCE","BDI"].includes(element.tagName)||
     (element.tagName==="DIV"&&element.hasAttribute("data-wave-page-break")))return "";
  // Exclude discarded media children and concealed sections from the

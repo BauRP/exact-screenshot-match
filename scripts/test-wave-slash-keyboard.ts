@@ -259,3 +259,9 @@ for(let n=1;n<=6;n++){
  assert.deepEqual(matchingSlashCommands(choices,"heading1"),[]);
  assert.deepEqual(matchingSlashCommands(choices,"٢ бет"),[]);
 }
+
+{
+ const choices=[{id:"heading",label:"Заголовок 2"},{id:"heading1",label:"Заголовок 1"},{id:"heading3",label:"Заголовок 3"}];
+ for(const q of ["h7","heading 0","заголовок 10","тақырып ٧","h99999999999999999999"])assert.deepEqual(matchingSlashCommands(choices,q),[]);
+ assert.deepEqual(matchingSlashCommands(choices,"h03").map(c=>c.id),["heading3"]);
+}

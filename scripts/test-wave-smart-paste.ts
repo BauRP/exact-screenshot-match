@@ -201,3 +201,5 @@ assert.ok(paste.includes('["UL","OL","LI","TABLE","THEAD","TBODY","TFOOT","TR","
  assert.equal(clipboardDirection("auto","",null,clipboardVisibleText(imported)),"rtl");
  assert.equal(imported.textContent,"English שלום");
 }
+
+assert.equal(clipboardVisibleText({tagName:"P",hasAttribute:(name:string)=>name==="hidden",textContent:"שלום"} as unknown as HTMLElement),"");

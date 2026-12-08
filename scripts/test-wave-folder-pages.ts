@@ -229,3 +229,16 @@ for(const raw of ["١٢.٥","²","１e１","٢١"," ２"])assert.equal(exactFold
 assert.deepEqual(folderPageShortcuts(1,2),[1,2]);
 assert.deepEqual(folderPageShortcuts(2,3),[1,2,3]);
 assert.ok(ui.includes('key={page+":"+pageCount}'));
+
+import {invertFolderPageSelection} from "../src/lib/folder-note-pages";
+{
+ const original=new Set(["n0","n13","outside"]);
+ const inverted=invertFolderPageSelection(original,[...first.items,first.items[0]]);
+ assert.equal(inverted.has("n0"),false);
+ assert.equal(inverted.has("n1"),true);
+ assert.equal(inverted.has("n13"),true);
+ assert.equal(inverted.has("outside"),true);
+ assert.deepEqual([...invertFolderPageSelection(inverted,first.items)].sort(),[...original].sort());
+ assert.deepEqual([...original],["n0","n13","outside"]);
+}
+assert.ok(ui.includes("invertFolderPageSelection(current,pagedNotes.items)"));
