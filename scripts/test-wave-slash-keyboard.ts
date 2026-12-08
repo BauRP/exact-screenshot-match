@@ -249,3 +249,13 @@ for(let n=1;n<=6;n++){
   }
   for(const query of ["2 tasks","10 pages","0 задач","4 бет"])assert.deepEqual(matchingSlashCommands(choices,query),[]);
  }
+
+{
+ const choices=[{id:"heading",label:"Заголовок 2"},{id:"heading3",label:"Заголовок 3"},{id:"checklist5",label:"Пять задач"},{id:"page3",label:"Три страницы"}];
+ for(const [query,id] of [["h٣","heading3"],["۵ задач","checklist5"],["٣ бет","page3"],["5 задачами","checklist5"]]){
+  assert.deepEqual(matchingSlashCommands(choices,query).map(item=>item.id),[id]);
+  assert.deepEqual(slashCommandAtCaret("/"+query),{query,length:query.length+1});
+ }
+ assert.deepEqual(matchingSlashCommands(choices,"heading1"),[]);
+ assert.deepEqual(matchingSlashCommands(choices,"٢ бет"),[]);
+}

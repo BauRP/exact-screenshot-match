@@ -51,18 +51,17 @@ export function matchingSlashCommands<T extends SlashCommand>(
  // The detector limits the original typed code points. NFKC can expand
  // ligatures or collapse spaces; neither should change that input limit.
  if(Array.from(query).length>40)return [];
- const phrase=normalizeTerm(query.trim());
+ const phrase=normalizeTerm(query.trim()).replace(/[\u0660-\u0669\u06F0-\u06F9]/gu,digit=>String(digit.charCodeAt(0)%16));
  if(!phrase)return query.trim()?[]:[...commands];
  // A numbered heading shortcut resolves its exact existing command.
  const heading=/^(?:h|heading|заголовок|тақырып)\s*([1-6])$/u.exec(phrase);
  if(heading){
   const id=heading[1]==="2"?"heading":"heading"+heading[1];
-  const exact=commands.filter(item=>item.id===id);
-  if(exact.length)return exact;
+  return commands.filter(item=>item.id===id);
  }
  // Existing bulk insertions also accept compact numeric shortcuts in
  // the three supported languages. Do not fall back to a different count.
- const bulk=/^(?:(\d+)\s*(tasks?|задач(?:а|и|у)?|тапсырма(?:лар)?|pages?|страниц(?:а|ы|у)?|бет(?:тер)?|парақ(?:тар)?)|(tasks?|задач(?:а|и|у)?|тапсырма(?:лар)?|pages?|страниц(?:а|ы|у)?|бет(?:тер)?|парақ(?:тар)?)\s*(\d+))$/u.exec(phrase);
+ const bulk=/^(?:(\d+)\s*(tasks?|задач(?:а|и|у|ей|ами|ах)?|тапсырма(?:лар)?|pages?|страниц(?:а|ы|у|ей|ами|ах)?|бет(?:тер)?|парақ(?:тар)?)|(tasks?|задач(?:а|и|у|ей|ами|ах)?|тапсырма(?:лар)?|pages?|страниц(?:а|ы|у|ей|ами|ах)?|бет(?:тер)?|парақ(?:тар)?)\s*(\d+))$/u.exec(phrase);
  if(bulk){
   const count=Number(bulk[1]??bulk[4]);
   const noun=bulk[2]??bulk[3];

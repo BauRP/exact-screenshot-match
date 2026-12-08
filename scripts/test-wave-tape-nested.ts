@@ -112,3 +112,28 @@ import {hideSelectedTape} from "../src/lib/wave-blocks";
 }
 assert.ok(toolbar.includes("hideSelectedTape(editor)"));
 assert.ok(tapeSource.includes("current.state.doc===previous.doc"));
+
+{
+ const schema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"inline*"},hardBreak:{inline:true,group:"inline"},token:{inline:true,group:"inline",atom:true},text:{group:"inline"}},marks:{waveTape:{},strong:{},code:{excludes:"_"}}});
+ const strong=schema.marks.strong.create(),code=schema.marks.code.create();
+ for(const middle of [schema.text("code",[code]),schema.nodes.token.create()]){
+  const p=schema.nodes.paragraph.create(null,[schema.text("a",[strong]),middle,schema.text("b")]);
+  const doc=schema.nodes.doc.create(null,p);
+  let state=EditorState.create({schema,doc,selection:TextSelection.create(doc,1,p.nodeSize-1)});
+  let writes=0;
+  const fake={isEditable:true,isDestroyed:false,get state(){return state;},view:{composing:false,dispatch(tr:any){writes++;state=state.apply(tr);}}} as any;
+  assert.equal(hideSelectedTape(fake),false);assert.equal(writes,0);assert.equal(state.doc,doc);
+ }
+ const p=schema.nodes.paragraph.create(null,[schema.text("a",[strong]),schema.nodes.hardBreak.create(),schema.text("b")]);
+ const doc=schema.nodes.doc.create(null,p);
+ let state=EditorState.create({schema,doc,selection:TextSelection.create(doc,1,4),plugins:[history()]});
+ let writes=0;
+ const fake={isEditable:true,isDestroyed:false,get state(){return state;},view:{composing:false,dispatch(tr:any){writes++;state=state.apply(tr);}}} as any;
+ assert.equal(hideSelectedTape(fake),true);assert.equal(writes,1);
+ assert.ok(state.doc.firstChild!.firstChild!.marks.some(mark=>mark.eq(strong)));
+ assert.equal(state.doc.firstChild!.child(1).type.name,"hardBreak");
+ assert.equal(state.doc.firstChild!.child(1).marks.length,0);
+ assert.ok(state.doc.firstChild!.lastChild!.marks.some(mark=>mark.type.name==="waveTape"));
+ assert.equal(hideSelectedTape(fake),true);assert.equal(writes,1);
+ assert.equal(undo(state,tr=>{state=state.apply(tr);}),true);assert.ok(state.doc.eq(doc));
+}

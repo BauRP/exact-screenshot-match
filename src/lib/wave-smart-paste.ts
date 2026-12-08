@@ -116,12 +116,12 @@ export function safeClipboardBold(value:string):boolean{
  * styles and other forbidden elements must not determine dir=auto. */
 export function clipboardVisibleText(element:HTMLElement):string{
  if(element.hasAttribute("data-wave-tape")||forbidden.has(element.tagName)||
-    ["PICTURE","SOURCE"].includes(element.tagName)||
+    ["PICTURE","SOURCE","BDI"].includes(element.tagName)||
     (element.tagName==="DIV"&&element.hasAttribute("data-wave-page-break")))return "";
  // Exclude discarded media children and concealed sections from the
  // first visible letter, without altering their original DOM or contents.
  // A folded root still resolves its OWN text direction for reopening.
- const removed=Array.from(forbidden).join(",")+",DIV[data-wave-page-break],PICTURE,SOURCE,SECTION[data-wave-fold][data-collapsed='true']";
+ const removed=Array.from(forbidden).join(",")+",DIV[data-wave-page-break],PICTURE,SOURCE,SECTION[data-wave-fold][data-collapsed='true'],[hidden],BDI,[dir]";
  if(!element.querySelector("[data-wave-tape],"+removed))return element.textContent||"";
  const copy=element.cloneNode(true) as HTMLElement;
  copy.querySelectorAll("[data-wave-tape]").forEach(node=>node.remove());

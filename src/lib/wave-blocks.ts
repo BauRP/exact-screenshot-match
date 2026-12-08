@@ -264,14 +264,26 @@ export function hideSelectedTape(editor:Editor):boolean{
    if(node.type.name==="waveFold"&&node.attrs.collapsed===true)return false;
   }
  }
- let valid=true,hasText=false;
- state.doc.nodesBetween(selection.from,selection.to,(node,_pos,parent)=>{
+ let valid=true;
+ const spans:{from:number;to:number}[]=[];
+ state.doc.nodesBetween(selection.from,selection.to,(node,pos,parent)=>{
+  if(!valid)return false;
   if(node.type.name==="waveFold"&&node.attrs.collapsed===true){valid=false;return false;}
   if(node.isTextblock&&(node.type.spec.code||!node.type.allowsMarkType(type))){valid=false;return false;}
-  if(node.isText){if(!parent?.type.allowsMarkType(type))valid=false;else hasText=true;}
+  if(node.isText){
+   // Reject incompatible marks rather than losing formatting or masking
+   // only part of the selected answer.
+   if(!parent?.type.allowsMarkType(type)||node.marks.some(mark=>mark.type!==type&&
+      (mark.type.excludes(type)||type.excludes(mark.type)))){valid=false;return false;}
+   const from=Math.max(pos,selection.from),to=Math.min(pos+node.nodeSize,selection.to);
+   if(from<to)spans.push({from,to});
+  }else if(node.isInline&&node.isAtom&&node.type.name!=="hardBreak"){
+   valid=false;return false;
+  }
  });
- if(!valid||!hasText)return false;
- const tr=closeHistory(state.tr).addMark(selection.from,selection.to,type.create());
- if(tr.docChanged)editor.view.dispatch(tr.scrollIntoView());
+ if(!valid||!spans.length)return false;
+ const tr=closeHistory(state.tr);
+ for(const span of spans)tr.addMark(span.from,span.to,type.create());
+ if(tr.docChanged&&!tr.doc.eq(state.doc))editor.view.dispatch(tr.scrollIntoView());
  return true;
 }

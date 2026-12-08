@@ -190,3 +190,14 @@ assert.ok(paste.includes('["UL","OL","LI","TABLE","THEAD","TBODY","TFOOT","TR","
  ])assert.equal(safeClipboardColor(input),expected,input);
  for(const input of ["rgb(10%,20%,30%)","rgb(20%,102,60%)","rgb(20% 40% 60% / 99%)","rgb(10.1 20 30)","rgb(20%\u00a040% 60%)","rgb(101% 0% 0%)"])
   assert.equal(safeClipboardColor(input),"",input);
+
+{
+ let removed=false;
+ const imported={tagName:"DIV",hasAttribute:()=>false,textContent:"English שלום",
+  querySelector:()=>({}),
+  cloneNode:()=>({querySelectorAll:(selector:string)=>selector.includes("[hidden]")&&selector.includes("BDI")&&selector.includes("[dir]")?[{remove:()=>{removed=true;}}]:[],
+   get textContent(){return removed?"שלום":"English שלום";}})
+ } as unknown as HTMLElement;
+ assert.equal(clipboardDirection("auto","",null,clipboardVisibleText(imported)),"rtl");
+ assert.equal(imported.textContent,"English שלום");
+}
