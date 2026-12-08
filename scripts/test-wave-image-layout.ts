@@ -17,3 +17,13 @@ assert.ok(image.includes('width:annotating?"100%":shownWidth+"px"'));
 assert.ok(image.includes('surfaceStyle={{width:shownWidth+"px",maxWidth:"100%"'));
 assert.ok(sharedInkCanvas.includes('style={surfaceStyle}'));
 assert.ok(sharedInkCanvas.indexOf('style={surfaceStyle}')<sharedInkCanvas.indexOf('aria-label="Инструменты рисунка"'));
+
+for(const align of ["left","center","right"] as const){
+ const grow=align==="right"?"ArrowLeft":"ArrowRight",shrink=align==="right"?"ArrowRight":"ArrowLeft";
+ assert.equal(imageWidthForKey(323,grow,align,323,true),324);
+ assert.equal(imageWidthForKey(323,shrink,align,323,true),322);
+ assert.equal(imageWidthForKey(720,grow,align,300,true),720);
+ assert.equal(imageWidthForKey(720,shrink,align,300,true),299);
+ assert.equal(imageWidthForKey(120,shrink,align,120,true),120);
+}
+assert.ok(image.includes("getBoundingClientRect().width,e.shiftKey)"));

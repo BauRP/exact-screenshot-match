@@ -26,13 +26,19 @@ export function imageWidthForDrag(width:number,startX:number,currentX:number,ali
 }
 
 /** Keyboard movement follows the same physical handle and visible width as drag. */
-export function imageWidthForKey(width:number,key:string,align:"left"|"center"|"right",renderedWidth?:number):number{
+export function imageWidthForKey(width:number,key:string,align:"left"|"center"|"right",renderedWidth?:number,fine=false):number{
  const base=imageWidthForDrag(width,0,0,align,renderedWidth);
  if(key==="Home")return 120;
  if(key==="End")return 720;
  if(key!=="ArrowLeft"&&key!=="ArrowRight")return base;
  // Centered handles move half as far to produce the same 20px width step.
  const direction=key==="ArrowLeft"?-1:1;
+ if(fine){
+  const change=direction*(align==="right"?-1:1);
+  const constrained=typeof renderedWidth==="number"&&Number.isFinite(renderedWidth)&&renderedWidth>=120&&renderedWidth<base-1;
+  if(constrained&&change>0)return base;
+  return Math.max(120,Math.min(720,Math.round((constrained?renderedWidth:base)+change)));
+ }
  return imageWidthForDrag(base,0,direction*(align==="center"?10:20),align,renderedWidth);
 }
 

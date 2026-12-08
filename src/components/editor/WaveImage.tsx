@@ -67,7 +67,7 @@ function ImageView({node,deleteNode,editor,getPos}:NodeViewProps){
       surfaceClassName="relative aspect-auto w-full overflow-hidden rounded-xl" surfaceStyle={{width:shownWidth+"px",maxWidth:"100%",marginLeft:align==="left"?0:"auto",marginRight:align==="right"?0:"auto"}} surface={<>
       <img src={src} alt={String(node.attrs.alt||"Фото в заметке")} draggable={false} className="block h-auto w-full"
         onError={()=>{setError(true);setSrc("");}} />
-      {editor.isEditable&&!annotating&&<div role="button" tabIndex={0} aria-label="Изменить размер фото перетаскиванием"
+      {editor.isEditable&&!annotating&&<div role="button" tabIndex={0} aria-label="Изменить размер фото перетаскиванием" title="Стрелки: размер, Shift + стрелки: 1 пиксель, Home/End: минимум/максимум"
         className={"absolute bottom-1 z-10 h-7 w-7 touch-none rounded border-2 border-white bg-primary/80 shadow "+(align==="right"?"left-1":"right-1")}
         onPointerDown={e=>{
           if(resizeStart.current||sliderGesture.current||!editor.isEditable||editor.isDestroyed||!e.isPrimary||
@@ -111,7 +111,7 @@ function ImageView({node,deleteNode,editor,getPos}:NodeViewProps){
           if(!editor.isEditable||editor.isDestroyed||annotating||resizeStart.current||sliderGesture.current||e.nativeEvent.isComposing||e.keyCode===229)return;
           if(!["ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;
           e.preventDefault();e.stopPropagation();
-          const next=imageWidthForKey(width,e.key,align,e.currentTarget.parentElement?.getBoundingClientRect().width);
+          const next=imageWidthForKey(width,e.key,align,e.currentTarget.parentElement?.getBoundingClientRect().width,e.shiftKey);
           if(next!==width)commitPhoto({width:next});
         }}/>
       }

@@ -106,15 +106,19 @@ export function editSelectedNoteLink(editor:Editor,target:NoteLinkSelection,valu
  // Edit only the spans whose address actually changes. In mixed
  // selections, existing equivalent links retain their own attributes.
  const edits:{from:number;to:number}[]=[];
- state.doc.nodesBetween(target.from,target.to,(node,pos)=>{
+ let compatible=true;
+ state.doc.nodesBetween(target.from,target.to,(node,pos,parent)=>{
   if(!node.isText)return;
   const mark=node.marks.find(item=>item.type===type);
   if(href?(!mark||normalizedSafeNoteLink(String(mark.attrs.href??""))!==href):Boolean(mark)){
+   // A link that excludes another mark can silently remove formatting.
+   // Reject the whole edit before touching any text, not just one span.
+   if(href&&(!parent?.type.allowsMarkType(type)||node.marks.some(item=>item.type!==type&&(item.type.excludes(type)||type.excludes(item.type))))){compatible=false;return;}
    const from=Math.max(pos,target.from),to=Math.min(pos+node.nodeSize,target.to);
    if(from<to)edits.push({from,to});
   }
  });
- if(!edits.length)return false;
+ if(!compatible||!edits.length)return false;
  const tr=closeHistory(state.tr);
  for(const edit of edits){
   tr.removeMark(edit.from,edit.to,type);

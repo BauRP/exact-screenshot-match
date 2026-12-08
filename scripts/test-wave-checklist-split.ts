@@ -371,3 +371,16 @@ import {insertEmptyListItems} from "../src/lib/wave-checklist-actions";
   assert.ok(state.doc.eq(doc));
  }
 }
+
+import {continueSelectedChecklistRows} from "../src/lib/wave-checklist-actions";
+{
+ const original=schema.nodes.doc.create(null,[schema.nodes.waveChecklistItem.create({done:true,shape:"circle"},schema.text("one"))]);
+ for(const action of [continueSelectedChecklistItem,insertUncheckedChecklistBefore,insertUncheckedChecklistAfter,(ed:any)=>insertUncheckedChecklistRowsBefore(ed,2),(ed:any)=>insertUncheckedChecklistRowsAfter(ed,2),continueSelectedChecklistRows]){
+  let st=EditorState.create({schema,doc:original,selection:TextSelection.create(original,4),plugins:[history()]});
+  st=st.apply(st.tr.insertText("!",4));const typed=st.doc;
+  const fake={isEditable:true,isDestroyed:false,get state(){return st;},view:{composing:false,dispatch(tr:any){st=st.apply(tr);}}} as any;
+  assert.ok(action(fake));
+  assert.equal(undo(st,tr=>{st=st.apply(tr);}),true);assert.ok(st.doc.eq(typed));
+  assert.equal(undo(st,tr=>{st=st.apply(tr);}),true);assert.ok(st.doc.eq(original));
+ }
+}

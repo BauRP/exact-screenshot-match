@@ -142,7 +142,7 @@ export function continueSelectedChecklistItem(editor:Editor):boolean{
  if(editor.view.composing||continuationInsideCollapsedFold(state)||$from.parent.type.name!=="waveChecklistItem"||
     $to.parent.type.name!=="waveChecklistItem"||
     $from.before()!==$to.before())return false;
- const tr=state.tr;
+ const tr=closeHistory(state.tr);
  if(from!==to)tr.delete(from,to);
  const pos=from,$pos=tr.doc.resolve(pos);
  const parent=$pos.parent;
@@ -202,7 +202,7 @@ export function insertUncheckedChecklistAfter(editor:Editor):boolean{
  const at=$from.after(),$at=state.doc.resolve(at);
  if(!$at.parent.canReplaceWith($at.index(),$at.index(),row.type))return false;
  const next=row.type.create({...row.attrs,done:false});
- const tr=state.tr.insert(at,next);
+ const tr=closeHistory(state.tr).insert(at,next);
  tr.setSelection(TextSelection.create(tr.doc,at+1));
  keepTaskTypingMarks(state,tr);
  editor.view.dispatch(tr.scrollIntoView());
@@ -217,7 +217,7 @@ export function insertUncheckedChecklistBefore(editor:Editor):boolean{
  if(editor.view.composing||continuationInsideCollapsedFold(state)||row.type.name!=="waveChecklistItem")return false;
  const at=$from.before(),$at=state.doc.resolve(at);
  if(!$at.parent.canReplaceWith($at.index(),$at.index(),row.type))return false;
- const tr=state.tr.insert(at,row.type.create({...row.attrs,done:false}));
+ const tr=closeHistory(state.tr).insert(at,row.type.create({...row.attrs,done:false}));
  tr.setSelection(TextSelection.create(tr.doc,at+1));
  keepTaskTypingMarks(state,tr);
  view.dispatch(tr.scrollIntoView());
@@ -234,7 +234,7 @@ export function insertUncheckedChecklistRowsAfter(editor:Editor,count:number):bo
  const at=$from.after(),$at=state.doc.resolve(at);
  const nodes=Fragment.fromArray(Array.from({length:count},()=>row.type.create({...row.attrs,done:false})));
  if(!$at.parent.canReplace($at.index(),$at.index(),nodes))return false;
- const tr=state.tr.insert(at,nodes);
+ const tr=closeHistory(state.tr).insert(at,nodes);
  if(!tr.doc.type.validContent(tr.doc.content))return false;
  tr.setSelection(TextSelection.create(tr.doc,at+1));
  keepTaskTypingMarks(state,tr);
@@ -252,7 +252,7 @@ export function insertUncheckedChecklistRowsBefore(editor:Editor,count:number):b
  const at=$from.before(),$at=state.doc.resolve(at);
  const rows=Fragment.fromArray(Array.from({length:count},()=>row.type.create({...row.attrs,done:false})));
  if(!$at.parent.canReplace($at.index(),$at.index(),rows))return false;
- const tr=state.tr.insert(at,rows);
+ const tr=closeHistory(state.tr).insert(at,rows);
  if(!tr.doc.type.validContent(tr.doc.content))return false;
  tr.setSelection(TextSelection.create(tr.doc,at+1));
  keepTaskTypingMarks(state,tr);
@@ -267,7 +267,7 @@ export function continueSelectedChecklistRows(editor:Editor):number{
  if(!editor.isEditable||editor.isDestroyed||editor.view.composing||continuationInsideCollapsedFold(editor.state))return 0;
  const rows=selectedChecklistRows(editor);
  if(!rows.length||rows.length>100)return 0;
- let tr=editor.state.tr;
+ let tr=closeHistory(editor.state.tr);
  for(let i=rows.length-1;i>=0;i--){
   const {pos,node}=rows[i],at=pos+node.nodeSize;
   const $at=tr.doc.resolve(at);

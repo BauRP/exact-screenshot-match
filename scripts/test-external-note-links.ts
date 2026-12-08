@@ -165,3 +165,14 @@ assert.ok(editor.includes("savedNoteLinkForOpen(editor,linkTarget)"));
   assert.equal(para.lastChild!.marks.length,0);
   assert.equal(state.doc.textContent,doc.textContent);
  }
+
+{
+ const schema=new Schema({nodes:{doc:{content:"paragraph+"},paragraph:{content:"text*"},text:{}},marks:{link:{attrs:{href:{}}},exclusive:{excludes:"link"}}});
+ const doc=schema.nodes.doc.create(null,schema.nodes.paragraph.create(null,[schema.text("one"),schema.text("two",[schema.marks.exclusive.create()])]));
+ let st=EditorState.create({schema,doc,selection:TextSelection.create(doc,1,7)});
+ let writes=0;
+ const fake={isEditable:true,isDestroyed:false,get state(){return st;},view:{composing:false,dispatch(tr:any){writes++;st=st.apply(tr);}}} as any;
+ const target=captureNoteLinkSelection(fake)!;
+ assert.ok(target);assert.equal(editSelectedNoteLink(fake,target,"https://example.org/"),false);
+ assert.equal(writes,0);assert.equal(st.doc,doc);
+}
