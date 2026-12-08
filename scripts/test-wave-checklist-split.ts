@@ -351,3 +351,23 @@ import {continueSelectedListItem} from "../src/lib/wave-checklist-actions";
  assert.equal(continueSelectedListItem(fake),false);
  assert.equal(st.doc,doc);
 }
+
+import {history,undo} from "@tiptap/pm/history";
+import {insertEmptyListItems} from "../src/lib/wave-checklist-actions";
+{
+ const schema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},orderedList:{group:"block",content:"listItem+",attrs:{start:{default:1}}},listItem:{content:"paragraph block*"},text:{}}});
+ const p=schema.nodes.paragraph.create(null,schema.text("one"));
+ const doc=schema.nodes.doc.create(null,schema.nodes.orderedList.create({start:7},schema.nodes.listItem.create(null,p)));
+ for(const action of [continueSelectedListItem,(ed:any)=>insertEmptyListItems(ed,3,"after")]){
+  let state=EditorState.create({schema,doc,selection:TextSelection.create(doc,6),plugins:[history()]});
+  state=state.apply(state.tr.insertText("!",6));
+  const typed=state.doc;
+  const fake={isEditable:true,isDestroyed:false,get state(){return state;},view:{composing:false,dispatch(tr:any){state=state.apply(tr);}}} as any;
+  assert.equal(action(fake),true);
+  assert.equal(state.doc.firstChild!.attrs.start,7);
+  assert.equal(undo(state,tr=>{state=state.apply(tr);}),true);
+  assert.ok(state.doc.eq(typed));
+  assert.equal(undo(state,tr=>{state=state.apply(tr);}),true);
+  assert.ok(state.doc.eq(doc));
+ }
+}

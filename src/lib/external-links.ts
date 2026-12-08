@@ -103,15 +103,23 @@ export function editSelectedNoteLink(editor:Editor,target:NoteLinkSelection,valu
  if(value!==""&&!href)return false;
  // A normalized-equivalent address is a no-op. Do not rewrite the
  // existing link's attributes (target, rel, class, etc.) or add Undo.
- let unchanged=true;
- state.doc.nodesBetween(target.from,target.to,node=>{
+ // Edit only the spans whose address actually changes. In mixed
+ // selections, existing equivalent links retain their own attributes.
+ const edits:{from:number;to:number}[]=[];
+ state.doc.nodesBetween(target.from,target.to,(node,pos)=>{
   if(!node.isText)return;
   const mark=node.marks.find(item=>item.type===type);
-  if(href?(!mark||normalizedSafeNoteLink(String(mark.attrs.href??""))!==href):Boolean(mark))unchanged=false;
+  if(href?(!mark||normalizedSafeNoteLink(String(mark.attrs.href??""))!==href):Boolean(mark)){
+   const from=Math.max(pos,target.from),to=Math.min(pos+node.nodeSize,target.to);
+   if(from<to)edits.push({from,to});
+  }
  });
- if(unchanged)return false;
- const tr=closeHistory(state.tr).removeMark(target.from,target.to,type);
- if(href)tr.addMark(target.from,target.to,type.create({href}));
+ if(!edits.length)return false;
+ const tr=closeHistory(state.tr);
+ for(const edit of edits){
+  tr.removeMark(edit.from,edit.to,type);
+  if(href)tr.addMark(edit.from,edit.to,type.create({href}));
+ }
  if(!tr.docChanged||tr.doc.eq(state.doc))return false;
  tr.setMeta("preventAutolink",true);
  view.dispatch(tr);

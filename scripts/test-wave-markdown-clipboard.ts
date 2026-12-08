@@ -146,3 +146,12 @@ assert.equal(safeMarkdownInline(String.raw`\[label\]`),"[label]");
 assert.equal(safeMarkdownInline("![photo](https://example.org/a.png)"),"![photo](https://example.org/a.png)");
 assert.equal(safeMarkdownInline("[page](https://example.org/wiki/Title_(name))"),'<a href="https://example.org/wiki/Title_(name)">page</a>');
 assert.equal(safeMarkdownInline("[unsafe](https://user:pass@example.org/a_(b))"),"[unsafe](https://user:pass@example.org/a_(b))");
+
+ // Quoted lists, task flags, nested lists and literal fenced code remain
+ // editable inside the original quote/callout instead of flattening.
+ assert.equal(structuredMarkdownClipboardHtml("> [!TIP]\n> 7. **First**\n> 8. Next"),'<aside data-wave-callout="true" data-kind="tip"><ol start="7"><li><p><strong>First</strong></p></li><li><p>Next</p></li></ol></aside>');
+ assert.equal(structuredMarkdownClipboardHtml("> - Parent\n>   - Child\n> - Last"),"<blockquote><ul><li><p>Parent</p><ul><li><p>Child</p></li></ul></li><li><p>Last</p></li></ul></blockquote>");
+ assert.equal(structuredMarkdownClipboardHtml("> - [x] Done\n> ☐ שלום"),'<blockquote><div data-type="wave-check-item" data-done="true" data-shape="square">Done</div><div data-type="wave-check-item" data-done="false" data-shape="square" dir="rtl">שלום</div></blockquote>');
+ assert.equal(structuredMarkdownClipboardHtml("> ~~~\n> - literal <tag>\n> ~~~"),"<blockquote><pre><code>- literal &lt;tag&gt;</code></pre></blockquote>");
+ assert.equal(structuredMarkdownClipboardHtml("> 7. First\n> 9. Next"),"");
+ assert.equal(structuredMarkdownClipboardHtml("> ~~~\n> unclosed"),"");

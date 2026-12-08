@@ -146,3 +146,22 @@ assert.ok(editor.includes("savedNoteLinkForOpen(editor,linkTarget)"));
  view.composing=false;assert.equal(editSelectedNoteLink(fake,target,"https://example.org/next"),true);
  assert.equal(state.doc.textContent,"onetwo");assert.ok(state.doc.firstChild!.lastChild!.marks.some(mark=>mark.type.name==="strong"));
 }
+
+ // Applying a mixed range does not reset an already equivalent link's
+ // attributes, unrelated formatting or the unselected suffix.
+ {
+  const schema=new Schema({nodes:{doc:{content:"paragraph+"},paragraph:{content:"text*"},text:{}},marks:{link:{attrs:{href:{},target:{default:"_blank"},rel:{default:"noopener noreferrer"}}},strong:{}}});
+  const link=schema.marks.link.create({href:"https://example.org",target:"_self",rel:"nofollow"});
+  const strong=schema.marks.strong.create();
+  const doc=schema.nodes.doc.create(null,schema.nodes.paragraph.create(null,[schema.text("one",[link]),schema.text("two",[strong]),schema.text(" end")]));
+  let state=EditorState.create({schema,doc,selection:TextSelection.create(doc,1,7)});
+  const fake={isEditable:true,isDestroyed:false,get state(){return state;},view:{composing:false,dispatch(tr:any){state=state.apply(tr);}}} as any;
+  const target=captureNoteLinkSelection(fake)!;
+  assert.equal(editSelectedNoteLink(fake,target,"https://example.org/"),true);
+  const para=state.doc.firstChild!;
+  assert.ok(para.child(0).marks[0].eq(link));
+  assert.ok(para.child(1).marks.some(mark=>mark.eq(strong)));
+  assert.equal(para.child(1).marks.find(mark=>mark.type.name==="link")?.attrs.href,"https://example.org/");
+  assert.equal(para.lastChild!.marks.length,0);
+  assert.equal(state.doc.textContent,doc.textContent);
+ }

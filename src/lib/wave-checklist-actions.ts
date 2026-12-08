@@ -442,6 +442,9 @@ export function continueSelectedListItem(editor:Editor):boolean{
  if(empty&&item.childCount!==1)return false;
  const command=empty?liftListItem(item.type):splitListItem(item.type);
  return command(state,tr=>{
+  // Continuing/exiting a list is an explicit structural edit; Undo
+  // returns to the text immediately before the action, not before typing.
+  closeHistory(tr);
   const next=tr.selection.$from;
   if(next.parent.type===paragraph.type&&next.depth>0){
    if(!next.parent.hasMarkup(paragraph.type,paragraph.attrs,paragraph.marks))
@@ -470,7 +473,7 @@ export function insertEmptyListItems(editor:Editor,count:number,side:"before"|"a
  const children=Fragment.fromArray(Array.from({length:count},()=>item.type.create(item.attrs,empty)));
  if(!list.canReplace(index,index,children))return false;
  const pos=side==="before"?$from.before(itemDepth):$from.after(itemDepth);
- const tr=state.tr.insert(pos,children);
+ const tr=closeHistory(state.tr).insert(pos,children);
  tr.setSelection(TextSelection.create(tr.doc,pos+2));
  keepTaskTypingMarks(state,tr);
  editor.view.dispatch(tr.scrollIntoView());

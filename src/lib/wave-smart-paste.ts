@@ -236,7 +236,7 @@ export function safeBrowserClipboardHtml(html:string):string{
  * items into separate top-level items or renumber explicitly numbered rows.
  * Only explicit two-space steps are accepted; ambiguous indentation falls back
  * to the user's original plain text without silently changing its meaning. */
-function nestedPlainClipboardHtml(lines:readonly string[],renderInline?:(text:string)=>string):string {
+function nestedPlainClipboardHtml(lines:readonly string[],renderInline?:(text:string)=>string,allowFlat=false):string {
  type Item={depth:number;kind:"ul"|"ol";number:number;text:string};
  const items:Item[]=[];
  const marker=/^( *)([-+*•–]|\d{1,5}[.)]) +(.+)$/;
@@ -253,7 +253,7 @@ function nestedPlainClipboardHtml(lines:readonly string[],renderInline?:(text:st
   if(!text)return "";
   items.push({depth,kind,number,text});
  }
- if(items[0]?.depth!==0||!items.some(item=>item.depth>0))return "";
+ if(items[0]?.depth!==0||(!allowFlat&&!items.some(item=>item.depth>0)))return "";
  const escape=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;")
   .replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
  const stack:{kind:"ul"|"ol";next:number}[]=[];
@@ -399,7 +399,37 @@ function renderQuotedRows(rows:readonly string[],depth=1):string|null{
    const inner=renderQuotedRows(children,depth+1);
    if(inner===null)return null;
    content+=inner;
-  }else content+="<p"+clipboardRtlAttribute(row)+">"+safeMarkdownInline(row)+"</p>";
+  }else{
+   // A copied quote/callout can contain real editable task rows, lists
+   // and fenced code. Never reinterpret markers within a fenced block.
+   const opening=/^ {0,3}(\x60{3,12}|~{3,12})[ \t]*[\w-]{0,20}[ \t]*$/.exec(row);
+   if(opening){
+    const code:string[]=[];
+    let closed=false;
+    for(i++;i<rows.length;i++){
+     const ending=/^ {0,3}(\x60{3,}|~{3,})[ \t]*$/.exec(rows[i]);
+     if(ending&&ending[1][0]===opening[1][0]&&ending[1].length>=opening[1].length){closed=true;break;}
+     code.push(rows[i]);
+    }
+    if(!closed)return null;
+    content+="<pre><code>"+code.join("\n").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")+"</code></pre>";
+    continue;
+   }
+   const glyph=glyphChecklistRow(row);
+   const task=/^ {0,3}[-+*•–][ \t]+\[([ xX])\][ \t]+(.+)$/.exec(row);
+   if(glyph){content+=renderGlyphChecklist(glyph);continue;}
+   if(task&&task[2].trim()){content+=renderGlyphChecklist({done:task[1].toLowerCase()==="x",text:task[2].trim()});continue;}
+   if(/^ {0,3}(?:[☐☑☒]|[-+*•–][ \t]+\[[ xX]\])[ \t]*$/.test(row))return null;
+   const listRow=/^ *(?:[-+*•–]|\d{1,5}[.)]) +.+$/;
+   if(listRow.test(row)){
+    const items=[row];
+    while(i+1<rows.length&&listRow.test(rows[i+1])&&!/^ *[-+*•–] +\[[ xX]\] +/.test(rows[i+1]))items.push(rows[++i]);
+    const list=nestedPlainClipboardHtml(items,safeMarkdownInline,true);
+    if(!list)return null;
+    content+=list;continue;
+   }
+   content+="<p"+clipboardRtlAttribute(row)+">"+safeMarkdownInline(row)+"</p>";
+  }
  }
  return callout?'<aside data-wave-callout="true" data-kind="'+kinds[marker![1].toUpperCase()]+'">'+content+"</aside>":
   "<blockquote>"+content+"</blockquote>";
