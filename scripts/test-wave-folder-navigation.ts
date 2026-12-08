@@ -263,3 +263,14 @@ assert.deepEqual(folderParentPickerRows(folders,"a","b","missing").map(row=>row.
   assert.deepEqual(folderParentPickerRows(folders,"a","c","Все / Личное / Идеи").map(row=>row.folder.id),["all","c","d"]);
   assert.deepEqual([...collapsed],["work","a"]);
  }
+
+ // Complete copied paths resolve the correct branch even if another branch
+ // contains identical words in reverse order or in a longer folder name.
+ {
+  const additional:Folder[]=[...folders,{id:"reverse",name:"Android"},{id:"reverseChild",name:"Проекты",parentId:"reverse"},{id:"reverseLeaf",name:"Работа",parentId:"reverseChild"},{id:"long",name:"Android backup",parentId:"a"}];
+  const collapsed=new Set(["a","reverse"]);
+  assert.deepEqual(folderNavigationRows(additional,collapsed,"Все / Работа / Проекты / Android").map(row=>row.folder.id),["all","work","a","b"]);
+  assert.deepEqual(folderNavigationRows(additional,collapsed,"Android / Проекты / Работа").map(row=>row.folder.id),["all","reverse","reverseChild","reverseLeaf"]);
+  assert.ok(folderNavigationRows(additional,collapsed,"Android").some(row=>row.folder.id==="long"));
+  assert.deepEqual([...collapsed],["a","reverse"]);
+ }

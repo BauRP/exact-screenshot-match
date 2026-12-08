@@ -1484,7 +1484,10 @@ function EditorPage() {
                 aria-pressed={paperMood===mood.id} onClick={()=>handlePaperMood(mood.id)}
                 className={`flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-secondary ${paperMood===mood.id?"text-primary":""}`}>
                 <span className="h-6 w-6 shrink-0 rounded-md border border-border" style={{backgroundColor:opaquePaperPreview(paperMoodBackground(mood.id,paperMood==="solid"?canvasBg:solidBackgroundRef.current),paperBackdrop),...paperAppearance(mood.id,paperRule,paperMoodBackground(mood.id,paperMood==="solid"?canvasBg:solidBackgroundRef.current),paperBackdrop)}}/>
-                {mood.name}
+                <span className="min-w-0">{mood.name}
+                  {(paperTextContrast(previewInk,mood.id,paperRule,paperMoodBackground(mood.id,paperMood==="solid"?canvasBg:solidBackgroundRef.current),paperBackdrop)??4.5)<4.5&&
+                    <span className="block text-[10px] text-muted-foreground">Низкий контраст текста</span>}
+                </span>
               </button>)}
             </PopoverContent>
           </Popover>}
@@ -1506,7 +1509,10 @@ function EditorPage() {
                 className={`flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-secondary ${paperRule===rule.id?"text-primary":""}`}>
                 <span aria-hidden="true" className="h-10 w-12 shrink-0 rounded-md border border-border"
                   style={{backgroundColor:opaquePaperPreview(canvasBg,paperBackdrop),...paperAppearance(paperMood,rule.id,canvasBg,paperBackdrop)}}/>
-                <span className="min-w-0">{rule.name}<span className="block text-[10px] text-muted-foreground">{paperRuleDescription(rule.id)}</span></span>
+                <span className="min-w-0">{rule.name}<span className="block text-[10px] text-muted-foreground">{paperRuleDescription(rule.id)}</span>
+                  {(paperTextContrast(previewInk,paperMood,rule.id,canvasBg,paperBackdrop)??4.5)<4.5&&
+                    <span className="block text-[10px] text-muted-foreground">Низкий контраст текста</span>}
+                </span>
               </button>)}
               </div>
             </PopoverContent>

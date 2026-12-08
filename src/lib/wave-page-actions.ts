@@ -1093,7 +1093,8 @@ function splitOversizedTopLevelWaveContainer(editor:Editor,automatic=false):bool
  }
  const limit=sheetTop+height;
  if(rect.bottom<=limit||rect.top>=limit)return false;
- let cut=0,items=0,invalid=false,overflow=false,lastTop=-Infinity,lastBottom=-Infinity;
+ const measured:{bottom:number;end:number;items:number}[]=[];
+ let cut=0,items=0,invalid=false,lastTop=-Infinity,lastBottom=-Infinity;
  container.forEach((child,offset,index)=>{
   if(child.type.name==="wavePageBreak"||((kind==="orderedList"||kind==="bulletList")&&child.type.name!=="listItem")){invalid=true;return;}
   const element=view.nodeDOM(from+1+offset);
@@ -1101,10 +1102,17 @@ function splitOversizedTopLevelWaveContainer(editor:Editor,automatic=false):bool
   const bounds=(element as Element).getBoundingClientRect();
   if(!Number.isFinite(bounds.top)||!Number.isFinite(bounds.bottom)||bounds.top<lastTop||bounds.bottom<bounds.top||bounds.width<=0||bounds.height<=0){invalid=true;return;}
   lastTop=bounds.top;lastBottom=Math.max(lastBottom,bounds.bottom);
-  if(lastBottom>limit)overflow=true;
-  if(!overflow){cut=offset+child.nodeSize;items=index+1;}
+  measured.push({bottom:lastBottom,end:offset+child.nodeSize,items:index+1});
  });
- if(invalid||!cut||items>=container.childCount||editor.state.doc!==doc)return false;
+ if(invalid||measured.length!==container.childCount)return false;
+ // The split duplicates the container's trailing padding/border. Reserve
+ // the measured overhead, not just the last visible child rectangle.
+ const trailing=Math.max(0,rect.bottom-lastBottom);
+ for(const child of measured){
+  if(child.bottom+trailing>limit)break;
+  cut=child.end;items=child.items;
+ }
+ if(!cut||items>=container.childCount||editor.state.doc!==doc)return false;
  const leftContent=container.content.cut(0,cut),rightContent=container.content.cut(cut);
  if(!container.type.validContent(leftContent)||!container.type.validContent(rightContent))return false;
  let rightAttrs=container.attrs;
@@ -1240,7 +1248,12 @@ function refillAutoPageContainer(editor:Editor,right:PageRange,boundary:PMNode,s
  const from=right.bodyStart,container=doc.nodeAt(from),kind=container?.type.name;
  if(!container||!kind||!["orderedList","bulletList","blockquote","waveCallout"].includes(kind)||container.childCount<2||container.childCount>1000)return false;
  if(!Number.isFinite(sheetTop)||!Number.isFinite(height)||height<=0)return false;
- let cut=0,items=0,invalid=false,overflow=false,lastTop=-Infinity,bottom=-Infinity;
+ const wrapper=view.nodeDOM(from);
+ if(!wrapper||wrapper.nodeType!==1)return false;
+ const outer=(wrapper as Element).getBoundingClientRect();
+ if(!Number.isFinite(outer.bottom)||!Number.isFinite(outer.top)||outer.bottom<=outer.top)return false;
+ const measured:{bottom:number;end:number;items:number}[]=[];
+ let cut=0,items=0,invalid=false,lastTop=-Infinity,bottom=-Infinity;
  container.forEach((child,offset,index)=>{
   if(child.type.name==="wavePageBreak"||((kind==="orderedList"||kind==="bulletList")&&child.type.name!=="listItem")){invalid=true;return;}
   const el=view.nodeDOM(from+1+offset);
@@ -1248,10 +1261,15 @@ function refillAutoPageContainer(editor:Editor,right:PageRange,boundary:PMNode,s
   const rect=(el as Element).getBoundingClientRect();
   if(!Number.isFinite(rect.top)||!Number.isFinite(rect.bottom)||rect.top<lastTop||rect.bottom<rect.top||rect.width<=0||rect.height<=0){invalid=true;return;}
   lastTop=rect.top;bottom=Math.max(bottom,rect.bottom);
-  if(bottom>sheetTop+height)overflow=true;
-  if(!overflow){cut=offset+child.nodeSize;items=index+1;}
+  measured.push({bottom,end:offset+child.nodeSize,items:index+1});
  });
- if(invalid||!cut||items>=container.childCount||view.state.doc!==doc)return false;
+ if(invalid||measured.length!==container.childCount)return false;
+ const trailing=Math.max(0,outer.bottom-bottom);
+ for(const child of measured){
+  if(child.bottom+trailing>sheetTop+height)break;
+  cut=child.end;items=child.items;
+ }
+ if(!cut||items>=container.childCount||view.state.doc!==doc)return false;
  const a=container.content.cut(0,cut),b=container.content.cut(cut);
  if(!container.type.validContent(a)||!container.type.validContent(b))return false;
  let attrs=container.attrs;

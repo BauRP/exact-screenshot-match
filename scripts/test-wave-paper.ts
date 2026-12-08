@@ -232,3 +232,7 @@ assert.ok(paperTextContrast("#fff","mist","plain","#000","#fff")!<4.5);
 assert.ok(paperTextContrast("#000","solid","grid","#fff","#fff")!<21);
 assert.equal(layeredPaperInkContrast("#888","#000","#fff",[["rgba(255,255,255,.8)"]]),1);
 assert.equal((e.match(/paperTextContrast\(previewInk,paperMood,paperRule,canvasBg,paperBackdrop\)/g)??[]).length,2);
+
+assert.ok(e.includes("paperTextContrast(previewInk,mood.id,paperRule,paperMoodBackground("));
+assert.ok(e.includes("paperTextContrast(previewInk,paperMood,rule.id,canvasBg,paperBackdrop)"));
+assert.equal((e.match(/Низкий контраст текста/g)??[]).length,2);

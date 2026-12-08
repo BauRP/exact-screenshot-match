@@ -1248,3 +1248,30 @@ assert.equal(measuredParagraphOffset("a \u0301b c",2,n=>n),null);
  assert.equal(measuredParagraphOffset("one\u200btwo",100,n=>n,()=>false),null);
  assert.equal(measuredParagraphOffset("a\u200b\u0301b",100,n=>n),null);
  assert.equal(measuredParagraphOffset("a\u2060b",100,n=>n),null);
+
+ // The second complete item fits on its own, but not with the enclosing
+ // list's measured bottom padding. Keep numbering, cursor and Undo.
+ for(const refilling of [false,true]){
+  const list=containerSchema.nodes.orderedList.create({start:7},[li("first"),li("second"),li("third")]);
+  const original=containerSchema.nodes.doc.create(null,refilling?[cp("intro"),containerSchema.nodes.wavePageBreak.create({autoLayout:true}),list]:[list]);
+  const from=refilling?topLevelPageRanges(original)[1].bodyStart:0;
+  const offset=refilling?100:0;
+  const bounds=new Map<number,{top:number;bottom:number}>();
+  if(refilling)bounds.set(0,{top:0,bottom:80});
+  bounds.set(from,{top:offset,bottom:460});
+  list.forEach((child,pos,index)=>bounds.set(from+1+pos,{top:offset+index*(refilling?85:135),bottom:offset+index*(refilling?85:135)+(refilling?70:125)}));
+  // For refill: last bottom 340, padding 120 would leave first at 290.
+  // For split: last bottom 395, padding 65 leaves second at 325.
+  let caret=0;original.descendants((node,pos)=>{if(node.type.name==="paragraph"&&node.textContent==="third")caret=pos+2;});
+  let st=EditorState.create({schema:containerSchema,doc:original,selection:TextSelection.create(original,caret),plugins:[history()]});
+  const fake={isEditable:true,isDestroyed:false,get state(){return st;},view:{get state(){return st;},composing:false,dom:{clientWidth:210},nodeDOM(pos:number){const rect=bounds.get(pos);return rect?{nodeType:1,getBoundingClientRect:()=>({...rect,width:210,height:rect.bottom-rect.top})}:null;},dispatch(tr:any){st=st.apply(tr);}}} as any;
+  assert.equal(refilling?mergeFittingAutoPage(fake):splitOversizedWaveContainer(fake,true),true);
+  const i=refilling?1:0;
+  assert.equal(st.doc.child(i).childCount,1);
+  assert.equal(st.doc.child(i+2).attrs.start,8);
+  assert.equal(st.doc.child(i+2).childCount,2);
+  assert.equal(st.doc.textContent,original.textContent);
+  assert.equal(st.selection.$from.parent.textContent,"third");
+  assert.equal(undo(st,tr=>{st=st.apply(tr);}),true);
+  assert.ok(st.doc.eq(original));
+ }

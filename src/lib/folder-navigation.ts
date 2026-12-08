@@ -70,9 +70,17 @@ export function folderNavigationRows(
  });
  const show=new Set<string>();
  if(query){
+  // A copied complete breadcrumb is more specific than unordered words.
+  // Prefer exact segment matches when available, while retaining the
+  // established fuzzy search for incomplete paths and ordinary text.
+  const explicitRoot=pathParts.length>1&&normalizeFolderTerm(pathParts[0])===normalizeFolderTerm(rootName);
+  const segments=(explicitRoot?pathParts.slice(1):pathParts).map(normalizeFolderTerm);
+  const exact=pathParts.length>1&&segments.every(Boolean)?new Set(entries.filter(({folder,ancestors})=>
+   folder.id!=="all"&&ancestors.length===segments.length&&ancestors.every((ancestor,index)=>normalizeFolderTerm(ancestor.name)===segments[index])
+  ).map(({folder})=>folder.id)):new Set<string>();
   for(const {folder,ancestors,path} of entries){
    const searchablePath=normalizeFolderTerm(path);
-   if(!terms.length||!terms.every(term=>searchablePath.includes(term)))continue;
+   if(exact.size?!exact.has(folder.id):(!terms.length||!terms.every(term=>searchablePath.includes(term))))continue;
    show.add(folder.id);
    for(const ancestor of ancestors)show.add(ancestor.id);
   }
