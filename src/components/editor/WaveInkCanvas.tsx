@@ -1,6 +1,7 @@
 import {memo,useEffect,useMemo,useRef,useState} from "react";
 import type {PointerEvent as ReactPointerEvent,ReactNode,CSSProperties} from "react";
 import {commonInkStyle,inkPointerPosition,appendInkPoint,arrowInkPoints,ellipseInkPoints,inkStrokeAt,inkStrokeIndicesAlong,parseInk,serializeInk,isValidInkEncoding,prepareInkTransform,prepareInkStyle,prepareInkLayerMove,prepareInkScale,type InkLayerMove,prepareInkGroupTranslation,moveInkGroupAt,prepareInkGroupLayerMove,prepareInkGroupScale,prepareInkGroupDuplicate,prepareInkGroupRemoval,prepareInkGroupStyle,moveInkStrokeAt,translateInkStrokes,duplicateInkStrokeAt,type InkTransform,type InkPoint,type InkStroke} from "@/lib/wave-ink";
+import {invertInkSelection} from "@/lib/wave-ink";
 import {copyWaveInk,pasteWaveInk} from "@/lib/wave-ink-transfer";
 type InkTool="select"|"pen"|"marker"|"line"|"arrow"|"rectangle"|"ellipse"|"eraser";
 
@@ -488,12 +489,22 @@ export function WaveInkCanvas({value,onChange,editable,active=false,surface,surf
        className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40">{selectedGroup!==null?"Дублировать группу":selectedStroke===null?"Повторить штрих":"Дублировать выбранное"}</button>
      {tool==="select"&&strokes.length>0&&<div role="group" aria-label="Выбор нескольких линий" className="flex flex-wrap items-center gap-1">
        <button type="button" aria-pressed={selectedGroup!==null} className="rounded-lg border px-2 py-1 text-xs"
-         onClick={()=>{if(gesture.current!==null)return;setSelectedGroup(selectedGroup===null?(selectedStroke===null?[]:[selectedStroke]):null);setSelectedStroke(null);}}>
+         onClick={()=>{
+          if(gesture.current!==null)return;
+          if(selectedGroup===null){setSelectedGroup(selectedStroke===null?[]:[selectedStroke]);setSelectedStroke(null);}
+          else{setSelectedStroke(selectedGroup.length===1&&selectedGroup[0]<current.current.length?selectedGroup[0]:null);setSelectedGroup(null);}
+         }}>
          {selectedGroup===null?"Выбрать несколько":"Одиночный выбор"}</button>
        {selectedGroup!==null&&<>
          <span aria-live="polite" className="text-xs">Выбрано: {selectedGroup.length}</span>
          <button type="button" className="rounded-lg border px-2 py-1 text-xs" onClick={()=>{if(gesture.current===null)setSelectedGroup(current.current.map((_,i)=>i));}}>Все линии</button>
          <button type="button" className="rounded-lg border px-2 py-1 text-xs" onClick={()=>{if(gesture.current===null)setSelectedGroup([]);}}>Снять выбор</button>
+         <button type="button" aria-label="Инвертировать выбор линий" disabled={!strokes.length}
+           className="rounded-lg border px-2 py-1 text-xs disabled:opacity-40" onClick={()=>{
+            if(gesture.current!==null)return;
+            const next=invertInkSelection(current.current.length,selectedGroup);
+            if(next!==null)setSelectedGroup(next);
+           }}>Инвертировать выбор</button>
          <span className="text-xs text-muted-foreground">Касание — выбор, перетаскивание — движение группы</span>
          {([{move:"back",label:"Группу на задний план",text:"⇤"},{move:"backward",label:"Группу на слой назад",text:"←"},
             {move:"forward",label:"Группу на слой вперёд",text:"→"},{move:"front",label:"Группу на передний план",text:"⇥"}] as const).map(option=>

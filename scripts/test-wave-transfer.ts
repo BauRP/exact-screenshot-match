@@ -22,3 +22,16 @@ assert.ok(home.includes("Отменить импорт"));
 assert.ok(home.includes("operation.isCancelled"));
 assert.ok(body.includes("control?.checkpoint();\n  beforeCommit?.();"));
 assert.ok(body.includes("await cleanupStagedNotes(created);"));
+
+import {filterWaveBundleEntries} from "../src/lib/note-transfer";
+import {returnedNoteCandidates} from "../src/lib/wave-note-conflicts";
+import type {Note} from "../src/lib/notes-store";
+{
+ const notes=[{id:"A",originId:"A"},{id:"B",originId:"A"},{id:"C",originId:"B"},{id:"D",originId:"A",kind:"pdf"},{id:"bad id",originId:"bad id"}].map(n=>({title:"local",body:"",createdAt:1,updatedAt:1,...n})) as Note[];
+ const entries=[{originId:"A",kind:"note"},{originId:"B",kind:"note"},{originId:"A",kind:"pdf"},{originId:"A",kind:"note"},{originId:"bad id",kind:"note"},{originId:"missing",kind:"note"}].map((n,i)=>({title:"Entry "+i,audioCount:0,imageCount:0,...n})) as Parameters<typeof filterWaveBundleEntries>[0];
+ const rows=filterWaveBundleEntries(entries,notes,"","all");
+ assert.deepEqual(rows.map(row=>row.localVersions),entries.map(entry=>returnedNoteCandidates(notes,entry.originId,entry.kind).length));
+ assert.deepEqual(rows.map(row=>row.archiveVersions),[2,1,1,2,1,1]);
+ assert.deepEqual(filterWaveBundleEntries(entries,notes,"","new").map(row=>row.index),[4,5]);
+ assert.deepEqual(filterWaveBundleEntries(entries,notes,"","multiple").map(row=>row.index),[0,1,3]);
+}

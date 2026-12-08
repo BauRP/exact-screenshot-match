@@ -40,3 +40,8 @@ for(const input of ["","#abcd","#12345678","##abc","red","url(x)"])assert.equal(
 assert.ok(h.includes("normalizedCardColor(color)"));
 assert.ok(h.includes('aria-label="Предпросмотр цвета карточки"'));
 assert.ok(h.includes("noteCardColors(normalizedCardColor(customCardColor)!)"));
+
+assert.ok(h.includes("cardColorState===color}"));
+assert.ok(h.includes("normalizedCardColor(customCardColor)===cardColorState"));
+assert.ok(h.includes('if(event.key!=="Enter"||event.nativeEvent.isComposing||event.keyCode===229)return;'));
+assert.ok(h.includes("if(next&&next!==cardColorState&&!copyBusy&&!transferBusy&&selectedNotes.length)applySelectedCardColor(next)"));

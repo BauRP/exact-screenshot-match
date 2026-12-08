@@ -454,3 +454,12 @@ export function inkPointerPosition(x:number,y:number,rect:Pick<DOMRect,"left"|"t
  return [Math.round(Math.min(1,Math.max(0,nx))*1000),
          Math.round(Math.min(1,Math.max(0,ny))*1000)];
 }
+
+/** Invert only the current selection, without writing vector data.
+ * Refuse stale indices rather than selecting unrelated strokes. */
+export function invertInkSelection(count:number,indices:readonly number[]):number[]|null{
+ if(!Number.isSafeInteger(count)||count<0||count>120||indices.length>count)return null;
+ const snapshot=Array.from(indices),selected=new Set(snapshot);
+ if(selected.size!==snapshot.length||snapshot.some(i=>!Number.isSafeInteger(i)||i<0||i>=count))return null;
+ return Array.from({length:count},(_,i)=>i).filter(i=>!selected.has(i));
+}

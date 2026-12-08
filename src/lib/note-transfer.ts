@@ -10,7 +10,6 @@ import {createNote,createNotesBatch,parseStoredNotes,type Note} from "./notes-st
 import {copyTitleWithSuffix} from "./note-copy";
 import {readableText} from "./note-search";
 import {normalizeSearchText} from "./note-search";
-import {returnedNoteCandidates} from "./wave-note-conflicts";
 import {imageIdsInHtml,loadImageFile,saveNewImageFile,deleteImageFile,imageBlobFromBytes} from "./image-files";
 import {rewriteNoteAttachmentIds} from "./note-attachment-refs";
 
@@ -374,11 +373,22 @@ export type WaveBundleFilter="all"|"new"|"existing"|"pdf"|"note"|"media"|"plain"
  * are retained for atomic import. Match lineage and kind, never titles. */
 export function filterWaveBundleEntries(entries:readonly WaveBundleEntry[],notes:readonly Note[],query:string,filter:WaveBundleFilter):{index:number;entry:WaveBundleEntry;existing:boolean;localVersions:number;archiveVersions:number}[]{
  const words=normalizeSearchText(query).slice(0,100).split(/\s+/).filter(Boolean);
- const lineageCounts=new Map<string,number>();
+ const lineageCounts=new Map<string,number>(),localCounts=new Map<string,number>();
  const lineageKey=(entry:WaveBundleEntry)=>entry.kind+":"+entry.originId;
  for(const entry of entries){const key=lineageKey(entry);lineageCounts.set(key,(lineageCounts.get(key)??0)+1);}
+ // Count each local record once per distinct lineage key, including
+ // copies. No candidate sorting or repeated scan per archive entry.
+ for(const note of notes){
+  const kind=note.kind??"note";
+  if(kind!=="note"&&kind!=="pdf")continue;
+  for(const id of new Set([note.id,note.originId])){
+   if(typeof id!=="string"||!/^[\w-]{1,128}$/.test(id))continue;
+   const key=kind+":"+id;
+   if(lineageCounts.has(key))localCounts.set(key,(localCounts.get(key)??0)+1);
+  }
+ }
  return entries.flatMap((entry,index)=>{
-  const localVersions=returnedNoteCandidates(notes,entry.originId,entry.kind).length;
+  const localVersions=localCounts.get(lineageKey(entry))??0;
   const archiveVersions=lineageCounts.get(lineageKey(entry))??1;
   const existing=localVersions>0;
   if(filter==="new"&&existing||filter==="existing"&&!existing||

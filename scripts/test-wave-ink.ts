@@ -158,3 +158,13 @@ import {commitLivePhotoAttributes} from "../src/lib/wave-photo-actions";
  assert.equal(undo(state,apply),true);assert.equal(state.doc.child(1).attrs.strokes,ink2);
  assert.equal(undo(state,apply),true);assert.ok(state.doc.eq(beforeDrawing));
 }
+
+import {invertInkSelection} from "../src/lib/wave-ink";
+assert.deepEqual(invertInkSelection(5,[1,3]),[0,2,4]);
+assert.deepEqual(invertInkSelection(3,[]),[0,1,2]);
+assert.deepEqual(invertInkSelection(3,[0,1,2]),[]);
+assert.deepEqual(invertInkSelection(0,[]),[]);
+for(const indices of [[1,1],[-1],[5],[NaN],Array(1)])assert.equal(invertInkSelection(5,indices),null);
+assert.equal(invertInkSelection(121,[]),null);
+assert.ok(canvas.includes("invertInkSelection(current.current.length,selectedGroup)"));
+assert.ok(canvas.includes("selectedGroup.length===1&&selectedGroup[0]<current.current.length"));

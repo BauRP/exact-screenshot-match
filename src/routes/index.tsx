@@ -1574,7 +1574,7 @@ function Index() {
             {["", "#FDE68A", "#DCE8E1", "#DCE6F3", "#FFE1D7", "#EDE0F7", "#303947", "#293D33", "#3A3046", "#EFE8DF"].map(color=>
               <button type="button" key={color} aria-label={color?"Выбрать цвет "+color:"Вернуть стандартный цвет"}
                 aria-pressed={selectedNotes.length>0&&cardColorState===color}
-                disabled={!selectedNotes.length||copyBusy||transferBusy}
+                disabled={!selectedNotes.length||copyBusy||transferBusy||cardColorState===color}
                 onClick={()=>applySelectedCardColor(color)}
                 className="h-11 rounded-xl border border-border shadow-sm"
                 style={{backgroundColor:color||"#1D222B"}}>{!color&&<span className="text-xs text-white">Сброс</span>}</button>
@@ -1582,8 +1582,14 @@ function Index() {
           </div>
           <div className="flex items-center gap-2">
             <input type="color" aria-label="Свой цвет карточки" value={normalizedCardColor(customCardColor)??"#FDE68A"} onChange={event=>setCustomCardColor(event.target.value)} className="h-10 w-12 shrink-0"/>
-            <input aria-label="Код цвета карточки" title="HEX: #RGB или #RRGGBB" value={customCardColor} maxLength={7} onChange={event=>setCustomCardColor(event.target.value)} className="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-2 text-xs"/>
-            <Button disabled={copyBusy||transferBusy||!selectedNotes.length||!normalizedCardColor(customCardColor)} onClick={()=>applySelectedCardColor(customCardColor.toUpperCase())}>Применить</Button>
+            <input aria-label="Код цвета карточки" title="HEX: #RGB или #RRGGBB" value={customCardColor} maxLength={7} onChange={event=>setCustomCardColor(event.target.value)}
+              onKeyDown={event=>{
+                if(event.key!=="Enter"||event.nativeEvent.isComposing||event.keyCode===229)return;
+                event.preventDefault();
+                const next=normalizedCardColor(customCardColor);
+                if(next&&next!==cardColorState&&!copyBusy&&!transferBusy&&selectedNotes.length)applySelectedCardColor(next);
+              }} className="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-2 text-xs"/>
+            <Button disabled={copyBusy||transferBusy||!selectedNotes.length||!normalizedCardColor(customCardColor)||normalizedCardColor(customCardColor)===cardColorState} onClick={()=>applySelectedCardColor(customCardColor.toUpperCase())}>Применить</Button>
           </div>
           {normalizedCardColor(customCardColor)&&<div aria-label="Предпросмотр цвета карточки" className="rounded-xl border p-3 text-sm" style={{backgroundColor:normalizedCardColor(customCardColor)!,color:noteCardColors(normalizedCardColor(customCardColor)!).ink}}>
             <span className="font-medium">Заголовок заметки</span>
