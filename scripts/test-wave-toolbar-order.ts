@@ -88,3 +88,7 @@ assert.deepEqual(toolbarMatchVisibility(["camera","gallery"],"фото"),{total:
 assert.deepEqual(toolbarMatchVisibility([],"—"),{total:0,visible:0,hidden:0});
 assert.ok(settings.includes("disabled={matchedToolbarVisibility.hidden===0}"));
 assert.ok(settings.includes("disabled={matchedToolbarVisibility.visible===0}"));
+
+assert.ok(toolbarOrderingRows(original,[],"полужирный").some(row=>row.id==="formatting"));
+assert.deepEqual(toolbarMatchVisibility([],"пагинация"),{total:1,visible:1,hidden:0});
+assert.deepEqual(toolbarMatchVisibility(["pageActions"],"pagination"),{total:1,visible:0,hidden:1});

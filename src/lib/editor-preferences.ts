@@ -200,8 +200,8 @@ export function toolbarToolMatches(tool:typeof TOOLBAR_TOOLS[number],query:strin
   paperMood:"фон цвет тема бумага background theme қағаз түсі",
   paperRule:"линейка клетка точки разлиновка поля тетрадь dotted graph paper notebook margins grid lines ruling торкөз сызықтар жиек",
   direction:"rtl ltr арабский иврит персидский урду направление справа налево text direction arabic hebrew persian urdu العربية עברית فارسی اردو мәтін бағыты",
-  formatting:"шрифт размер стиль формат текст зачёркивание выравнивание bold italic underline strikethrough alignment font text formatting text style қаріп пішімдеу туралау",
-  pageActions:"страница лист перенос разрыв разделение page break page actions new page бет парақ жаңа бет",
+  formatting:"шрифт размер стиль формат текст полужирный наклонный зачёркивание выравнивание надстрочный подстрочный bold italic underline strikethrough alignment font text formatting text style қаріп пішімдеу туралау",
+  pageActions:"страница лист перенос разрыв разделение нумерация пагинация page break page actions new page pagination бет парақ жаңа бет",
  };
  const field=norm(tool.label+" "+tool.id+" "+aliases[tool.id]);
  return words.every(word=>field.includes(word));

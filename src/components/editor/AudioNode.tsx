@@ -9,7 +9,7 @@ import { Pause, Play, Trash2 } from "lucide-react";
 import { audioEventMatchesSource,boundedAudioPosition,claimAudioPlayback,ownsAudioPlayback,releaseAudioPlayback,validAudioRate,formatAudioTime,retryAudioPosition,rememberAudioRetry } from "@/lib/wave-audio-position";
 import { loadAudioFile } from "@/lib/audio-files";
 import {shareStoredWaveAudio,storedWaveAudioId} from "@/lib/note-transfer";
-import {audioRestartPosition,remainingAudioSeconds,remainingAudioPlaybackSeconds,AudioSharePreparation} from "@/lib/wave-audio-position";
+import {audioRestartPosition,remainingAudioSeconds,remainingAudioPlaybackSeconds,AudioSharePreparation,audioPositionLabel} from "@/lib/wave-audio-position";
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -150,7 +150,10 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
     document.addEventListener("visibilitychange",pauseHidden);
     // Folding a section hides its content without necessarily unmounting
     // audio nodes. Stop hidden playback after the editor updates the DOM.
-    const afterTransaction=()=>{
+    const afterTransaction=({transaction}:{transaction:{docChanged:boolean}})=>{
+      // Cursor moves and toolbar-only transactions cannot hide an audio
+      // node. Inactive players do not need an animation-frame callback.
+      if(!transaction.docChanged||!player||(player.paused&&!ownsAudioPlayback(player)))return;
       pauseHidden();
       if(pendingVisibilityFrame!==null)cancelAnimationFrame(pendingVisibilityFrame);
       pendingVisibilityFrame=requestAnimationFrame(()=>{pendingVisibilityFrame=null;pauseHidden();});
@@ -342,6 +345,7 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
             <label className="min-w-0 flex-1">Позиция записи
               <input aria-label="Перемотка аудио" type="range" min={0} max={Number.isFinite(duration)&&duration>0?duration:0}
                 step="0.1" value={boundedAudioPosition(progress,duration)??0}
+                aria-valuetext={audioPositionLabel(progress,duration)}
                 disabled={!playbackSrc||!Number.isFinite(duration)||duration<=0}
                 onChange={event=>seekTo(Number(event.target.value))}
                 className="block w-full"/>
@@ -420,6 +424,12 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
             const time=media.currentTime;
             if(Number.isFinite(time)&&time>=0)setProgress(time);
           }}
+          onSeeked={event=>{
+            const media=event.currentTarget;
+            if(!audioEventMatchesSource(media,playbackSrc)||retryPosition.current?.src===src)return;
+            const at=boundedAudioPosition(media.currentTime,media.duration);
+            if(at!==null)setProgress(at);
+          }}
           onPlay={event => {
             if(!audioEventMatchesSource(event.currentTarget,playbackSrc))return;
             if(!ownsAudioPlayback(event.currentTarget)||document.hidden||event.currentTarget.closest('[data-collapsed="true"]')){releaseAudioPlayback(event.currentTarget);event.currentTarget.pause();return;}
@@ -427,7 +437,7 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
             startVisualizer();
           }}
           onPause={event => {
-            if(!event.currentTarget.paused)return;
+            if(!event.currentTarget.paused||!audioEventMatchesSource(event.currentTarget,playbackSrc,true))return;
             releaseAudioPlayback(event.currentTarget);
             setPlaying(false);
             stopVisualizer();

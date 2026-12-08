@@ -130,3 +130,12 @@ for(const rate of [0,NaN,Infinity,3])assert.equal(remainingAudioPlaybackSeconds(
 assert.equal(remainingAudioPlaybackSeconds(10,Infinity,2),null);
 assert.ok(audio.includes('aria-label="Оставшееся время воспроизведения"'));
 assert.ok(audio.includes("const at=boundedAudioPosition(media.currentTime,next)"));
+
+import {audioPositionLabel} from "../src/lib/wave-audio-position";
+assert.equal(audioPositionLabel(65,120),"1:05 из 2:00");
+assert.equal(audioPositionLabel(4000,3661),"1:01:01 из 1:01:01");
+assert.equal(audioPositionLabel(-5,60),"0:00 из 1:00");
+assert.equal(audioPositionLabel(0,Infinity),"Длительность неизвестна");
+assert.ok(audio.includes("aria-valuetext={audioPositionLabel(progress,duration)}"));
+assert.ok(audio.includes("onSeeked={event=>"));
+assert.ok(audio.includes("!transaction.docChanged||!player||(player.paused&&!ownsAudioPlayback(player))"));

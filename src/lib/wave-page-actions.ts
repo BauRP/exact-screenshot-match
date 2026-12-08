@@ -1188,18 +1188,40 @@ function splitNestedMeasuredContainer(editor:Editor,automatic:boolean,refill?:{r
  }
  for(const {node,pos,depth} of candidates){
   if(node.childCount<2||node.childCount>1000)continue;
-  let cut=0,items=0,invalid=false,overflow=false,lastTop=-Infinity;
+  const measured:{bottom:number;end:number;items:number}[]=[];
+  let cut=0,items=0,invalid=false,lastTop=-Infinity,lastBottom=-Infinity;
   node.forEach((child,offset,index)=>{
    if(child.type.name==="wavePageBreak"||(["orderedList","bulletList"].includes(node.type.name)&&child.type.name!=="listItem")){invalid=true;return;}
    const el=view.nodeDOM(pos+1+offset);
    if(!el||el.nodeType!==1){invalid=true;return;}
    const rect=(el as Element).getBoundingClientRect();
    if(!Number.isFinite(rect.top)||!Number.isFinite(rect.bottom)||rect.top<lastTop||rect.top<sheetTop||rect.bottom<rect.top||rect.width<=0||rect.height<=0){invalid=true;return;}
-   lastTop=rect.top;
-   if(rect.bottom>limit)overflow=true;
-   if(!overflow){cut=offset+child.nodeSize;items=index+1;}
+   lastTop=rect.top;lastBottom=Math.max(lastBottom,rect.bottom);
+   measured.push({bottom:lastBottom,end:offset+child.nodeSize,items:index+1});
   });
-  if(invalid||!cut||items>=node.childCount||view.state.doc!==doc||editor.state.doc!==doc)continue;
+  if(invalid||measured.length!==node.childCount)continue;
+  // A split copies each wrapper. Measure its own trailing space relative
+  // to its last child, not the height of following siblings which move
+  // to the next page. Reject unmeasurable ancestors atomically.
+  let trailing=0;
+  const atNode=doc.resolve(pos);
+  const shells=[{node,pos},...Array.from({length:atNode.depth},(_,i)=>({node:atNode.node(i+1),pos:atNode.before(i+1)}))];
+  for(const shell of shells){
+   const last=shell.node.lastChild;
+   if(!last){invalid=true;break;}
+   const outerEl=view.nodeDOM(shell.pos),lastEl=view.nodeDOM(shell.pos+1+shell.node.content.size-last.nodeSize);
+   if(!outerEl||outerEl.nodeType!==1||!lastEl||lastEl.nodeType!==1){invalid=true;break;}
+   const outer=(outerEl as Element).getBoundingClientRect(),inner=(lastEl as Element).getBoundingClientRect();
+   if(![outer.top,outer.bottom,inner.top,inner.bottom].every(Number.isFinite)||
+      outer.bottom<=outer.top||inner.bottom<=inner.top){invalid=true;break;}
+   trailing+=Math.max(0,outer.bottom-inner.bottom);
+  }
+  if(invalid)continue;
+  for(const child of measured){
+   if(child.bottom+trailing>limit)break;
+   cut=child.end;items=child.items;
+  }
+  if(!cut||items>=node.childCount||view.state.doc!==doc||editor.state.doc!==doc)continue;
   const position=pos+1+cut;
   const typesAfter=Array.from({length:depth},()=>null as {type:typeof node.type;attrs:typeof node.attrs}|null);
   if(node.type.name==="orderedList"){

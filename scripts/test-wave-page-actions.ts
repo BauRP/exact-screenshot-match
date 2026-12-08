@@ -914,7 +914,7 @@ assert.ok(nestedRefillState.doc.eq(nestedRefillDoc));
 
  // A nested numbered list can span pages at whole-item boundaries without
  // duplicating an item or resetting numbering. Verify both directions and Undo.
-for(const refilling of [false,true]){
+for(const refilling of [false,true])for(const padded of [false,true]){
  const list=containerSchema.nodes.orderedList.create({start:7},[li("first"),li("second"),li("third")]);
  const quote=containerSchema.nodes.waveCallout.create({kind:"tip"},[containerSchema.nodes.blockquote.create(null,[list])]);
  const original=containerSchema.nodes.doc.create(null,refilling?[cp("intro"),containerSchema.nodes.wavePageBreak.create({autoLayout:true}),quote,containerSchema.nodes.wavePageBreak.create({label:"Manual"}),cp("end")]:[quote]);
@@ -922,7 +922,7 @@ for(const refilling of [false,true]){
  const start=root+2,top=refilling?120:0;
  const bounds=new Map<number,{top:number;bottom:number}>();
  if(refilling)bounds.set(0,{top:0,bottom:100});
- for(let offset=0;offset<=2;offset++)bounds.set(root+offset,{top,bottom:top+420});
+ for(let offset=0;offset<=2;offset++)bounds.set(root+offset,{top,bottom:top+420+(padded?(2-offset)*15:0)});
  list.forEach((child,offset,index)=>bounds.set(start+1+offset,{top:top+index*140,bottom:top+index*140+130}));
  if(refilling)original.forEach((node,pos)=>{if(node.textContent==="end")bounds.set(pos,{top:650,bottom:680});});
  let caret=0;
@@ -934,8 +934,8 @@ for(const refilling of [false,true]){
  assert.equal(left.attrs.kind,"tip");assert.equal(right.attrs.kind,"tip");
  const leftList=left.firstChild?.firstChild,rightList=right.firstChild?.firstChild;
  assert.equal(leftList?.attrs.start,7);
- assert.equal(leftList?.childCount,refilling?1:2);
- assert.equal(rightList?.attrs.start,refilling?8:9);
+ assert.equal(leftList?.childCount,refilling||padded?1:2);
+ assert.equal(rightList?.attrs.start,refilling||padded?8:9);
  assert.equal(rightList?.lastChild?.textContent,"third");
  assert.equal(st.doc.child(first+1).attrs.autoLayout,true);
  if(refilling)assert.equal(st.doc.child(first+3).attrs.label,"Manual");

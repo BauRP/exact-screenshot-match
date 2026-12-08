@@ -90,3 +90,9 @@ export function remainingAudioPlaybackSeconds(position:number,duration:number,ra
  const remaining=remainingAudioSeconds(position,duration);
  return remaining===null?null:remaining/rate;
 }
+
+/** Screen readers announce elapsed and total time, not a decimal number. */
+export function audioPositionLabel(position:number,duration:number):string{
+ const at=boundedAudioPosition(position,duration);
+ return at===null?"Длительность неизвестна":formatAudioTime(at)+" из "+formatAudioTime(duration);
+}
