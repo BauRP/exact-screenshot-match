@@ -202,3 +202,13 @@ assert.equal((await inspectWaveFile(specialAudioManifest)).audioCount,1);
  const preview=await inspectWaveNotesBundle(archived);
  assert.deepEqual(preview.entries.map(entry=>entry.title),["Original A","Original B"]);
 }
+
+import {invertWaveBundleSelection} from "../src/lib/note-transfer";
+{
+ const selected=new Set([0,3]);
+ const inverted=invertWaveBundleSelection(4,selected,[0,1,1,2,-1,4,NaN]);
+ assert.deepEqual([...inverted].sort(),[1,2,3]);
+ assert.deepEqual([...selected],[0,3]);
+ assert.deepEqual([...invertWaveBundleSelection(4,inverted,[0,1,2])].sort(),[0,3]);
+ assert.deepEqual([...invertWaveBundleSelection(0,selected,[0])],[0,3]);
+}

@@ -274,3 +274,12 @@ assert.deepEqual(folderParentPickerRows(folders,"a","b","missing").map(row=>row.
   assert.ok(folderNavigationRows(additional,collapsed,"Android").some(row=>row.folder.id==="long"));
   assert.deepEqual([...collapsed],["a","reverse"]);
  }
+
+{
+ const additional:Folder[]=[...folders,{id:"android-backup",name:"Android backup",parentId:"a"},{id:"other-android",name:"Android",parentId:"c"}];
+ const collapsed=new Set(["a","c"]);
+ for(const q of ["Все / Работа / Проекты / Android /","Работа / Проекты / Android ›","/ Работа / Проекты / Android /"]){
+  assert.deepEqual(folderNavigationRows(additional,collapsed,q).map(row=>row.folder.id),["all","work","a","b"]);
+ }
+ assert.deepEqual([...collapsed],["a","c"]);
+}

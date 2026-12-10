@@ -191,9 +191,8 @@ export const WaveTape=Mark.create({
     owner.addEventListener("visibilitychange",hide);
     return {update(current,previous){
      if(current.state.doc===previous.doc)return;
-     for(const mark of current.dom.querySelectorAll("[data-wave-tape].wave-tape-open")){
-      if(mark.closest('[data-collapsed="true"]'))mark.classList.remove("wave-tape-open");
-     }
+     // Reused DOM spans must not carry temporary visibility into a new revision.
+     closeRevealedTape({isDestroyed:false,view:current});
     },destroy(){owner.removeEventListener("visibilitychange",hide);}};
    },
    props:{
@@ -205,6 +204,7 @@ export const WaveTape=Mark.create({
      // A hidden answer in a collapsed section must not be revealed by
      // a stale/synthetic click. Keep the saved mark untouched.
      if(tape.closest('[data-collapsed="true"]'))return true;
+     if(view.dom.ownerDocument.hidden)return true;
      let group:Element[]=[tape];
      try{
       const range=tapeAnswerRange(view.state.doc,view.posAtDOM(tape,0));

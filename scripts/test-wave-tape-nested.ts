@@ -137,3 +137,6 @@ assert.ok(tapeSource.includes("current.state.doc===previous.doc"));
  assert.equal(hideSelectedTape(fake),true);assert.equal(writes,1);
  assert.equal(undo(state,tr=>{state=state.apply(tr);}),true);assert.ok(state.doc.eq(doc));
 }
+
+assert.ok(tapeSource.includes("closeRevealedTape({isDestroyed:false,view:current})"));
+assert.ok(tapeSource.includes("if(view.dom.ownerDocument.hidden)return true;"));

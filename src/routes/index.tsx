@@ -125,7 +125,7 @@ import {
 import { useT } from "@/lib/i18n";
 import { pickPdfFile, savePdfFile } from "@/lib/pdf-files";
 import { toast } from "sonner";
-import {inspectWaveFile,receiveWaveNote,shareWaveNote,shareWaveNotes,inspectWaveNotesBundle,receiveWaveNotesBundle,filterWaveBundleEntries,waveBundleSelectionSummary,type WaveBundleFilter,type WaveBundleEntry} from "@/lib/note-transfer";
+import {inspectWaveFile,receiveWaveNote,shareWaveNote,shareWaveNotes,inspectWaveNotesBundle,receiveWaveNotesBundle,filterWaveBundleEntries,waveBundleSelectionSummary,invertWaveBundleSelection,type WaveBundleFilter,type WaveBundleEntry} from "@/lib/note-transfer";
 import {rewriteNoteAttachmentIds} from "@/lib/note-attachment-refs";
 import {copyPdfMetadata,copyTitleWithSuffix,noteCopySourceMatches,independentCopyFields,validNoteCopyBatch,reserveNoteCopyTitle,noteCopySelectionMatches,NoteCopyOperation} from "@/lib/note-copy";
 import {NoteListHistory,noteHistoryShortcut,validateReorderCards,selectedReorderGroup,type NoteListAction} from "@/lib/note-list-history";
@@ -1432,6 +1432,8 @@ function Index() {
               onClick={()=>setBundleSelection(current=>new Set([...current,...visibleBundleRows.map(row=>row.index)]))}>Выбрать показанные</button>
             <button type="button" disabled={transferBusy||!visibleBundleSelected}
               onClick={()=>setBundleSelection(current=>{const next=new Set(current);visibleBundleRows.forEach(row=>next.delete(row.index));return next;})}>Снять показанные</button>
+            {visibleBundleSelected>0&&visibleBundleSelected<visibleBundleRows.length&&<button type="button" disabled={transferBusy}
+              onClick={()=>setBundleSelection(current=>invertWaveBundleSelection(incomingBundle?.entries.length??0,current,visibleBundleRows.map(row=>row.index)))}>Инвертировать показанные</button>}
             {bundleSelection.size>visibleBundleSelected&&<button type="button" disabled={transferBusy}
               onClick={()=>setBundleSelection(current=>new Set(visibleBundleRows.filter(row=>current.has(row.index)).map(row=>row.index)))}>Снять выбор вне фильтра</button>}
           </div>

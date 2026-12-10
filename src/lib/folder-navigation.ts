@@ -75,7 +75,10 @@ export function folderNavigationRows(
   // established fuzzy search for incomplete paths and ordinary text.
   const explicitRoot=pathParts.length>1&&normalizeFolderTerm(pathParts[0])===normalizeFolderTerm(rootName);
   const segments=(explicitRoot?pathParts.slice(1):pathParts).map(normalizeFolderTerm);
-  const exact=pathParts.length>1&&segments.every(Boolean)?new Set(entries.filter(({folder,ancestors})=>
+  // Copied paths may have leading or trailing separators.
+  while(segments.length&&!segments[segments.length-1])segments.pop();
+  while(segments.length&&!segments[0])segments.shift();
+  const exact=pathParts.length>1&&segments.length>0&&segments.every(Boolean)?new Set(entries.filter(({folder,ancestors})=>
    folder.id!=="all"&&ancestors.length===segments.length&&ancestors.every((ancestor,index)=>normalizeFolderTerm(ancestor.name)===segments[index])
   ).map(({folder})=>folder.id)):new Set<string>();
   for(const {folder,ancestors,path} of entries){

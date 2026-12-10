@@ -411,6 +411,16 @@ export function waveBundleSelectionSummary(entries:readonly WaveBundleEntry[],se
  });
  return result;
 }
+/** Toggle only distinct visible manifest indices, preserving hidden choices. */
+export function invertWaveBundleSelection(count:number,selected:ReadonlySet<number>,visible:readonly number[]):Set<number>{
+ const next=new Set(selected);
+ if(!Number.isSafeInteger(count)||count<2||count>10)return next;
+ for(const index of new Set(visible)){
+  if(!Number.isSafeInteger(index)||index<0||index>=count)continue;
+  if(next.has(index))next.delete(index);else next.add(index);
+ }
+ return next;
+}
 /** Preserve archive order and reject ambiguous/invalid selections. */
 export function selectedWaveBundleIndices(count:number,indices?:readonly number[]):number[]{
  if(!Number.isSafeInteger(count)||count<2||count>10)throw Error("Некорректный архив заметок");
