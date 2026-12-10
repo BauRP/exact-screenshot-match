@@ -1,7 +1,7 @@
 import {memo,useEffect,useMemo,useRef,useState} from "react";
 import type {PointerEvent as ReactPointerEvent,ReactNode,CSSProperties} from "react";
 import {commonInkStyle,inkPointerPosition,appendInkPoint,arrowInkPoints,ellipseInkPoints,inkStrokeAt,inkStrokeIndicesAlong,parseInk,serializeInk,isValidInkEncoding,prepareInkTransform,prepareInkStyle,prepareInkLayerMove,prepareInkScale,type InkLayerMove,prepareInkGroupTranslation,moveInkGroupAt,prepareInkGroupLayerMove,prepareInkGroupScale,prepareInkGroupDuplicate,prepareInkGroupRemoval,prepareInkGroupStyle,moveInkStrokeAt,translateInkStrokes,duplicateInkStrokeAt,type InkTransform,type InkPoint,type InkStroke} from "@/lib/wave-ink";
-import {invertInkSelection} from "@/lib/wave-ink";
+import {invertInkSelection,toggleInkSelection} from "@/lib/wave-ink";
 import {copyWaveInk,pasteWaveInk} from "@/lib/wave-ink-transfer";
 type InkTool="select"|"pen"|"marker"|"line"|"arrow"|"rectangle"|"ellipse"|"eraser";
 
@@ -505,6 +505,19 @@ export function WaveInkCanvas({value,onChange,editable,active=false,surface,surf
             const next=invertInkSelection(current.current.length,selectedGroup);
             if(next!==null)setSelectedGroup(next);
            }}>Инвертировать выбор</button>
+         <label className="flex items-center gap-1 text-xs">Выбор по слоям
+           <select aria-label="Добавить или снять выбор отдельного слоя" value="" disabled={!strokes.length}
+             className="max-w-full rounded-lg border bg-background p-1"
+             onChange={event=>{
+              if(gesture.current!==null||!event.currentTarget.value)return;
+              const index=Number(event.currentTarget.value)-1;
+              const next=toggleInkSelection(current.current.length,selectedGroup,index);
+              if(next!==null)setSelectedGroup(next);
+             }}>
+             <option value="">Выберите слой</option>
+             {strokes.map((_,index)=><option key={index} value={index+1}>{selectedGroup.includes(index)?"✓ ":""}Линия {index+1}</option>)}
+           </select>
+         </label>
          <span className="text-xs text-muted-foreground">Касание — выбор, перетаскивание — движение группы</span>
          {([{move:"back",label:"Группу на задний план",text:"⇤"},{move:"backward",label:"Группу на слой назад",text:"←"},
             {move:"forward",label:"Группу на слой вперёд",text:"→"},{move:"front",label:"Группу на передний план",text:"⇥"}] as const).map(option=>

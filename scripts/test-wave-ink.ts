@@ -168,3 +168,17 @@ for(const indices of [[1,1],[-1],[5],[NaN],Array(1)])assert.equal(invertInkSelec
 assert.equal(invertInkSelection(121,[]),null);
 assert.ok(canvas.includes("invertInkSelection(current.current.length,selectedGroup)"));
 assert.ok(canvas.includes("selectedGroup.length===1&&selectedGroup[0]<current.current.length"));
+
+import {toggleInkSelection} from "../src/lib/wave-ink";
+{
+ const initial=[0,3];
+ assert.deepEqual(toggleInkSelection(5,initial,1),[0,1,3]);
+ assert.deepEqual(toggleInkSelection(5,initial,0),[3]);
+ assert.deepEqual(toggleInkSelection(5,[],4),[4]);
+ assert.deepEqual(initial,[0,3]);
+ for(const index of [-1,5,NaN,1.5])assert.equal(toggleInkSelection(5,initial,index),null);
+ assert.equal(toggleInkSelection(5,[0,0],1),null);
+ assert.equal(toggleInkSelection(0,[],0),null);
+ assert.ok(canvas.includes('aria-label="Добавить или снять выбор отдельного слоя"'));
+ assert.ok(canvas.includes("toggleInkSelection(current.current.length,selectedGroup,index)"));
+}

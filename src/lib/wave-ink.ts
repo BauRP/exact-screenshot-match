@@ -463,3 +463,12 @@ export function invertInkSelection(count:number,indices:readonly number[]):numbe
  if(selected.size!==snapshot.length||snapshot.some(i=>!Number.isSafeInteger(i)||i<0||i>=count))return null;
  return Array.from({length:count},(_,i)=>i).filter(i=>!selected.has(i));
 }
+
+/** Explicit layer selection also works for strokes completely covered by
+ * others. It is selection-only and never changes drawing geometry. */
+export function toggleInkSelection(count:number,indices:readonly number[],index:number):number[]|null{
+ if(invertInkSelection(count,indices)===null||!Number.isSafeInteger(index)||index<0||index>=count)return null;
+ const selected=new Set(indices);
+ if(selected.has(index))selected.delete(index);else selected.add(index);
+ return [...selected].sort((a,b)=>a-b);
+}

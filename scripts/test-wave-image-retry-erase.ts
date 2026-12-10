@@ -124,7 +124,10 @@ assert.equal(imageWidthForKey(720,"ArrowRight","left",300),720);
 assert.equal(imageWidthForKey(320,"Home","center"),120);
 assert.equal(imageWidthForKey(320,"End","center"),720);
 assert.equal(imageWidthForKey(323,"Escape","right"),323);
-assert.ok(image.includes("imageWidthForKey(width,e.key,align,e.currentTarget.parentElement?.getBoundingClientRect().width)"));
+assert.ok(image.includes("imageWidthForKey(width,e.key,align,e.currentTarget.parentElement?.getBoundingClientRect().width,e.shiftKey)"));
+assert.equal(imageWidthForKey(323,"ArrowRight","left",323,true),324);
+assert.equal(imageWidthForKey(323,"ArrowRight","left",323,false),340);
+assert.equal(imageWidthForKey(720,"ArrowLeft","left",300,true),299);
 // Drawing tools use the full editor width, while the image surface keeps
 // its own width and physical alignment (including on narrow screens).
 assert.ok(image.includes('surfaceClassName="relative aspect-auto w-full overflow-hidden rounded-xl"'));
