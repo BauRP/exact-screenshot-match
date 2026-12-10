@@ -190,7 +190,9 @@ export function toolbarToolMatches(tool:typeof TOOLBAR_TOOLS[number],query:strin
  // Do not truncate a nonempty filter into a broader bulk visibility action.
  if(Array.from(query.trim()).length>80)return false;
  const normalized=norm(query);
- if(!normalized&&query.trim())return false;
+ // Compatibility characters can expand after normalization. Do not allow
+ // a visually short filter to become an unbounded bulk visibility query.
+ if(Array.from(normalized).length>80||(!normalized&&query.trim()))return false;
  const words=normalized.split(/\s+/).filter(Boolean);
  const aliases:Record<EditorTool,string>={
   audio:"звук запись диктофон аудио voice sound recording дыбыс дыбыс жазу микрофон",

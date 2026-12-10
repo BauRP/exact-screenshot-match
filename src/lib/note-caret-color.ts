@@ -116,7 +116,19 @@ export function opaquePaperPreview(bg:string,backdrop:string):string{
 /** Choose the better worst-case contrast on base paper and decoration.
  * Each group contains optional layers in painting order, bottom first.
  * These are bounded, known paper colors, not arbitrary CSS gradients. */
+// Cache only the small built-in paper configurations. Typing and moving
+// the caret repeatedly evaluate the same paint layers; never keep note
+// content or an unbounded history of colors in this cache.
+const paperSampleCache=new Map<string,number[][]>();
+const MAX_PAPER_SAMPLE_CACHE=32;
 function paperLayerSamples(bg:string,backdrop:string,groups:readonly (readonly string[])[]):number[][]{
+ const cacheable=bg.length<=100&&backdrop.length<=100&&groups.length<=3&&groups.every(group=>group.length<=2&&group.every(color=>color.length<=100));
+ const key=cacheable?JSON.stringify([bg,backdrop,groups]):null;
+ const cached=key===null?undefined:paperSampleCache.get(key);
+ if(cached&&key!==null){
+  paperSampleCache.delete(key);paperSampleCache.set(key,cached);
+  return cached;
+ }
  let samples=[opaquePaperRgb(bg,backdrop)];
  for(const group of groups){
   const overlays=group.map(parsePaperColor).filter((value):value is RGBA=>value!==undefined);
@@ -136,6 +148,10 @@ function paperLayerSamples(bg:string,backdrop:string,groups:readonly (readonly s
   // Built-in paper has at most three bounded layer groups. Deduplicate
   // identical RGB triples to keep uniform backgrounds inexpensive.
   samples=[...new Map(samples.map(rgb=>[rgb.join(","),rgb])).values()];
+ }
+ if(key!==null){
+  if(paperSampleCache.size>=MAX_PAPER_SAMPLE_CACHE)paperSampleCache.delete(paperSampleCache.keys().next().value!);
+  paperSampleCache.set(key,samples);
  }
  return samples;
 }

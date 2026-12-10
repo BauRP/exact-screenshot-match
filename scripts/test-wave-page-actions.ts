@@ -1298,3 +1298,26 @@ assert.equal(measuredParagraphOffset("a \u0301b c",2,n=>n),null);
   const mock={isEditable:true,isDestroyed:false,get state(){return local;},view:{composing:false,dispatch(tr:any){local=local.apply(tr);}}} as any;
   assert.equal(moveCurrentPage(mock,"invalid" as any),false);assert.equal(local.doc,original);
  }
+
+ // Reopening a note after storage recovery persists pending navigation
+ // without another edit, and respects changes from a different window.
+ {
+  const values=new Map<string,string>();let blocked=false;
+  const store={getItem:(k:string)=>values.get(k)??null,
+   setItem:(k:string,v:string)=>{if(blocked)throw Error("write");values.set(k,v);},
+   removeItem:(k:string)=>{if(blocked)throw Error("delete");values.delete(k);}};
+  const local=new NotePageMemory(()=>store),remote=new NotePageMemory(()=>store);
+  local.remember("local",1,0,4);
+  blocked=true;local.remember("local",1,2,4,17);
+  blocked=false;remote.remember("remote",2,1,3);
+  assert.equal(local.recall("local",1,4)?.caret,17);
+  assert.equal(remote.recall("local",1,4)?.page,2);
+  assert.equal(remote.recall("remote",2,3)?.page,1);
+  blocked=true;local.forget(["local"]);blocked=false;
+  assert.equal(local.recall("local",1,4),undefined);
+  assert.equal(remote.recall("local",1,4),undefined);
+  assert.equal(remote.recall("remote",2,3)?.page,1);
+  blocked=true;local.forget();blocked=false;
+  assert.equal(local.recall("remote",2,3),undefined);
+  assert.equal(values.has(NOTE_PAGE_MEMORY_KEY),false);
+ }

@@ -266,3 +266,21 @@ assert.equal((e.match(/Низкий контраст текста/g)??[]).length
  }
  assert.equal(colorPickerPoint(Number.MAX_VALUE,0,{left:-Number.MAX_VALUE,top:0,width:1,height:1}),null);
  assert.equal(colorPickerPoint(1,1,{left:0,top:0,width:Number.MIN_VALUE,height:1}),null);
+
+ // Explicit swatch/wheel choices discard an older uncommitted HEX draft,
+ // even when the chosen value equals the current prop.
+ assert.ok(colorGrid.includes("onClick={() => chooseColor(c)}"));
+ assert.ok(colorGrid.includes("onChange={chooseColor}"));
+ const choose=colorGrid.slice(colorGrid.indexOf("const chooseColor="),colorGrid.indexOf("const [custom"));
+ assert.ok(choose.includes("hexDirty.current=false;"));
+ assert.ok(choose.includes("setHex(color.toUpperCase())"));
+ // Cache reuse must not confuse the theme, background, or ruling.
+ {
+  const sample=[["rgba(255,255,255,.4)"]];
+  const original=layeredPaperCaretColor("#777","#fff",sample);
+  assert.equal(original,"#000000");
+  assert.equal(layeredPaperCaretColor("#777","#fff",[["rgba(0,0,0,.4)"]]),"#FFFFFF");
+  for(let i=0;i<40;i++)layeredPaperCaretColor("rgb("+i+" 0 0)","#fff",sample);
+  assert.equal(layeredPaperCaretColor("#777","#fff",sample),original);
+  assert.equal(layeredPaperInkContrast("#000","#fff","#fff",[]),21);
+ }

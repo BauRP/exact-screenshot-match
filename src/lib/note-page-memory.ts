@@ -76,7 +76,11 @@ export class NotePageMemory{
  }
  recall(id:string,updatedAt:number,pageCount:number):RememberedNotePage|undefined{
   // A read of the shared store observes deletion/clear from another window.
-  const found=this.read().get(id);
+  const next=this.read();
+  // Reopening a note is sufficient to persist a failed local navigation
+  // change or deletion after storage recovers. Merge the fresh snapshot.
+  if(this.readAvailable&&(this.pending.size||this.pendingClear))this.write(next);
+  const found=next.get(id);
   return found&&found.updatedAt===updatedAt&&found.pageCount===pageCount?{...found}:undefined;
  }
  forget(ids?:readonly string[]):void{

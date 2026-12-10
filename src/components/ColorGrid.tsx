@@ -29,6 +29,14 @@ export function ColorGrid({
     if(next){setHex(next);onChange(next);}
     else setHex(value.toUpperCase());
   };
+  // Swatches and the HSV control are explicit choices, including clicking
+  // the currently selected color. Cancel a previous uncommitted HEX draft
+  // so its later blur cannot overwrite the new choice.
+  const chooseColor=(color:string)=>{
+    hexDirty.current=false;
+    setHex(color.toUpperCase());
+    onChange(color);
+  };
   const [custom, setCustom] = useState(false);
   return (
     <div className="w-full space-y-3 p-1">
@@ -52,7 +60,7 @@ export function ColorGrid({
               type="button"
               onPointerDown={(e) => e.preventDefault()}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => onChange(c)}
+              onClick={() => chooseColor(c)}
               aria-label={c}
               aria-pressed={selected}
               className={`aspect-square w-full rounded-full border border-border/60 transition-transform active:scale-90 ${
@@ -86,7 +94,7 @@ export function ColorGrid({
           className="h-8 min-w-0 flex-1 rounded-lg border border-border bg-secondary/40 px-2 font-mono text-xs uppercase outline-none focus:border-primary"
         />
       </div>
-      {custom && <HsvPicker value={value} onChange={onChange} />}
+      {custom && <HsvPicker value={value} onChange={chooseColor} />}
     </div>
   );
 }

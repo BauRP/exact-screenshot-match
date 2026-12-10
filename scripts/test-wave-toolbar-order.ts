@@ -111,3 +111,11 @@ assert.deepEqual(toolbarMatchVisibility(["pageActions"],"pagination"),{total:1,v
    assert.deepEqual(JSON.parse(stored),recovered);
   }finally{if(previous)Object.defineProperty(globalThis,"window",previous);else Reflect.deleteProperty(globalThis,"window");}
  }
+
+ // NFKC expansion is bounded as well as the original query.
+ {
+  const expanded=String.fromCodePoint(0xFB03).repeat(30);
+  assert.equal(expanded.normalize("NFKC").length,90);
+  assert.deepEqual(toolbarMatchVisibility([],expanded),{total:0,visible:0,hidden:0});
+  assert.deepEqual(toolbarOrderingRows(original,[],expanded),[]);
+ }
