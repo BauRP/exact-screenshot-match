@@ -1,7 +1,7 @@
 /** Safe offline import of formatted HTML from browsers and other apps.
  * The clipboard is untrusted; never load remote images or execute embeds.
  * Tiptap will parse the returned small allowlisted HTML into editor nodes. */
-import {directionForText,removeIndependentCssDirection} from "./wave-text-direction";
+import {directionForText,removeIndependentCssDirection,explicitWaveDirection} from "./wave-text-direction";
 import {normalizedSafeNoteLink} from "./external-links";
 import {APP_FONTS} from "./app-fonts";
 /** Only explicit RTL text needs a direction attribute. The editor retains
@@ -65,12 +65,9 @@ export function safeClipboardColor(value:string):string{
 /** Resolve only the standard dir values and explicit CSS direction. A
  * copied wrapper or list can carry direction inherited by its paragraphs. */
 export function clipboardDirection(attribute:string|null,css:string,inherited:"ltr"|"rtl"|null,text:string):"ltr"|"rtl"|null{
- const style=css.trim().toLowerCase();
- if(style==="ltr"||style==="rtl")return style;
- const dir=attribute?.trim().toLowerCase();
- if(dir==="ltr"||dir==="rtl")return dir;
- if(dir==="auto")return directionForText(text);
- return inherited;
+ const direction=explicitWaveDirection(attribute,css);
+ if(direction==="auto")return directionForText(text);
+ return direction??inherited;
 }
 /** Preserve browser logical alignment without accepting arbitrary CSS.
  * The editor stores physical alignment; inherited RTL reverses start/end. */

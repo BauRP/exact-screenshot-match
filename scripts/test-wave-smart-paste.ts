@@ -218,3 +218,15 @@ assert.equal(clipboardVisibleText({tagName:"P",hasAttribute:(name:string)=>name=
   assert.equal(clipboardDirection("auto","",null,clipboardVisibleText(imported)),"rtl");
   assert.equal(imported.textContent,"English שלום");
  }
+
+ // The same direction contract is used for direct HTML and clipboard.
+ assert.equal(clipboardDirection("ltr","rtl",null,"English"),"rtl");
+ assert.equal(clipboardDirection("auto","ltr",null,"שלום"),"ltr");
+ {
+  let text="English שלום";
+  const imported={tagName:"P",hasAttribute:()=>false,querySelector:()=>true,cloneNode:()=>({
+   querySelectorAll:(selector:string)=>selector==="[style]"?[{style:{visibility:"hidden"},remove(){text="שלום";}}]:[],
+   get textContent(){return text;}
+  })} as unknown as HTMLElement;
+  assert.equal(clipboardDirection("auto","",null,clipboardVisibleText(imported)),"rtl");
+ }

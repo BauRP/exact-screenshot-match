@@ -9,14 +9,9 @@ export const WaveTextDirection=Extension.create({
     parseHTML:element=>{
      // Imported HTML often defines direction on a containing div rather
      // than every paragraph. Respect the nearest valid explicit ancestor.
-     // Use the same precedence as clipboard import: a valid dir wins
-     // on this element; otherwise an explicit CSS direction is valid.
-     const explicit=(node:HTMLElement):string|undefined=>{
-      const attribute=node.getAttribute("dir")?.trim().toLowerCase();
-      if(attribute==="rtl"||attribute==="ltr"||attribute==="auto")return attribute;
-      const css=node.style?.direction?.trim().toLowerCase();
-      return css==="rtl"||css==="ltr"?css:undefined;
-     };
+     // CSS direction overrides the HTML presentational hint, matching
+     // the clipboard resolver and the browser's actual rendering.
+     const explicit=(node:HTMLElement)=>explicitWaveDirection(node.getAttribute("dir"),node.style?.direction);
      let dir=explicit(element);
      if(!dir){
       let parent=element.parentElement;
@@ -40,13 +35,23 @@ export const WaveTextDirection=Extension.create({
  },
 });
 
+/** Shared direction precedence for HTML import and browser clipboard. */
+export function explicitWaveDirection(attribute:string|null|undefined,css:string|undefined):"ltr"|"rtl"|"auto"|undefined{
+ const style=css?.trim().toLowerCase();
+ if(style==="ltr"||style==="rtl")return style;
+ const dir=attribute?.trim().toLowerCase();
+ return dir==="ltr"||dir==="rtl"||dir==="auto"?dir:undefined;
+}
+
 /** An explicitly directed CSS run is independent of the surrounding
  * automatic direction, just like a run with a dir attribute. The caller
  * passes a detached clone, never the saved or visible document. */
 export function removeIndependentCssDirection(root:HTMLElement):void{
  root.querySelectorAll<HTMLElement>("[style]").forEach(node=>{
   const dir=node.style?.direction?.trim().toLowerCase();
-  if(dir==="ltr"||dir==="rtl")node.remove();
+  const display=node.style?.display?.trim().toLowerCase();
+  const visibility=node.style?.visibility?.trim().toLowerCase();
+  if(dir==="ltr"||dir==="rtl"||display==="none"||visibility==="hidden"||visibility==="collapse")node.remove();
  });
 }
 

@@ -311,3 +311,11 @@ assert.deepEqual(folderParentPickerRows(folders,"a","b","missing").map(row=>row.
    assert.deepEqual(JSON.parse(stored).sort(),["b","local","remote"]);
   }finally{if(previous)Object.defineProperty(globalThis,"window",previous);else Reflect.deleteProperty(globalThis,"window");}
  }
+
+ {
+  const name="a".repeat(120);
+  const long:Folder[]=[...folders,{id:"long-parent",name,parentId:"work"},{id:"long-child",name:"leaf",parentId:"long-parent"}];
+  assert.ok(folderNavigationRows(long,new Set(),name).some(row=>row.folder.id==="long-parent"));
+  assert.deepEqual(folderNavigationRows(long,new Set(),name+"missing").map(row=>row.folder.id),["all"]);
+  assert.deepEqual(folderNavigationRows(long,new Set(),"Все / Работа / "+name+" / leaf").map(row=>row.folder.id),["all","work","long-parent","long-child"]);
+ }

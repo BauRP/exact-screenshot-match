@@ -1,3 +1,4 @@
+import {safeWaveMarkBoundary} from "./wave-format-selection";
 import { Node, Mark, mergeAttributes } from "@tiptap/core";
 import { Plugin,TextSelection } from "@tiptap/pm/state";
 import {closeHistory} from "@tiptap/pm/history";
@@ -181,11 +182,16 @@ export function tapeRevealGroup(view:{state:{doc:PMNode};posAtDOM:(node:globalTh
   if(!range||block?.nodeType!==1)return null;
   const parts=(block as Element).querySelectorAll("[data-wave-tape]");
   if(parts.length>1000)return null;
-  const matched=Array.from(parts).filter(part=>{
-   const from=view.posAtDOM(part,0),to=view.posAtDOM(part,part.childNodes.length);
-   return from>=range.from&&to<=range.to&&to>from;
-  });
-  return matched.includes(tape)?matched:null;
+  const matched=Array.from(parts).map(part=>({
+   part,from:view.posAtDOM(part,0),to:view.posAtDOM(part,part.childNodes.length)
+  })).filter(({from,to})=>from>=range.from&&to<=range.to&&to>from)
+    .sort((a,b)=>a.from-b.from||a.to-b.to);
+  let cursor=range.from;
+  for(const part of matched){
+   if(part.from!==cursor)return null;
+   cursor=part.to;
+  }
+  return cursor===range.to&&matched.some(item=>item.part===tape)?matched.map(item=>item.part):null;
  }catch{return null;}
 }
 
@@ -241,7 +247,8 @@ export function removeSelectedTape(editor:Editor):boolean{
  const {state}=editor,{selection}=state,type=state.schema.marks.waveTape;
  if(!type||!(selection instanceof TextSelection))return false;
  const {$from,$to}=selection;
- if(!$from.sameParent($to)||!$from.parent.isTextblock||$from.parent.type.spec.code)return false;
+ if(!$from.sameParent($to)||!$from.parent.isTextblock||$from.parent.type.spec.code||
+    !safeWaveMarkBoundary($from)||!safeWaveMarkBoundary($to))return false;
  for(let depth=1;depth<=$from.depth;depth++){
   const node=$from.node(depth);
   if(node.type.name==="waveFold"&&node.attrs.collapsed===true)return false;
@@ -261,7 +268,7 @@ export function hideSelectedTape(editor:Editor):boolean{
  const {state}=editor,{selection}=state,type=state.schema.marks.waveTape;
  if(!type||!(selection instanceof TextSelection)||selection.empty)return false;
  for(const at of [selection.$from,selection.$to]){
-  if(!at.parent.isTextblock||at.parent.type.spec.code)return false;
+  if(!at.parent.isTextblock||at.parent.type.spec.code||!safeWaveMarkBoundary(at))return false;
   for(let depth=1;depth<=at.depth;depth++){
    const node=at.node(depth);
    if(node.type.name==="waveFold"&&node.attrs.collapsed===true)return false;

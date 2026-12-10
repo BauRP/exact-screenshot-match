@@ -157,3 +157,29 @@ assert.ok(tapeSource.includes("if(view.dom.ownerDocument.hidden)return true;"));
   assert.equal(tapeRevealGroup({...view,posAtDOM:()=>{throw Error("stale");}},first),null);
   assert.equal(tapeRevealGroup({...view,nodeDOM:()=>null},first),null);
  }
+
+ {
+  const schema=new Schema({nodes:{doc:{content:"paragraph+"},paragraph:{content:"text*"},text:{}},marks:{waveTape:{}}});
+  const doc=schema.nodes.doc.create(null,schema.nodes.paragraph.create(null,schema.text("A"+String.fromCodePoint(0x1F600)+"B")));
+  let state=EditorState.create({schema,doc,selection:TextSelection.create(doc,2,3)});
+  const fake={isEditable:true,isDestroyed:false,get state(){return state;},view:{composing:false,dispatch(tr:any){state=state.apply(tr);}}} as any;
+  assert.equal(hideSelectedTape(fake),false);assert.equal(state.doc,doc);
+  state=state.apply(state.tr.setSelection(TextSelection.create(doc,2,4)));
+  assert.equal(hideSelectedTape(fake),true);
+  const hidden=state.doc;
+  state=state.apply(state.tr.setSelection(TextSelection.create(hidden,2,3)));
+  assert.equal(removeSelectedTape(fake),false);assert.equal(state.doc,hidden);
+  state=state.apply(state.tr.setSelection(TextSelection.create(hidden,2,4)));
+  assert.equal(removeSelectedTape(fake),true);assert.ok(state.doc.eq(doc));
+ }
+ {
+  const schema=new Schema({nodes:{doc:{content:"paragraph+"},paragraph:{content:"text*"},text:{}},marks:{waveTape:{}}});
+  const doc=schema.nodes.doc.create(null,schema.nodes.paragraph.create(null,schema.text("abcd",[schema.marks.waveTape.create()])));
+  const span=(from:number,to:number)=>({from,to,childNodes:[{}]}) as unknown as Element;
+  const first=span(1,3),second=span(3,5),overlap=span(2,5);
+  const view=(parts:Element[])=>({state:{doc},nodeDOM:()=>({nodeType:1,querySelectorAll:()=>parts}) as unknown as Node,
+   posAtDOM:(node:Node,offset:number)=>{const part=node as unknown as {from:number;to:number};return offset?part.to:part.from;}});
+  assert.equal(tapeRevealGroup(view([first]),first),null);
+  assert.equal(tapeRevealGroup(view([first,overlap]),first),null);
+  assert.deepEqual(tapeRevealGroup(view([second,first]),first),[first,second]);
+ }

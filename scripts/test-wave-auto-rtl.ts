@@ -405,8 +405,22 @@ import {history,undo} from "@tiptap/pm/history";
   const el=(dir:string|null,css:string,parentElement?:any)=>({getAttribute:()=>dir,style:{direction:css},parentElement});
   assert.equal(dirAttribute.parseHTML(el(null,"rtl")),"rtl");
   assert.equal(dirAttribute.parseHTML(el("invalid","rtl")),"rtl");
-  assert.equal(dirAttribute.parseHTML(el("ltr","rtl")),"ltr");
+  assert.equal(dirAttribute.parseHTML(el("ltr","rtl")),"rtl");
   assert.equal(dirAttribute.parseHTML(el(null,"",el(null,"rtl"))),"rtl");
   assert.equal(dirAttribute.parseHTML(el(null,"ltr",el("rtl",""))),"ltr");
   assert.equal(dirAttribute.parseHTML(el(null,"",el(null,"inherit",el("rtl","")))),"rtl");
+ }
+
+ {
+  const el=(dir:string|null,css:string,parentElement?:any)=>({getAttribute:()=>dir,style:{direction:css},parentElement});
+  assert.equal(dirAttribute.parseHTML(el("rtl","ltr")),"ltr");
+  assert.equal(dirAttribute.parseHTML(el(null,"",el("rtl","ltr"))),"ltr");
+ }
+ {
+  let text="English שלום";
+  const child={style:{display:"none"},remove(){text="שלום";}};
+  assert.equal(dirAttribute.parseHTML({getAttribute:()=>"auto",cloneNode:()=>({
+   querySelectorAll:(selector:string)=>selector==="[style]"?[child]:[],
+   get textContent(){return text;}
+  })}),"rtl");
  }

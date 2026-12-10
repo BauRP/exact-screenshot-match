@@ -43,6 +43,8 @@ export function folderNavigationRows(
  const explicitRoot=rawPathParts.length>1&&pathParts[0]===normalizeFolderTerm(rootName);
  const segments=explicitRoot?pathParts.slice(1):pathParts;
  const relativeQuery=explicitRoot?folderNavigationQuery(segments.join(" ")):query;
+ const fullRelativeQuery=explicitRoot?normalizeFolderTerm(segments.join(" ")):normalizeFolderTerm(search);
+ const queryTooLong=Array.from(fullRelativeQuery).length>120;
  const terms=relativeQuery?relativeQuery.split(" "):[];
  // Build each breadcrumb once using constant-time folder lookups. Repeated
  // linear ancestor searches were expensive in folders with many levels.
@@ -84,7 +86,7 @@ export function folderNavigationRows(
   ).map(({folder})=>folder.id)):new Set<string>();
   for(const {folder,ancestors,path} of entries){
    const searchablePath=normalizeFolderTerm(path);
-   if(exact.size?!exact.has(folder.id):(!terms.length||!terms.every(term=>searchablePath.includes(term))))continue;
+   if(exact.size?!exact.has(folder.id):(queryTooLong||!terms.length||!terms.every(term=>searchablePath.includes(term))))continue;
    show.add(folder.id);
    for(const ancestor of ancestors)show.add(ancestor.id);
   }
