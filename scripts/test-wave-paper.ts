@@ -236,3 +236,8 @@ assert.equal((e.match(/paperTextContrast\(previewInk,paperMood,paperRule,canvasB
 assert.ok(e.includes("paperTextContrast(previewInk,mood.id,paperRule,paperMoodBackground("));
 assert.ok(e.includes("paperTextContrast(previewInk,paperMood,rule.id,canvasBg,paperBackdrop)"));
 assert.equal((e.match(/Низкий контраст текста/g)??[]).length,2);
+
+ // Translucent ink can cross equal luminance inside a gradient too.
+ assert.equal(layeredPaperInkContrast("rgba(128,128,128,.7)","#000","#fff",[["rgba(255,255,255,.8)"]]),1);
+ assert.equal(layeredPaperInkContrast("transparent","#222","#fff",[["rgba(255,255,255,.8)"]]),1);
+ assert.ok(layeredPaperInkContrast("rgba(0,0,0,.7)","#fff","#fff",[["rgba(128,128,128,.1)"]])!>1);

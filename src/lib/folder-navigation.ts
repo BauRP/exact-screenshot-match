@@ -34,9 +34,15 @@ export function folderNavigationRows(
  // the stored paths deliberately do not. Strip it only when an explicit
  // path separator follows that exact label, not from ordinary name search.
  const rootName=byId.get("all")?.name??"Все заметки";
- const pathParts=search.split(/[\\/›»→]/u);
- const relativeQuery=pathParts.length>1&&normalizeFolderTerm(pathParts[0])===normalizeFolderTerm(rootName)
-  ?folderNavigationQuery(pathParts.slice(1).join(" ")):query;
+ const rawPathParts=search.normalize("NFKC").split(/[\\/›»→]/u);
+ const pathParts=rawPathParts.map(normalizeFolderTerm);
+ // Strip only empty edge segments; retain empty interior segments so
+ // malformed paths cannot masquerade as exact complete breadcrumbs.
+ while(pathParts.length&&!pathParts[0])pathParts.shift();
+ while(pathParts.length&&!pathParts[pathParts.length-1])pathParts.pop();
+ const explicitRoot=rawPathParts.length>1&&pathParts[0]===normalizeFolderTerm(rootName);
+ const segments=explicitRoot?pathParts.slice(1):pathParts;
+ const relativeQuery=explicitRoot?folderNavigationQuery(segments.join(" ")):query;
  const terms=relativeQuery?relativeQuery.split(" "):[];
  // Build each breadcrumb once using constant-time folder lookups. Repeated
  // linear ancestor searches were expensive in folders with many levels.
@@ -73,12 +79,7 @@ export function folderNavigationRows(
   // A copied complete breadcrumb is more specific than unordered words.
   // Prefer exact segment matches when available, while retaining the
   // established fuzzy search for incomplete paths and ordinary text.
-  const explicitRoot=pathParts.length>1&&normalizeFolderTerm(pathParts[0])===normalizeFolderTerm(rootName);
-  const segments=(explicitRoot?pathParts.slice(1):pathParts).map(normalizeFolderTerm);
-  // Copied paths may have leading or trailing separators.
-  while(segments.length&&!segments[segments.length-1])segments.pop();
-  while(segments.length&&!segments[0])segments.shift();
-  const exact=pathParts.length>1&&segments.length>0&&segments.every(Boolean)?new Set(entries.filter(({folder,ancestors})=>
+  const exact=rawPathParts.length>1&&segments.length>0&&segments.every(Boolean)?new Set(entries.filter(({folder,ancestors})=>
    folder.id!=="all"&&ancestors.length===segments.length&&ancestors.every((ancestor,index)=>normalizeFolderTerm(ancestor.name)===segments[index])
   ).map(({folder})=>folder.id)):new Set<string>();
   for(const {folder,ancestors,path} of entries){

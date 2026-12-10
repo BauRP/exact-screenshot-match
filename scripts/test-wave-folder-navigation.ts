@@ -283,3 +283,15 @@ assert.deepEqual(folderParentPickerRows(folders,"a","b","missing").map(row=>row.
  }
  assert.deepEqual([...collapsed],["a","c"]);
 }
+
+ // NFKC separators and edge separators also work with an explicit root.
+ {
+  const extra:Folder[]=[...folders,{id:"backup",name:"Android backup",parentId:"a"},{id:"other",name:"Android",parentId:"c"}];
+  const collapsed=new Set(["a","c"]);
+  for(const query of ["／Все／Работа／Проекты／Android／","/ Все / Работа / Проекты / Android /","Все／Работа／Проекты／Android","／Все／"]){
+   const expected=query==="／Все／"?["all"]:["all","work","a","b"];
+   assert.deepEqual(folderNavigationRows(extra,collapsed,query).map(row=>row.folder.id),expected,query);
+  }
+  assert.deepEqual(folderParentPickerRows(extra,undefined,"all","／Все／Работа／Проекты／Android／").map(row=>row.folder.id),["all","work","a","b"]);
+  assert.deepEqual([...collapsed],["a","c"]);
+ }

@@ -265,3 +265,12 @@ for(let n=1;n<=6;n++){
  for(const q of ["h7","heading 0","заголовок 10","тақырып ٧","h99999999999999999999"])assert.deepEqual(matchingSlashCommands(choices,q),[]);
  assert.deepEqual(matchingSlashCommands(choices,"h03").map(c=>c.id),["heading3"]);
 }
+
+ // Localised checklist names and page-break shortcuts resolve exact counts.
+ {
+  const choices=[{id:"checklist",label:"Список дел"},{id:"checklist3",label:"Три задачи"},{id:"checklist5",label:"Пять задач"},{id:"checklist10",label:"Десять задач"},{id:"page",label:"Страница"},{id:"page3",label:"Три страницы"},{id:"page5",label:"Пять страниц"}];
+  for(const [query,id] of [["checklist03","checklist3"],["чек-лист 5","checklist5"],["10 check lists","checklist10"],["page break 3","page3"],["5 page breaks","page5"],["1 странице","page"]]){
+   assert.deepEqual(matchingSlashCommands(choices,query).map(item=>item.id),[id],query);
+  }
+  for(const query of ["checklist4","чек лист 2","page break 10"])assert.deepEqual(matchingSlashCommands(choices,query),[]);
+ }

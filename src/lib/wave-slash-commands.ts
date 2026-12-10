@@ -63,11 +63,11 @@ export function matchingSlashCommands<T extends SlashCommand>(
  }
  // Existing bulk insertions also accept compact numeric shortcuts in
  // the three supported languages. Do not fall back to a different count.
- const bulk=/^(?:(\d+)\s*(tasks?|задач(?:а|и|у|ей|ами|ах)?|тапсырма(?:лар)?|pages?|страниц(?:а|ы|у|ей|ами|ах)?|бет(?:тер)?|парақ(?:тар)?)|(tasks?|задач(?:а|и|у|ей|ами|ах)?|тапсырма(?:лар)?|pages?|страниц(?:а|ы|у|ей|ами|ах)?|бет(?:тер)?|парақ(?:тар)?)\s*(\d+))$/u.exec(phrase);
+ const bulk=/^(?:(\d+)\s*(tasks?|check\s*lists?|чек\s*лист(?:ы|ов|а|у)?|задач(?:а|и|у|е|ей|ам|ами|ах)?|тапсырма(?:лар)?|pages?(?:\s*breaks?)?|страниц(?:а|ы|у|е|ей|ам|ами|ах)?|бет(?:тер)?|парақ(?:тар)?)|(tasks?|check\s*lists?|чек\s*лист(?:ы|ов|а|у)?|задач(?:а|и|у|е|ей|ам|ами|ах)?|тапсырма(?:лар)?|pages?(?:\s*breaks?)?|страниц(?:а|ы|у|е|ей|ам|ами|ах)?|бет(?:тер)?|парақ(?:тар)?)\s*(\d+))$/u.exec(phrase);
  if(bulk){
   const count=Number(bulk[1]??bulk[4]);
   const noun=bulk[2]??bulk[3];
-  const task=/^(?:task|задач|тапсырма)/u.test(noun);
+  const task=/^(?:task|check|чек|задач|тапсырма)/u.test(noun);
   const id=task?(count===1?"checklist":[3,5,10].includes(count)?"checklist"+count:null):
    (count===1?"page":[3,5].includes(count)?"page"+count:null);
   return id?commands.filter(item=>item.id===id):[];

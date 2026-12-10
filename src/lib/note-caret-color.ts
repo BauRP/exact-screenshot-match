@@ -143,18 +143,17 @@ export function paperInkContrast(ink:string,bg:string,backdrop:string):number|nu
 }
 
 /** Lowest sampled ink contrast on the actual base, decoration and ruling.
- * For opaque text, a luminance between sampled extremes can also occur
- * along a continuous gradient, so conservatively warn rather than promise
- * that an intermediate colour is readable. Advisory only. */
+ * When text changes from lighter to darker than sampled paper (including
+ * translucent ink), an intermediate gradient can have equal luminance.
+ * Warn conservatively; never modify saved formatting. Advisory only. */
 export function layeredPaperInkContrast(ink:string,bg:string,backdrop:string,groups:readonly (readonly string[])[]):number|null{
  const foreground=parsePaperColor(ink);
  if(!foreground)return null;
  const samples=paperLayerSamples(bg,backdrop,groups);
- const levels=samples.map(relativeLuminance);
- const inkLevel=relativeLuminance(foreground.slice(0,3));
- if(foreground[3]===1&&inkLevel>=Math.min(...levels)&&inkLevel<=Math.max(...levels))return 1;
- return Math.min(...samples.map(paper=>{
+ const measured=samples.map(paper=>{
   const a=relativeLuminance(compositePaperColor(foreground,paper)),b=relativeLuminance(paper);
-  return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
- }));
+  return {delta:a-b,ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
+ });
+ if(measured.some(sample=>sample.delta>=0)&&measured.some(sample=>sample.delta<=0))return 1;
+ return Math.min(...measured.map(sample=>sample.ratio));
 }
