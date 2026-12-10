@@ -42,12 +42,9 @@ const tooManyAudio=Array.from({length:51},(_,i)=>'<div data-audio="audiodb:a'+i+
 await assert.rejects(makeWaveNote({...base.note,body:tooManyAudio} as Note),/предел формата/);
 
 const importer=(await import("node:fs")).readFileSync("src/lib/note-transfer.ts","utf8");
-const audioTracked=importer.indexOf("created.audio.push(fresh);");
-const audioWritten=importer.indexOf("await saveNewAudioFile(fresh");
-const imageTracked=importer.indexOf("created.images.push(fresh);");
-const imageWritten=importer.indexOf("await saveNewImageFile(fresh");
-assert.ok(audioTracked>=0&&audioWritten>audioTracked,"Audio ID registered BEFORE storage write");
-assert.ok(imageTracked>=0&&imageWritten>imageTracked,"Image ID registered BEFORE storage write");
+assert.ok(importer.includes("stageWaveAttachment(created.audio,fresh,()=>saveNewAudioFile("));
+assert.ok(importer.includes("stageWaveAttachment(created.images,fresh,()=>saveNewImageFile("));
+assert.ok(importer.includes("stageWaveAttachment(created.pdf,id,()=>saveNewPdfFile("));
 assert.ok(importer.includes("async function cleanupStagedNotes(created:StagedIds)"));
 assert.ok(importer.includes("created.audio.map(id=>deleteAudioFile(id))"));
 assert.ok(importer.includes("created.images.map(id=>deleteImageFile(id))"));
@@ -73,7 +70,7 @@ assert.ok(info.entries.every(x=>x.kind==="note"&&x.audioCount===0&&x.imageCount=
 assert.ok(info.entries.every(x=>!("body" in x)&&!("preview" in x)));
 assert.ok(importer.includes("),remaining,control?.checkpoint);"));
 assert.ok(importer.includes("actual>expandedLimit||Object.keys(files).length!==seen.size"));
-assert.ok(importer.includes("selectedWaveBundleIndices(all.length,indices)"));
+assert.ok(importer.includes("selectedWaveBundleIndices(all.length,requested)"));
 
 import {copyTitleWithSuffix} from "../src/lib/note-copy";
 assert.equal(copyTitleWithSuffix("Название"," — получено"),"Название — получено");
@@ -221,4 +218,33 @@ import {invertWaveBundleSelection} from "../src/lib/note-transfer";
   const unicode=String.fromCodePoint(0x10428).repeat(100);
   assert.deepEqual(filterWaveBundleEntries([{...rows[0],title:unicode}],[],unicode,"all").map(row=>row.index),[0]);
   assert.deepEqual(filterWaveBundleEntries([{...rows[0],title:unicode}],[],unicode+"x","all"),[]);
+ }
+
+ // Rollback owns only committed create-only writes, never a duplicate ID
+ // or an unacknowledged write. The original attachment survives failure.
+ import {stageWaveAttachment} from "../src/lib/note-transfer";
+ {
+  const stored=new Map([["existing","original"]]),owned:string[]=[];
+  const add=async(id:string,value:string)=>{if(stored.has(id))throw Error("ConstraintError");stored.set(id,value);};
+  await stageWaveAttachment(owned,"fresh",()=>add("fresh","new"));
+  await assert.rejects(stageWaveAttachment(owned,"existing",()=>add("existing","bad")),/ConstraintError/);
+  await assert.rejects(stageWaveAttachment(owned,"timeout",async()=>{throw Error("timeout");}),/timeout/);
+  assert.deepEqual(owned,["fresh"]);
+  await assert.rejects(stageWaveAttachment(owned,"fresh",async()=>{throw Error("must not write");}),/ID/);
+  owned.forEach(id=>stored.delete(id));
+  assert.deepEqual([...stored],[["existing","original"]]);
+ }
+ {
+  const requested=[1];let cancelled=false,progress=0;
+  const pending=receiveWaveNotesBundle(bundle,"all",requested,()=>{cancelled=true;},{
+   checkpoint:()=>{if(cancelled)throw Error("cancel-final");},
+   onProgress:(done,total)=>{assert.equal(total,1);progress=done;}
+  });
+  requested.push(0);
+  await assert.rejects(pending,/cancel-final/);
+  assert.equal(progress,1);
+  cancelled=false;
+  await assert.rejects(receiveWaveNote(make({}),"all",()=>{cancelled=true;},{
+   checkpoint:()=>{if(cancelled)throw Error("cancel-final");}
+  }),/cancel-final/);
  }

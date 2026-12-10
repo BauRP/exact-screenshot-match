@@ -15,3 +15,13 @@ assert.equal(decoded.size,raw.byteLength);
 assert.deepEqual(new Uint8Array(await decoded.arrayBuffer()),raw,
  "Chunked base64 decoding must preserve every byte across boundaries");
 console.log("Android audio bridge decoding: malformed, oversized and chunked payloads passed");
+
+ // Closing an editor during chunked decoding stops further work without
+ // replacing the original cancellation error or returning a partial Blob.
+ {
+  const stopped=new Error("editor closed");let checkpoints=0;
+  await assert.rejects(decodeNativeAudio(encoded,()=>{if(++checkpoints===4)throw stopped;}),error=>error===stopped);
+  assert.equal(checkpoints,4);
+  await assert.rejects(decodeNativeAudio("AQIDBA==",()=>{throw stopped;}),error=>error===stopped);
+  assert.deepEqual(new Uint8Array(await (await decodeNativeAudio(encoded,()=>{})).arrayBuffer()),raw);
+ }

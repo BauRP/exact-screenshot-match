@@ -447,8 +447,17 @@ async function cleanupStagedNotes(created:StagedIds):Promise<void>{
   ...created.pdf.map(id=>deletePdfFile(id))
  ]);
 }
-/** Stage attachments without publishing a note. Each fresh ID is tracked
- * before an IDB await so failed acknowledgements are also reclaimed. */
+/** Only a committed create-only write establishes ownership. A failed
+ * add (including a duplicate ID) must never authorize deleting old data.
+ * In an ambiguous timeout, prefer a possible orphan to deleting an
+ * attachment whose ownership was never established. */
+export async function stageWaveAttachment(ids:string[],id:string,write:()=>Promise<void>):Promise<void>{
+ if(ids.includes(id))throw Error("Повторный ID вложения");
+ await write();
+ ids.push(id);
+}
+/** Stage attachments without publishing a note. Roll back only attachments
+ * that this import has successfully created. */
 async function stageReceivedNote(
  files:Record<string,Uint8Array>,p:Envelope,folderId:string,created:StagedIds,control?:WaveImportControl
 ):Promise<Note>{
@@ -457,22 +466,19 @@ async function stageReceivedNote(
  for(const old of p.audioIds){
   control?.checkpoint();
   const fresh=crypto.randomUUID(),bytes=files["audio/"+old+".blob"];
-  created.audio.push(fresh);
-  await saveNewAudioFile(fresh,new Blob([bytes.slice().buffer],{type:transferAudioMime(bytes,p.audioTypes?.[old])}));
+  await stageWaveAttachment(created.audio,fresh,()=>saveNewAudioFile(fresh,new Blob([bytes.slice().buffer],{type:transferAudioMime(bytes,p.audioTypes?.[old])})));
   audioMap.set(old,fresh);
  }
  for(const old of p.imageIds||[]){
   control?.checkpoint();
   const fresh=crypto.randomUUID(),bytes=files["images/"+old+".blob"];
-  created.images.push(fresh);
-  await saveNewImageFile(fresh,imageBlobFromBytes(bytes));
+  await stageWaveAttachment(created.images,fresh,()=>saveNewImageFile(fresh,imageBlobFromBytes(bytes)));
   imageMap.set(old,fresh);
  }
  const body=rewriteNoteAttachmentIds(p.note.body,audioMap,imageMap),id=crypto.randomUUID();
  if(p.hasPdf){
   control?.checkpoint();
-  created.pdf.push(id);
-  await saveNewPdfFile(id,files["document.pdf"].slice().buffer);
+  await stageWaveAttachment(created.pdf,id,()=>saveNewPdfFile(id,files["document.pdf"].slice().buffer));
  }
  control?.checkpoint();
  return {...p.note,id,originId:p.originId,body,folderId,
@@ -484,9 +490,11 @@ async function stageReceivedNote(
  * staged images/audio/PDFs are reclaimed. No conflict is auto-merged. */
 export async function receiveWaveNotesBundle(file:File,folderId:string,indices?:readonly number[],beforeCommit?:()=>void,control?:WaveImportControl):Promise<Note[]>{
  control?.checkpoint();
+ // Freeze the requested selection before any asynchronous ZIP work.
+ const requested=indices===undefined?undefined:Array.from(indices);
  const all=await unpackWaveNotesBundle(file,control?{checkpoint:control.checkpoint}:undefined);
  control?.checkpoint();
- const chosen=selectedWaveBundleIndices(all.length,indices);
+ const chosen=selectedWaveBundleIndices(all.length,requested);
  const created:StagedIds={audio:[],images:[],pdf:[]};
  try{
   const notes:Note[]=[];
@@ -497,6 +505,7 @@ export async function receiveWaveNotesBundle(file:File,folderId:string,indices?:
   }
   control?.checkpoint();
   beforeCommit?.();
+  control?.checkpoint();
   return createNotesBatch(notes);
  }catch(error){
   await cleanupStagedNotes(created);
@@ -513,6 +522,7 @@ export async function receiveWaveNote(file:File,folderId:string,beforeCommit?:()
   control?.onProgress?.(1,1);
   control?.checkpoint();
   beforeCommit?.();
+  control?.checkpoint();
   return createNote(note);
  }
  catch(error){await cleanupStagedNotes(created);throw error;}

@@ -1068,7 +1068,9 @@ function EditorPage() {
   const stopRecording=()=>{
     if(nativeRecordingRef.current){
       nativeRecordingRef.current=false;setRecording(false);setSavingAudio(true);
-      void stopNativeAudio().then(attachAudio).then(()=>settleRecordingRef.current?.resolve())
+      void stopNativeAudio(()=>{
+        if(!imageSessionRef.current||!editor||editor.isDestroyed)throw Error("Редактор закрыт, запись не сохранена");
+      }).then(attachAudio).then(()=>settleRecordingRef.current?.resolve())
         .catch(err=>{settleRecordingRef.current?.reject(err);if(imageSessionRef.current)alert(err instanceof Error?err.message:"Не удалось сохранить запись");})
         .finally(()=>{recordingWriteRef.current=null;settleRecordingRef.current=null;if(imageSessionRef.current)setSavingAudio(false);});
       return;
