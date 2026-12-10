@@ -9,7 +9,7 @@ import { Pause, Play, Trash2 } from "lucide-react";
 import { audioEventMatchesSource,boundedAudioPosition,claimAudioPlayback,ownsAudioPlayback,releaseAudioPlayback,validAudioRate,formatAudioTime,retryAudioPosition,rememberAudioRetry } from "@/lib/wave-audio-position";
 import { loadAudioFile } from "@/lib/audio-files";
 import {shareStoredWaveAudio,storedWaveAudioId} from "@/lib/note-transfer";
-import {audioRestartPosition,remainingAudioSeconds,remainingAudioPlaybackSeconds,AudioSharePreparation,audioPositionLabel,remainingAudioLabel} from "@/lib/wave-audio-position";
+import {audioRestartPosition,remainingAudioSeconds,remainingAudioPlaybackSeconds,AudioSharePreparation,audioPositionLabel,remainingAudioLabel,audioCanAnimate} from "@/lib/wave-audio-position";
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -225,7 +225,7 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
     if(!ctx2d)return;
     if(rafRef.current!==null)cancelAnimationFrame(rafRef.current);
     const tick = () => {
-      if(audio.paused||audio.ended){rafRef.current=null;return;}
+      if(!audioCanAnimate(audio)){rafRef.current=null;return;}
       analyser.getByteFrequencyData(data);
       const { width, height } = cvs;
       ctx2d.clearRect(0, 0, width, height);
@@ -435,6 +435,17 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
             if(!ownsAudioPlayback(event.currentTarget)||document.hidden||event.currentTarget.closest('[data-collapsed="true"]')){releaseAudioPlayback(event.currentTarget);event.currentTarget.pause();return;}
             setPlaying(true);
             startVisualizer();
+          }}
+          onWaiting={event=>{
+            if(audioEventMatchesSource(event.currentTarget,playbackSrc)&&ownsAudioPlayback(event.currentTarget))stopVisualizer();
+          }}
+          onSeeking={event=>{
+            if(audioEventMatchesSource(event.currentTarget,playbackSrc))stopVisualizer();
+          }}
+          onPlaying={event=>{
+            const media=event.currentTarget;
+            if(!audioEventMatchesSource(media,playbackSrc)||!ownsAudioPlayback(media)||document.hidden||media.closest('[data-collapsed="true"]'))return;
+            if(audioCanAnimate(media))startVisualizer();
           }}
           onPause={event => {
             if(!event.currentTarget.paused||!audioEventMatchesSource(event.currentTarget,playbackSrc,true))return;

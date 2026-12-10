@@ -41,6 +41,14 @@ function readFolderPageMemory():Map<string,number>{
   while(result.size>FOLDER_PAGE_MEMORY_MAX)result.delete(result.keys().next().value!);
   rememberedPages.clear();
   for(const [key,value] of result)rememberedPages.set(key,value);
+  // A recovered read is enough to persist pending page changes, including
+  // folder deletions. No extra page navigation or settings click is needed.
+  if(pendingPageChanges.size||pendingForgottenFolders.size){
+   try{
+    window.localStorage.setItem(FOLDER_PAGE_MEMORY_KEY,JSON.stringify([...result]));
+    pendingPageChanges.clear();pendingForgottenFolders.clear();
+   }catch{/* Retain pending changes until storage becomes writable. */}
+  }
   return result;
  }catch{pageMemoryReadable=false;return new Map(rememberedPages);}
 }

@@ -64,6 +64,9 @@ export type ReorderCard={id:string;folderId?:string;pinned?:boolean};
 export function validateReorderCards(ids:readonly string[],shown:readonly ReorderCard[],live:readonly ReorderCard[]):boolean{
  if(!ids.length||new Set(ids).size!==ids.length)return false;
  const before=new Map(shown.map(note=>[note.id,note])),after=new Map(live.map(note=>[note.id,note]));
+ // Even an unselected duplicate makes the live group and slot identity
+ // ambiguous; refuse all reorder paths, not just numbered positioning.
+ if(before.size!==shown.length||after.size!==live.length)return false;
  return ids.every(id=>{
   const a=before.get(id),b=after.get(id);
   return !!a&&!!b&&(a.folderId??"all")===(b.folderId??"all")&&Boolean(a.pinned)===Boolean(b.pinned);

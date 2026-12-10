@@ -34,7 +34,8 @@ export function formatAudioTime(seconds:number):string{
 /** Monotonic clock for the live recording indicator; not file metadata. */
 export function elapsedRecordingSeconds(start:number,now:number):number{
  if(!Number.isFinite(start)||!Number.isFinite(now)||now<start)return 0;
- return Math.floor((now-start)/1000);
+ const elapsed=now-start;
+ return Number.isFinite(elapsed)&&elapsed>=0?Math.floor(elapsed/1000):0;
 }
 
 /** Resume a retried attachment only when its identity still matches.
@@ -88,7 +89,9 @@ export class AudioSharePreparation{
 export function remainingAudioPlaybackSeconds(position:number,duration:number,rate:number):number|null{
  if(!validAudioRate(rate))return null;
  const remaining=remainingAudioSeconds(position,duration);
- return remaining===null?null:remaining/rate;
+ if(remaining===null)return null;
+ const estimate=remaining/rate;
+ return Number.isFinite(estimate)?estimate:null;
 }
 
 /** Screen readers announce elapsed and total time, not a decimal number. */
@@ -101,4 +104,10 @@ export function audioPositionLabel(position:number,duration:number):string{
  export function remainingAudioLabel(position:number,duration:number,rate=1):string|null{
   const remaining=remainingAudioPlaybackSeconds(position,duration,rate);
   return remaining===null?null:formatAudioTime(Math.ceil(remaining));
+ }
+
+ /** A buffering player still owns the playback slot, but should not run
+  * the visualizer until sound can actually advance. */
+ export function audioCanAnimate(media:Pick<HTMLMediaElement,"paused"|"ended"|"readyState"|"seeking">):boolean{
+  return !media.paused&&!media.ended&&!media.seeking&&media.readyState>=3;
  }

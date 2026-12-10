@@ -107,3 +107,11 @@ import {noteOrderNeighborIndex} from "../src/lib/notes-store";
   assert.equal(reorderCardsAtPosition(invalid,["a"],2,["a","b"]),null);
   assert.deepEqual(invalid.map(note=>note.id),["a","b","a"]);
  }
+
+ {
+  const clean=[make("a","work"),make("b","work"),make("x","home")];
+  const duplicate=[...clean,make("x","work")];
+  assert.equal(validateReorderCards(["a"],clean,duplicate),false);
+  assert.equal(validateReorderCards(["a"],duplicate,clean),false);
+  assert.equal(validateReorderCards(["a"],clean,clean),true);
+ }

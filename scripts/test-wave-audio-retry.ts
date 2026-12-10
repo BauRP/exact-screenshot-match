@@ -147,3 +147,17 @@ assert.ok(audio.includes("!transaction.docChanged||!player||(player.paused&&!own
  assert.equal(remainingAudioLabel(0,Infinity),null);
  assert.ok(audio.includes("remainingAudioLabel(progress,duration)"));
  assert.ok(audio.includes("remainingAudioLabel(progress,duration,speed)"));
+
+ import {audioCanAnimate} from "../src/lib/wave-audio-position";
+ {
+  const ready={paused:false,ended:false,seeking:false,readyState:3};
+  assert.equal(audioCanAnimate(ready),true);
+  assert.equal(audioCanAnimate({...ready,readyState:2}),false);
+  assert.equal(audioCanAnimate({...ready,seeking:true}),false);
+  assert.equal(audioCanAnimate({...ready,paused:true}),false);
+  assert.equal(audioCanAnimate({...ready,ended:true}),false);
+  assert.equal(remainingAudioPlaybackSeconds(0,Number.MAX_VALUE,.75),null);
+ }
+ assert.ok(audio.includes("onWaiting={event=>"));
+ assert.ok(audio.includes("onPlaying={event=>"));
+ assert.ok(audio.includes("audioCanAnimate(audio)"));

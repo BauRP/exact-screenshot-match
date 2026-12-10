@@ -259,3 +259,16 @@ assert.ok(ui.includes("invertFolderPageSelection(current,pagedNotes.items)"));
    }
   }finally{storage.setItem=write;}
  }
+
+ {
+  const storage=window.localStorage,write=storage.setItem;
+  let blocked=true;
+  storage.setItem=(key:string,value:string)=>{if(blocked)throw Error("blocked");write.call(storage,key,value);};
+  try{
+   rememberFolderPage("recover-read","manual",12,4);
+   assert.equal(readRememberedFolderPage("recover-read","manual",12),4);
+   blocked=false;
+   assert.equal(readRememberedFolderPage("recover-read","manual",12),4);
+   assert.ok(JSON.parse(values.get(FOLDER_PAGE_MEMORY_KEY)!).some((row:any)=>row[0]==="recover-read\u0000manual\u000012"&&row[1]===4));
+  }finally{storage.setItem=write;}
+ }

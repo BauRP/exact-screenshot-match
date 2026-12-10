@@ -547,8 +547,11 @@ export function convertSelectedTasksToList(editor:Editor,kind:"bulletList"|"orde
  if(!editor.isEditable||editor.isDestroyed||!["bulletList","orderedList"].includes(kind))return 0;
  const {state}=editor,{selection}=state;
  if(editor.view.composing||continuationInsideCollapsedFold(state))return 0;
- if(!(selection instanceof TextSelection)||selection.$from.parent.type.name!=="waveChecklistItem"||
-    selection.$to.parent.type.name!=="waveChecklistItem")return 0;
+ if(!(selection instanceof TextSelection)||selection.$from.parent.type.name!=="waveChecklistItem")return 0;
+ // The first caret of a following ordinary paragraph is an exclusive
+ // endpoint, not an additional selected block.
+ if(selection.$to.parent.type.name!=="waveChecklistItem"&&
+    (selection.empty||selection.$to.parentOffset!==0||!selection.$to.parent.isTextblock))return 0;
  const rows=selectedChecklistRows(editor,true);
  if(!rows.length)return 0;
  const from=rows[0].pos,last=rows[rows.length-1],to=last.pos+last.node.nodeSize;

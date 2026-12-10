@@ -246,3 +246,23 @@ for(const collapsed of [true,false]){
   assert.equal(state.selection.$anchor.parentOffset,"second".length);
   assert.ok(undo(state,tr=>{state=state.apply(tr);}));assert.ok(state.doc.eq(initial));
  }
+
+ // A range ending at the first caret of an ordinary paragraph converts
+ // only preceding tasks, preserving direction, marks, and the paragraph.
+ for(const kind of ["bulletList","orderedList"] as const)for(const reverse of [false,true]){
+  const tasks=["first","second"].map(value=>schema.nodes.waveChecklistItem.create({done:true,textDirection:"rtl"},schema.text(value,[bold])));
+  const tail=paragraph("outside");
+  const original=schema.nodes.doc.create(null,[...tasks,tail]);
+  state=EditorState.create({schema,doc:original,plugins:[history()]});
+  const from=findText("first"),to=findText("outside");
+  select(reverse?to:from,reverse?from:to);
+  assert.equal(convertSelectedTasksToList(mock,kind),2);
+  assert.ok(state.doc.lastChild!.eq(tail));
+  assert.equal(state.doc.firstChild!.childCount,2);
+  assert.equal(state.selection.$to.parent.textContent,"second");
+  assert.equal(state.selection.$to.parentOffset,6);
+  assert.equal(state.selection.anchor>state.selection.head,reverse);
+  assert.ok(undo(state,tr=>{state=state.apply(tr);}));assert.ok(state.doc.eq(original));
+  select(findText("first"),findText("outside")+1);
+  assert.equal(convertSelectedTasksToList(mock,kind),0);assert.ok(state.doc.eq(original));
+ }
