@@ -241,3 +241,15 @@ assert.equal((e.match(/Низкий контраст текста/g)??[]).length
  assert.equal(layeredPaperInkContrast("rgba(128,128,128,.7)","#000","#fff",[["rgba(255,255,255,.8)"]]),1);
  assert.equal(layeredPaperInkContrast("transparent","#222","#fff",[["rgba(255,255,255,.8)"]]),1);
  assert.ok(layeredPaperInkContrast("rgba(0,0,0,.7)","#fff","#fff",[["rgba(128,128,128,.1)"]])!>1);
+
+ import {colorPickerKeyboard} from "../src/lib/note-appearance";
+ assert.deepEqual(colorPickerKeyboard([120,0,0],"hue","ArrowRight"),[121,0,0]);
+ assert.deepEqual(colorPickerKeyboard([120,.5,.5],"hue","ArrowRight",true),[135,.5,.5]);
+ assert.deepEqual(colorPickerKeyboard([120,.5,.5],"hue","Home"),[0,.5,.5]);
+ assert.deepEqual(colorPickerKeyboard([120,.5,.5],"hue","End"),[359.9,.5,.5]);
+ assert.deepEqual(colorPickerKeyboard([120,0,1],"sv","ArrowLeft"),[120,0,1]);
+ assert.deepEqual(colorPickerKeyboard([120,0,1],"sv","ArrowDown",true),[120,0,.9]);
+ assert.equal(colorPickerKeyboard([NaN,0,0],"hue","Home"),null);
+ assert.equal(colorPickerKeyboard([120,.5,.5],"sv","Enter"),null);
+ assert.ok(colorGrid.includes('onKeyDown={e=>keyboard(e,"sv")}'));
+ assert.ok(colorGrid.includes('onKeyDown={e=>keyboard(e,"hue")}'));

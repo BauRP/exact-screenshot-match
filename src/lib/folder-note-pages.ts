@@ -95,9 +95,13 @@ export function validFolderNotePageSize(value:unknown):FolderNotePageSize{
 }
 export function readFolderNotePageSize():FolderNotePageSize{
  if(typeof window==="undefined")return 12;
- if(pendingPageSize)return sessionPageSize;
+ if(pendingPageSize){
+  try{window.localStorage.setItem(PAGE_SIZE_STORAGE_KEY,String(sessionPageSize));pendingPageSize=false;}catch{}
+  return sessionPageSize;
+ }
  try{
-  sessionPageSize=validFolderNotePageSize(Number(window.localStorage.getItem(PAGE_SIZE_STORAGE_KEY)));
+  const raw=window.localStorage.getItem(PAGE_SIZE_STORAGE_KEY);
+  sessionPageSize=raw==="24"?24:raw==="48"?48:12;
   return sessionPageSize;
  }catch{return sessionPageSize;}
 }

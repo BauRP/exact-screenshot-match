@@ -9,7 +9,7 @@ import { Pause, Play, Trash2 } from "lucide-react";
 import { audioEventMatchesSource,boundedAudioPosition,claimAudioPlayback,ownsAudioPlayback,releaseAudioPlayback,validAudioRate,formatAudioTime,retryAudioPosition,rememberAudioRetry } from "@/lib/wave-audio-position";
 import { loadAudioFile } from "@/lib/audio-files";
 import {shareStoredWaveAudio,storedWaveAudioId} from "@/lib/note-transfer";
-import {audioRestartPosition,remainingAudioSeconds,remainingAudioPlaybackSeconds,AudioSharePreparation,audioPositionLabel} from "@/lib/wave-audio-position";
+import {audioRestartPosition,remainingAudioSeconds,remainingAudioPlaybackSeconds,AudioSharePreparation,audioPositionLabel,remainingAudioLabel} from "@/lib/wave-audio-position";
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -289,7 +289,7 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
     if(!player||!playbackSrc||document.hidden||player.closest('[data-collapsed="true"]')||!audioEventMatchesSource(player,playbackSrc))return;
     const at=boundedAudioPosition(requested,player.duration);
     if(at===null)return;
-    try{player.currentTime=at;retryPosition.current=null;setProgress(at);}catch{setAudioError("Не удалось изменить позицию записи");}
+    try{player.currentTime=at;retryPosition.current=null;setProgress(at);setAudioError("");}catch{setAudioError("Не удалось изменить позицию записи");}
   };
   const skipBy=(seconds:number)=>{const player=audioRef.current;if(player)seekTo(player.currentTime+seconds);};
   const fmt=formatAudioTime;
@@ -383,8 +383,8 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
               {fmt(progress)} / {fmt(duration)}
             </span>
           </div>
-          {remainingAudioSeconds(progress,duration)!==null&&<p className="mt-1 text-[10px] opacity-70" aria-label="Оставшееся время записи">Осталось {fmt(remainingAudioSeconds(progress,duration)??0)}</p>}
-          {speed!==1&&remainingAudioPlaybackSeconds(progress,duration,speed)!==null&&<p className="mt-1 text-[10px] opacity-70" aria-label="Оставшееся время воспроизведения">При {speed}×: {fmt(Math.ceil(remainingAudioPlaybackSeconds(progress,duration,speed)??0))}</p>}
+          {remainingAudioSeconds(progress,duration)!==null&&<p className="mt-1 text-[10px] opacity-70" aria-label="Оставшееся время записи">Осталось {remainingAudioLabel(progress,duration)}</p>}
+          {speed!==1&&remainingAudioPlaybackSeconds(progress,duration,speed)!==null&&<p className="mt-1 text-[10px] opacity-70" aria-label="Оставшееся время воспроизведения">При {speed}×: {remainingAudioLabel(progress,duration,speed)}</p>}
         </div>
 
         <button
@@ -421,8 +421,8 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
           onTimeUpdate={e=>{
             const media=e.currentTarget;
             if(!playbackSrc||media.getAttribute("src")!==playbackSrc||media.currentSrc!==media.src||retryPosition.current?.src===src)return;
-            const time=media.currentTime;
-            if(Number.isFinite(time)&&time>=0)setProgress(time);
+            const time=boundedAudioPosition(media.currentTime,media.duration);
+            if(time!==null)setProgress(time);
           }}
           onSeeked={event=>{
             const media=event.currentTarget;

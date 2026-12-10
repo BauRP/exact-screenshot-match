@@ -233,3 +233,16 @@ for(const collapsed of [true,false]){
   assert.ok(undo(state,tr=>{state=state.apply(tr);}));
   assert.ok(state.doc.eq(initial));
  }
+
+ for(const kind of ["bulletList","orderedList"] as const){
+  const rows=["first","second","keep"].map(value=>schema.nodes.waveChecklistItem.create({done:true,textDirection:"rtl"},schema.text(value,[bold])));
+  const initial=schema.nodes.doc.create(null,rows);
+  state=EditorState.create({schema,doc:initial,plugins:[history()]});
+  select(findText("keep"),findText("first")+1);
+  assert.equal(convertSelectedTasksToList(mock,kind),2);
+  assert.equal(state.doc.childCount,2);assert.equal(state.doc.firstChild?.childCount,2);
+  assert.ok(state.doc.lastChild?.eq(rows[2]));
+  assert.equal(state.selection.$anchor.parent.textContent,"second");
+  assert.equal(state.selection.$anchor.parentOffset,"second".length);
+  assert.ok(undo(state,tr=>{state=state.apply(tr);}));assert.ok(state.doc.eq(initial));
+ }

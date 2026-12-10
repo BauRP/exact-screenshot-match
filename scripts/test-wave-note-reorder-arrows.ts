@@ -100,3 +100,10 @@ import {noteOrderNeighborIndex} from "../src/lib/notes-store";
  assert.equal(index.has("missing"),false);
  assert.ok(home.includes("useMemo(()=>noteOrderNeighborIndex(orderNotes),[orderNotes])"));
 }
+
+ {
+  const invalid=[make("a","work"),make("b","work"),make("a","home")];
+  assert.equal(selectedReorderGroup(invalid,["a"]),null);
+  assert.equal(reorderCardsAtPosition(invalid,["a"],2,["a","b"]),null);
+  assert.deepEqual(invalid.map(note=>note.id),["a","b","a"]);
+ }

@@ -96,3 +96,9 @@ export function audioPositionLabel(position:number,duration:number):string{
  const at=boundedAudioPosition(position,duration);
  return at===null?"Длительность неизвестна":formatAudioTime(at)+" из "+formatAudioTime(duration);
 }
+
+ /** Positive fractional remaining time must not look like playback ended. */
+ export function remainingAudioLabel(position:number,duration:number,rate=1):string|null{
+  const remaining=remainingAudioPlaybackSeconds(position,duration,rate);
+  return remaining===null?null:formatAudioTime(Math.ceil(remaining));
+ }

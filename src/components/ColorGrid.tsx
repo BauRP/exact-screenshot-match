@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {editedPickerHex,colorPickerPoint} from "@/lib/note-appearance";
+import {editedPickerHex,colorPickerPoint,colorPickerKeyboard} from "@/lib/note-appearance";
 import type React from "react";
 
 /** Curated tonal palette: neutrals, then muted → vivid tones per hue. */
@@ -116,22 +116,30 @@ function HsvPicker({ value, onChange }: { value: string; onChange: (c: string) =
     if (hsvToHex(...hsv) !== value.toUpperCase()) setHsv(hexToHsv(value));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
-  const set = (next: [number, number, number]) => {
-    setHsv(next);
-    onChange(hsvToHex(...next));
-  };
-  const gesture=useRef<{id:number;kind:"sv"|"hue";lastColor?:string}|null>(null);
+  const gesture=useRef<{id:number;kind:"sv"|"hue"}|null>(null);
   const currentHsv=useRef(hsv);
   currentHsv.current=hsv;
+  const set = (next: [number, number, number]) => {
+    const previous=currentHsv.current;
+    if(previous.every((part,index)=>part===next[index]))return;
+    currentHsv.current=next;
+    setHsv(next);
+    // Hue remains adjustable even if saturation or brightness is zero.
+    const color=hsvToHex(...next);
+    if(color!==hsvToHex(...previous))onChange(color);
+  };
+  const keyboard=(e:React.KeyboardEvent<HTMLDivElement>,kind:"sv"|"hue")=>{
+    if(e.nativeEvent.isComposing||e.keyCode===229||e.altKey||e.ctrlKey||e.metaKey||gesture.current)return;
+    const next=colorPickerKeyboard(currentHsv.current,kind,e.key,e.shiftKey);
+    if(!next)return;
+    e.preventDefault();e.stopPropagation();set(next);
+  };
   const updatePointer=(e:React.PointerEvent<HTMLDivElement>,kind:"sv"|"hue")=>{
     const point=colorPickerPoint(e.clientX,e.clientY,e.currentTarget.getBoundingClientRect());
     if(!point)return;
     const [h,s,v]=currentHsv.current;
     const next:[number,number,number]=kind==="sv"?[h,point[0],1-point[1]]:[Math.min(359.9,point[0]*360),s,v];
-    const color=hsvToHex(...next);
-    if(!gesture.current||gesture.current.lastColor===color)return;
-    gesture.current.lastColor=color;
-    currentHsv.current=next;
+    if(!gesture.current)return;
     set(next);
   };
   const pointerHandlers=(kind:"sv"|"hue")=>({
@@ -164,7 +172,9 @@ function HsvPicker({ value, onChange }: { value: string; onChange: (c: string) =
   return (
     <div className="space-y-2 rounded-xl border border-border bg-secondary/30 p-2">
       <div
-        className="relative h-32 w-full cursor-crosshair touch-none rounded-lg"
+        tabIndex={0} role="group" aria-label="Насыщенность и яркость цвета"
+        onKeyDown={e=>keyboard(e,"sv")}
+        className="relative h-32 w-full cursor-crosshair touch-none rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
         style={{
           background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(${h} 100% 50%))`,
         }}
@@ -176,7 +186,9 @@ function HsvPicker({ value, onChange }: { value: string; onChange: (c: string) =
         />
       </div>
       <div
-        className="relative h-4 w-full cursor-pointer touch-none rounded-full"
+        tabIndex={0} role="slider" aria-label="Оттенок цвета" aria-valuemin={0} aria-valuemax={360} aria-valuenow={Math.round(h)}
+        onKeyDown={e=>keyboard(e,"hue")}
+        className="relative h-4 w-full cursor-pointer touch-none rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
         style={{ background: "linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)" }}
         {...pointerHandlers("hue")}
       >

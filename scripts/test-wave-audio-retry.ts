@@ -139,3 +139,11 @@ assert.equal(audioPositionLabel(0,Infinity),"Длительность неизв
 assert.ok(audio.includes("aria-valuetext={audioPositionLabel(progress,duration)}"));
 assert.ok(audio.includes("onSeeked={event=>"));
 assert.ok(audio.includes("!transaction.docChanged||!player||(player.paused&&!ownsAudioPlayback(player))"));
+
+ import {remainingAudioLabel} from "../src/lib/wave-audio-position";
+ assert.equal(remainingAudioLabel(9.9,10),"0:01");
+ assert.equal(remainingAudioLabel(9.9,10,2),"0:01");
+ assert.equal(remainingAudioLabel(10,10),"0:00");
+ assert.equal(remainingAudioLabel(0,Infinity),null);
+ assert.ok(audio.includes("remainingAudioLabel(progress,duration)"));
+ assert.ok(audio.includes("remainingAudioLabel(progress,duration,speed)"));

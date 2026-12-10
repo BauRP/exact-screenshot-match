@@ -242,3 +242,20 @@ import {invertFolderPageSelection} from "../src/lib/folder-note-pages";
  assert.deepEqual([...original],["n0","n13","outside"]);
 }
 assert.ok(ui.includes("invertFolderPageSelection(current,pagedNotes.items)"));
+
+ {
+  const storage=window.localStorage,write=storage.setItem;
+  let blocked=true;
+  storage.setItem=(key:string,value:string)=>{if(blocked)throw Error("blocked");write.call(storage,key,value);};
+  try{
+   saveFolderNotePageSize(48);
+   assert.equal(readFolderNotePageSize(),48);
+   blocked=false;
+   assert.equal(readFolderNotePageSize(),48);
+   assert.equal(values.get("wave.folder-page-size.v1"),"48");
+   for(const invalid of [" 24","024","2.4e1","48.0"]){
+    values.set("wave.folder-page-size.v1",invalid);
+    assert.equal(readFolderNotePageSize(),12);
+   }
+  }finally{storage.setItem=write;}
+ }

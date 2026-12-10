@@ -37,3 +37,23 @@ export function commonCardColor(notes:readonly {cardColor?:string}[]):string|nul
  const first=color(notes[0]);
  return first!==null&&notes.every(note=>color(note)===first)?first:null;
 }
+
+ /** Keyboard access to the existing HSV surfaces. */
+ export function colorPickerKeyboard(hsv:readonly [number,number,number],kind:"sv"|"hue",key:string,fast=false):[number,number,number]|null{
+  const [h,s,v]=hsv;
+  if(![h,s,v].every(Number.isFinite)||h<0||h>=360||s<0||s>1||v<0||v>1)return null;
+  const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
+  if(kind==="hue"){
+   const step=fast?15:1;
+   if(key==="Home")return [0,s,v];
+   if(key==="End")return [359.9,s,v];
+   if(key==="ArrowLeft"||key==="ArrowDown")return [clamp(h-step,0,359.9),s,v];
+   if(key==="ArrowRight"||key==="ArrowUp")return [clamp(h+step,0,359.9),s,v];
+   return null;
+  }
+  if(kind!=="sv")return null;
+  const step=fast ? .1 : .01;
+  if(key==="ArrowLeft"||key==="ArrowRight")return [h,clamp(s+(key==="ArrowLeft"?-step:step),0,1),v];
+  if(key==="ArrowUp"||key==="ArrowDown")return [h,s,clamp(v+(key==="ArrowUp"?step:-step),0,1)];
+  return null;
+ }

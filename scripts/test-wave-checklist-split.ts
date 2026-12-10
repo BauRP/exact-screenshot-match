@@ -384,3 +384,16 @@ import {continueSelectedChecklistRows} from "../src/lib/wave-checklist-actions";
   assert.equal(undo(st,tr=>{st=st.apply(tr);}),true);assert.ok(st.doc.eq(original));
  }
 }
+
+ {
+  const rows=["one","two","keep"].map(text=>schema.nodes.waveChecklistItem.create({done:true,shape:"circle"},schema.text(text)));
+  const doc=schema.nodes.doc.create(null,rows),end=rows[0].nodeSize+rows[1].nodeSize+1;
+  for(const reversed of [false,true]){
+   let st=EditorState.create({schema,doc,selection:TextSelection.create(doc,reversed?end:2,reversed?2:end),plugins:[history()]});
+   const fake={isEditable:true,isDestroyed:false,get state(){return st;},view:{composing:false,dispatch(tr:any){st=st.apply(tr);}}} as any;
+   assert.equal(continueSelectedChecklistRows(fake),2);
+   assert.deepEqual(Array.from({length:st.doc.childCount},(_,i)=>st.doc.child(i).textContent),["one","","two","","keep"]);
+   assert.ok(st.doc.lastChild?.eq(rows[2]));
+   assert.ok(undo(st,tr=>{st=st.apply(tr);}));assert.ok(st.doc.eq(doc));
+  }
+ }

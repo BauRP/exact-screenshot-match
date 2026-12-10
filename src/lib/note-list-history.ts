@@ -75,6 +75,8 @@ export function validateReorderCards(ids:readonly string[],shown:readonly Reorde
 export function selectedReorderGroup<T extends ReorderCard>(ordered:readonly T[],ids:readonly string[]):{group:T[];max:number;position:number}|null{
  const chosen=new Set(ids);
  if(!chosen.size||chosen.size!==ids.length)return null;
+ // Duplicate IDs across groups make slot replacement ambiguous.
+ if(new Set(ordered.map(note=>note.id)).size!==ordered.length)return null;
  const first=ordered.find(note=>chosen.has(note.id));
  if(!first)return null;
  const group=ordered.filter(note=>(note.folderId??"all")===(first.folderId??"all")&&Boolean(note.pinned)===Boolean(first.pinned));

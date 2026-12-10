@@ -40,7 +40,7 @@ export function setDocumentTasksDone(editor:Editor,done:boolean):number{
 /** The active text selection may cover multiple tasks in a section.
  * Do not accidentally touch tasks beyond the selection or cross page breaks.
  * A caret inside a task remains a one-item operation. */
-function selectedChecklistRows(editor:Editor):{pos:number;node:PMNode}[]{
+function selectedChecklistRows(editor:Editor,excludeTrailingCaret=false):{pos:number;node:PMNode}[]{
  const {selection}=editor.state,{$from,$to}=selection;
  if(selection.empty){
   return $from.parent.type.name==="waveChecklistItem"&&$from.depth>0
@@ -56,7 +56,9 @@ function selectedChecklistRows(editor:Editor):{pos:number;node:PMNode}[]{
   let pos=base;
   for(let i=0;i<parent.childCount;i++){
    const node=parent.child(i),end=pos+node.nodeSize;
-   if(selection.from<end&&selection.to>pos){
+   const trailing=excludeTrailingCaret&&selection instanceof TextSelection&&
+    rows.length>0&&node.isTextblock&&selection.to===pos+1;
+   if(selection.from<end&&selection.to>pos&&!trailing){
     if(node.type.name!=="waveChecklistItem")return [];
     rows.push({pos,node});
    }
@@ -265,7 +267,7 @@ export function insertUncheckedChecklistRowsBefore(editor:Editor,count:number):b
  * completion state, page break, or attachments from originals are altered. */
 export function continueSelectedChecklistRows(editor:Editor):number{
  if(!editor.isEditable||editor.isDestroyed||editor.view.composing||continuationInsideCollapsedFold(editor.state))return 0;
- const rows=selectedChecklistRows(editor);
+ const rows=selectedChecklistRows(editor,true);
  if(!rows.length||rows.length>100)return 0;
  let tr=closeHistory(editor.state.tr);
  for(let i=rows.length-1;i>=0;i--){
@@ -547,7 +549,7 @@ export function convertSelectedTasksToList(editor:Editor,kind:"bulletList"|"orde
  if(editor.view.composing||continuationInsideCollapsedFold(state))return 0;
  if(!(selection instanceof TextSelection)||selection.$from.parent.type.name!=="waveChecklistItem"||
     selection.$to.parent.type.name!=="waveChecklistItem")return 0;
- const rows=selectedChecklistRows(editor);
+ const rows=selectedChecklistRows(editor,true);
  if(!rows.length)return 0;
  const from=rows[0].pos,last=rows[rows.length-1],to=last.pos+last.node.nodeSize;
  const at=state.doc.resolve(from),parent=at.parent,index=at.index();
@@ -568,8 +570,9 @@ export function convertSelectedTasksToList(editor:Editor,kind:"bulletList"|"orde
  const replacement=list.create(null,children);
  if(!parent.canReplaceWith(index,index+rows.length,list))return 0;
  const left=from+3+selection.$from.parentOffset;
- const right=from+3+items.slice(0,-1).reduce((size,node)=>size+node.nodeSize,0)+selection.$to.parentOffset;
- const tr=state.tr.replaceWith(from,to,replacement);
+ const right=from+3+items.slice(0,-1).reduce((size,node)=>size+node.nodeSize,0)+
+  (selection.to===to+1?last.node.content.size:selection.$to.parentOffset);
+ const tr=closeHistory(state.tr).replaceWith(from,to,replacement);
  tr.setSelection(TextSelection.create(tr.doc,selection.anchor<=selection.head?left:right,selection.anchor<=selection.head?right:left));
  editor.view.dispatch(tr.scrollIntoView());
  return rows.length;
