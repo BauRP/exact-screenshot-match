@@ -176,3 +176,17 @@ assert.ok(editor.includes("savedNoteLinkForOpen(editor,linkTarget)"));
  assert.ok(target);assert.equal(editSelectedNoteLink(fake,target,"https://example.org/"),false);
  assert.equal(writes,0);assert.equal(st.doc,doc);
 }
+
+ // Link creation and removal must never split a supplementary character.
+ {
+  const schema=new Schema({nodes:{doc:{content:"paragraph+"},paragraph:{content:"text*"},text:{}},marks:{link:{attrs:{href:{}}}}});
+  const doc=schema.nodes.doc.create(null,schema.nodes.paragraph.create(null,schema.text("A"+String.fromCodePoint(0x1F600)+"B")));
+  let state=EditorState.create({schema,doc,selection:TextSelection.create(doc,2,3)});
+  const fake={isEditable:true,isDestroyed:false,get state(){return state;},view:{composing:false,dispatch(tr:any){state=state.apply(tr);}}} as any;
+  assert.equal(captureNoteLinkSelection(fake),null);
+  assert.equal(editSelectedNoteLink(fake,{doc,from:2,to:3,href:""},"https://example.org/"),false);
+  state=state.apply(state.tr.setSelection(TextSelection.create(doc,2,4)));
+  assert.equal(editSelectedNoteLink(fake,captureNoteLinkSelection(fake)!,"https://example.org/"),true);
+  assert.equal(state.doc.textContent,doc.textContent);
+  assert.equal(state.doc.firstChild!.child(1).text,String.fromCodePoint(0x1F600));
+ }

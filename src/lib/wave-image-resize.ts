@@ -26,7 +26,10 @@ export function imageWidthForDrag(width:number,startX:number,currentX:number,ali
  // Exact widths (e.g. 323 px) must not shrink when dragged outward,
  // or grow when dragged inward just because of absolute step rounding.
  const directional=change>0?Math.max(base,rounded):Math.min(base,rounded);
- return Math.max(120,Math.min(720,directional));
+ const next=Math.max(120,Math.min(720,directional));
+ // When rounding/clamping cannot make the visible image any smaller,
+ // retain the original desktop width. The physical drag changed nothing.
+ return constrained&&next>=renderedWidth!?base:next;
 }
 
 /** Keyboard movement follows the same physical handle and visible width as drag. */
@@ -42,7 +45,8 @@ export function imageWidthForKey(width:number,key:string,align:"left"|"center"|"
   const change=direction*(align==="right"?-1:1);
   const constrained=typeof renderedWidth==="number"&&Number.isFinite(renderedWidth)&&renderedWidth>=120&&renderedWidth<base-1;
   if(constrained&&change>0)return base;
-  return Math.max(120,Math.min(720,Math.round((constrained?renderedWidth:base)+change)));
+  const next=Math.max(120,Math.min(720,Math.round((constrained?renderedWidth:base)+change)));
+  return constrained&&next>=renderedWidth!?base:next;
  }
  return imageWidthForDrag(base,0,direction*(align==="center"?10:20),align,renderedWidth);
 }

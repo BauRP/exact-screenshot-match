@@ -399,3 +399,14 @@ import {history,undo} from "@tiptap/pm/history";
   })});
   assert.equal(result,"ltr");
  }
+
+ // Direct HTML import and browser paste agree on explicit CSS direction.
+ {
+  const el=(dir:string|null,css:string,parentElement?:any)=>({getAttribute:()=>dir,style:{direction:css},parentElement});
+  assert.equal(dirAttribute.parseHTML(el(null,"rtl")),"rtl");
+  assert.equal(dirAttribute.parseHTML(el("invalid","rtl")),"rtl");
+  assert.equal(dirAttribute.parseHTML(el("ltr","rtl")),"ltr");
+  assert.equal(dirAttribute.parseHTML(el(null,"",el(null,"rtl"))),"rtl");
+  assert.equal(dirAttribute.parseHTML(el(null,"ltr",el("rtl",""))),"ltr");
+  assert.equal(dirAttribute.parseHTML(el(null,"",el(null,"inherit",el("rtl","")))),"rtl");
+ }

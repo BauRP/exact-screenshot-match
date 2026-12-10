@@ -83,3 +83,17 @@ import {captureWaveFormatSelection,resolveWaveFormatSelection,refreshWaveFormatS
   assert.equal(Boolean(resolveWaveFormatSelection(cursor,{doc,from:2,to:end,anchor:end,head:2,marks:null})),!collapsed);
  }
 }
+
+ // A stale/programmatic selection inside a supplementary Unicode
+ // character cannot split it while changing font, size, or text color.
+ {
+  const schema=new Schema({nodes:{doc:{content:"paragraph+"},paragraph:{content:"text*"},text:{}},marks:{strong:{}}});
+  const doc=schema.nodes.doc.create(null,schema.nodes.paragraph.create(null,schema.text("A"+String.fromCodePoint(0x1F600)+"B")));
+  for(const [anchor,head] of [[3,3],[2,3],[3,4],[4,3]]){
+   const state=EditorState.create({schema,doc,selection:TextSelection.create(doc,anchor,head)});
+   assert.equal(captureWaveFormatSelection(state),null);
+  }
+  const valid=EditorState.create({schema,doc,selection:TextSelection.create(doc,2,4)});
+  assert.ok(captureWaveFormatSelection(valid));
+  assert.equal(resolveWaveFormatSelection(valid,{doc,from:2,to:3,anchor:2,head:3,marks:null}),null);
+ }

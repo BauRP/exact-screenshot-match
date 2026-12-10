@@ -44,6 +44,7 @@ import type {Editor} from "@tiptap/react";
 import type {Node as PMNode,Mark} from "@tiptap/pm/model";
 import {closeHistory} from "@tiptap/pm/history";
 import {TextSelection} from "@tiptap/pm/state";
+import {safeWaveMarkBoundary} from "./wave-format-selection";
 export type NoteLinkSelection={doc:PMNode;from:number;to:number;href:string};
 export function captureNoteLinkSelection(editor:Editor):NoteLinkSelection|null{
  if(!editor.isEditable||editor.isDestroyed||editor.view.composing)return null;
@@ -75,7 +76,8 @@ export function captureNoteLinkSelection(editor:Editor):NoteLinkSelection|null{
 function validatedNoteLinkRange(doc:PMNode,from:number,to:number):NoteLinkSelection|null{
  if(!Number.isSafeInteger(from)||!Number.isSafeInteger(to)||from<1||to<=from||to>doc.content.size)return null;
  const $from=doc.resolve(from),$to=doc.resolve(to);
- if(!$from.sameParent($to)||!$from.parent.isTextblock||$from.parent.type.spec.code)return null;
+ if(!$from.sameParent($to)||!$from.parent.isTextblock||$from.parent.type.spec.code||
+    !safeWaveMarkBoundary($from)||!safeWaveMarkBoundary($to))return null;
  for(let depth=1;depth<=$from.depth;depth++){
   const node=$from.node(depth);
   if(node.type.name==="waveFold"&&node.attrs.collapsed===true)return null;

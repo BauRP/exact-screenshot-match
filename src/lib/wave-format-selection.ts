@@ -3,10 +3,21 @@ import {TextSelection,type EditorState,type Transaction} from "@tiptap/pm/state"
 
 export type WaveFormatSelection={doc:PMNode;from:number;to:number;anchor:number;head:number;marks:readonly Mark[]|null};
 
+/** ProseMirror positions count UTF-16 code units. Marks must not divide
+ * a supplementary character into two invalid text nodes. */
+export function safeWaveMarkBoundary(at:ResolvedPos):boolean{
+ if(!at.parent.inlineContent)return false;
+ const offset=at.parentOffset;
+ if(offset<=0||offset>=at.parent.content.size)return true;
+ const left=at.parent.textBetween(offset-1,offset,"","\uFFFC");
+ const right=at.parent.textBetween(offset,offset+1,"","\uFFFC");
+ return !(/[\uD800-\uDBFF]$/.test(left)&&/^[\uDC00-\uDFFF]/.test(right));
+}
+
 /** A visible range can have a folded subtree between its endpoints.
  * Reject it rather than silently styling the hidden children. */
 function visibleFormatRange(doc:PMNode,anchor:ResolvedPos,head:ResolvedPos):boolean{
- if(!anchor.parent.inlineContent||!head.parent.inlineContent)return false;
+ if(!safeWaveMarkBoundary(anchor)||!safeWaveMarkBoundary(head))return false;
  for(const at of [anchor,head]){
   for(let d=1;d<=at.depth;d++)if(at.node(d).type.name==="waveFold"&&at.node(d).attrs.collapsed===true)return false;
  }

@@ -9,12 +9,20 @@ export const WaveTextDirection=Extension.create({
     parseHTML:element=>{
      // Imported HTML often defines direction on a containing div rather
      // than every paragraph. Respect the nearest valid explicit ancestor.
-     let dir=element.getAttribute("dir")?.trim().toLowerCase();
-     if(dir!=="rtl"&&dir!=="ltr"&&dir!=="auto"){
+     // Use the same precedence as clipboard import: a valid dir wins
+     // on this element; otherwise an explicit CSS direction is valid.
+     const explicit=(node:HTMLElement):string|undefined=>{
+      const attribute=node.getAttribute("dir")?.trim().toLowerCase();
+      if(attribute==="rtl"||attribute==="ltr"||attribute==="auto")return attribute;
+      const css=node.style?.direction?.trim().toLowerCase();
+      return css==="rtl"||css==="ltr"?css:undefined;
+     };
+     let dir=explicit(element);
+     if(!dir){
       let parent=element.parentElement;
       for(let depth=0;parent&&depth<64;depth++,parent=parent.parentElement){
-       const inherited=parent.getAttribute("dir")?.trim().toLowerCase();
-       if(inherited==="rtl"||inherited==="ltr"||inherited==="auto"){dir=inherited;break;}
+       dir=explicit(parent);
+       if(dir)break;
       }
      }
      if(dir==="auto"){

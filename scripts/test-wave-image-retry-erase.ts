@@ -155,3 +155,15 @@ assert.ok(image.includes('sliderGesture.current||e.nativeEvent.isComposing||e.ke
    assert.equal(imageWidthForKey(480,"Home",align,visible),120);
   }
  }
+
+ // A constrained photo already at its minimum visible width cannot
+ // shrink further. A handle gesture must not discard its desktop size.
+ for(const align of ["left","center","right"] as const){
+  const inward=align==="right"?30:-30;
+  assert.equal(imageWidthForDrag(720,100,100+inward,align,120),720);
+  assert.equal(imageWidthForKey(720,align==="right"?"ArrowRight":"ArrowLeft",align,120),720);
+  assert.equal(imageWidthForKey(720,align==="right"?"ArrowRight":"ArrowLeft",align,120,true),720);
+  assert.equal(imageWidthForKey(720,"Home",align,120),120);
+ }
+ assert.equal(imageWidthForDrag(720,100,97,"left",124),120);
+ assert.equal(imageWidthForDrag(720,100,97,"left",121),120);
