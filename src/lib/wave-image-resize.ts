@@ -5,6 +5,10 @@ export function imageWidthForDrag(width:number,startX:number,currentX:number,ali
  const base=Math.max(120,Math.min(720,Number.isFinite(width)?Math.round(width):320));
  if(!Number.isFinite(startX)||!Number.isFinite(currentX))
   return Math.max(120,Math.min(720,base));
+ // A viewport narrower than the minimum stored size cannot show any
+ // physical resize. Keep the saved desktop width instead of silently
+ // rewriting it on a clipped or temporarily hidden surface.
+ if(typeof renderedWidth==="number"&&Number.isFinite(renderedWidth)&&renderedWidth<120)return base;
  const delta=currentX-startX;
  if(!Number.isFinite(delta)||Math.abs(delta)<3)return base;
  // Right-aligned photos keep their right edge fixed; centered photos
@@ -31,6 +35,7 @@ export function imageWidthForKey(width:number,key:string,align:"left"|"center"|"
  if(key==="Home")return 120;
  if(key==="End")return 720;
  if(key!=="ArrowLeft"&&key!=="ArrowRight")return base;
+ if(typeof renderedWidth==="number"&&Number.isFinite(renderedWidth)&&renderedWidth<120)return base;
  // Centered handles move half as far to produce the same 20px width step.
  const direction=key==="ArrowLeft"?-1:1;
  if(fine){

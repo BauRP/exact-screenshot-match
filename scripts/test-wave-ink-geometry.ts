@@ -474,3 +474,17 @@ assert.ok(canvas.indexOf("</svg>\n   </div>")<canvas.indexOf('aria-label="Инс
 assert.ok(canvas.includes('className="mt-2 flex max-h-[min(40dvh,240px)]'));
 assert.ok(canvas.includes("value={shownSize}"));
 assert.ok(canvas.includes("aria-pressed={shownColor===ink}"));
+
+ // Integer points with an odd extent must retain their centre and short
+ // strokes must survive shrinking, enlarging, serialization and group edits.
+ {
+  const thin:InkStroke={...line,points:[[100,100],[101,103]]};
+  const half=prepareInkScale([thin],.5)!;
+  assert.deepEqual(half.strokes[0].points,[[100.25,100.75],[100.75,102.25]]);
+  assert.deepEqual(prepareInkScale(parseInk(half.encoded),2)!.strokes[0].points,thin.points);
+  const grouped=prepareInkGroupScale([thin,untouched],[0],.5)!;
+  assert.deepEqual(grouped.strokes[0].points,half.strokes[0].points);
+  assert.equal(grouped.strokes[1],untouched);
+  assert.equal(prepareInkTransform([thin],"flip-x",[0,0],true),null);
+  assert.deepEqual(thin.points,[[100,100],[101,103]]);
+ }

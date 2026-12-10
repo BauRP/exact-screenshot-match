@@ -1,7 +1,7 @@
 /** Safe offline import of formatted HTML from browsers and other apps.
  * The clipboard is untrusted; never load remote images or execute embeds.
  * Tiptap will parse the returned small allowlisted HTML into editor nodes. */
-import {directionForText} from "./wave-text-direction";
+import {directionForText,removeIndependentCssDirection} from "./wave-text-direction";
 import {normalizedSafeNoteLink} from "./external-links";
 import {APP_FONTS} from "./app-fonts";
 /** Only explicit RTL text needs a direction attribute. The editor retains
@@ -122,10 +122,11 @@ export function clipboardVisibleText(element:HTMLElement):string{
  // first visible letter, without altering their original DOM or contents.
  // A folded root still resolves its OWN text direction for reopening.
  const removed=Array.from(forbidden).join(",")+",DIV[data-wave-page-break],PICTURE,SOURCE,SECTION[data-wave-fold][data-collapsed='true'],[hidden],BDI,[dir]";
- if(!element.querySelector("[data-wave-tape],"+removed))return element.textContent||"";
+ if(!element.querySelector("[data-wave-tape],"+removed+",[style]"))return element.textContent||"";
  const copy=element.cloneNode(true) as HTMLElement;
  copy.querySelectorAll("[data-wave-tape]").forEach(node=>node.remove());
  copy.querySelectorAll(removed).forEach(node=>node.remove());
+ removeIndependentCssDirection(copy);
  return copy.textContent||"";
 }
 export function safeBrowserClipboardHtml(html:string):string{

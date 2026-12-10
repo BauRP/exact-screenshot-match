@@ -21,6 +21,7 @@ export const WaveTextDirection=Extension.create({
       const visible=element.cloneNode(true) as HTMLElement;
       // Hidden sections and non-document nodes do not supply visible letters.
       visible.querySelectorAll("[data-wave-tape],section[data-wave-fold][data-collapsed='true'],[hidden],bdi,[dir],script,style,template,noscript").forEach(node=>node.remove());
+      removeIndependentCssDirection(visible);
       return directionForText(visible.textContent??"");
      }
      return dir==="rtl"?"rtl":"ltr";
@@ -30,6 +31,16 @@ export const WaveTextDirection=Extension.create({
   }}];
  },
 });
+
+/** An explicitly directed CSS run is independent of the surrounding
+ * automatic direction, just like a run with a dir attribute. The caller
+ * passes a detached clone, never the saved or visible document. */
+export function removeIndependentCssDirection(root:HTMLElement):void{
+ root.querySelectorAll<HTMLElement>("[style]").forEach(node=>{
+  const dir=node.style?.direction?.trim().toLowerCase();
+  if(dir==="ltr"||dir==="rtl")node.remove();
+ });
+}
 
 // Browser-independent first-strong *letter* heuristic for pasted text.
 // Numbers and punctuation are neutral, even Arabic-Indic digits. Otherwise

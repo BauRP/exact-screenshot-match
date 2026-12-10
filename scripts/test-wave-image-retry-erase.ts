@@ -143,3 +143,15 @@ assert.ok(image.includes('sliderGesture.current||e.nativeEvent.isComposing||e.ke
  // Exact photo sizing works with the same decimal keyboards as page entry.
  for(const value of ["３２１","٣٢١","۳۲۱","3２١"])assert.equal(exactPhotoWidth(value),321);
  for(const value of ["٣٢١.٥","０３２０","７２１","١١٩","³²¹"])assert.equal(exactPhotoWidth(value),null);
+
+ // A clipped or hidden photo cannot be resized by its physical handle.
+ // Explicit Home/End and numeric widths remain usable.
+ for(const visible of [0,80,119.9]){
+  for(const align of ["left","center","right"] as const){
+   assert.equal(imageWidthForDrag(480,100,40,align,visible),480);
+   assert.equal(imageWidthForDrag(480,100,160,align,visible),480);
+   for(const fine of [false,true])for(const key of ["ArrowLeft","ArrowRight"])
+    assert.equal(imageWidthForKey(480,key,align,visible,fine),480);
+   assert.equal(imageWidthForKey(480,"Home",align,visible),120);
+  }
+ }

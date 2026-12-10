@@ -388,3 +388,14 @@ import {history,undo} from "@tiptap/pm/history";
   const value=dirAttribute.parseHTML({getAttribute:()=> "auto",cloneNode:()=>({querySelectorAll:(selector:string)=>selector.includes("[hidden]")&&selector.includes("bdi")&&selector.includes("[dir]")?[removed]:[],get textContent(){return remaining;}})});
   assert.equal(value,"ltr");
  }
+
+ // CSS-directed runs must not decide the direction of surrounding auto text.
+ {
+  let text="שלום English";
+  const child={style:{direction:"rtl"},remove(){text="English";}};
+  const result=dirAttribute.parseHTML({getAttribute:()=> "auto",cloneNode:()=>({
+   querySelectorAll:(selector:string)=>selector==="[style]"?[child]:[],
+   get textContent(){return text;}
+  })});
+  assert.equal(result,"ltr");
+ }

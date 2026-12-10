@@ -135,7 +135,7 @@ export function prepareInkTransform(
 ):{strokes:InkStroke[];encoded:string}|null{
  if(!strokes.length||!["flip-x","flip-y","rotate-cw","rotate-ccw"].includes(op))return null;
  const selected=selectedIndices===undefined?null:new Set(selectedIndices);
- if(selected&&(!selected.size||[...selected].some(index=>
+ if(selected&&(!selected.size||selected.size!==selectedIndices!.length||[...selected].some(index=>
    !Number.isInteger(index)||index<0||index>=strokes.length)))return null;
  // An individual selection should turn in place, not jump to the other
  // side of the sheet. The established whole-canvas transform is unchanged.
@@ -332,11 +332,14 @@ export function prepareInkScale(strokes:readonly InkStroke[],factor:number,selec
  const next=strokes.map((stroke,index)=>{
   if(selectedIndex!==undefined&&index!==selectedIndex)return stroke;
   const points=stroke.points.map(([x,y]):InkPoint=>{
-   // Keep integer-coordinate scaling compatible with existing drawings,
-   // but do not quantize fractional coordinates created by rotation.
+   // Preserve sub-pixel geometry even when the original points are
+   // integers. Rounding each point to a whole unit changes the centre
+   // and can collapse short strokes on repeated shrink/enlarge cycles.
    const sx=cx+(x-cx)*factor,sy=cy+(y-cy)*factor;
-   const nx=Number.isInteger(x)?Math.round(sx):sx;
-   const ny=Number.isInteger(y)?Math.round(sy):sy;
+   // Bound floating-point serialization noise to a millionth of a
+   // normalized canvas unit; an unchanged coordinate stays exact.
+   const nx=sx===x?x:Math.round(sx*1e6)/1e6;
+   const ny=sy===y?y:Math.round(sy*1e6)/1e6;
    if(nx!==x||ny!==y)changed=true;
    return [nx,ny];
   });

@@ -203,3 +203,18 @@ assert.ok(paste.includes('["UL","OL","LI","TABLE","THEAD","TBODY","TFOOT","TR","
 }
 
 assert.equal(clipboardVisibleText({tagName:"P",hasAttribute:(name:string)=>name==="hidden",textContent:"שלום"} as unknown as HTMLElement),"");
+
+ // CSS direction is isolated for the enclosing auto block; ordinary
+ // colored text remains eligible and source DOM is never changed.
+ {
+  let text="English שלום";
+  const imported={tagName:"DIV",hasAttribute:()=>false,textContent:text,
+   querySelector:()=>({}),
+   cloneNode:()=>({querySelectorAll:(selector:string)=>selector==="[style]"?[
+    {style:{direction:""},remove:()=>{throw Error("ordinary style removed");}},
+    {style:{direction:"ltr"},remove:()=>{text="שלום";}}
+   ]:[],get textContent(){return text;}})
+  } as unknown as HTMLElement;
+  assert.equal(clipboardDirection("auto","",null,clipboardVisibleText(imported)),"rtl");
+  assert.equal(imported.textContent,"English שלום");
+ }
