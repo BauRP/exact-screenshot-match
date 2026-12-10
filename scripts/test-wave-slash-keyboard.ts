@@ -274,3 +274,10 @@ for(let n=1;n<=6;n++){
   }
   for(const query of ["checklist4","чек лист 2","page break 10"])assert.deepEqual(matchingSlashCommands(choices,query),[]);
  }
+
+ {
+  const choices=[{id:"checklist",label:"Список дел"},{id:"checklist3",label:"Три задачи"},{id:"checklist5",label:"Пять задач"},{id:"checklist10",label:"Десять задач"}];
+  for(const [q,id] of [["3 to-do lists","checklist3"],["to do 5","checklist5"],["10 списков дел","checklist10"],["список дел 1","checklist"],["істер тізімі 5","checklist5"]])
+   assert.deepEqual(matchingSlashCommands(choices,q).map(c=>c.id),[id],q);
+  for(const q of ["2 to-do lists","4 списка дел","істер тізімі 7"])assert.deepEqual(matchingSlashCommands(choices,q),[]);
+ }

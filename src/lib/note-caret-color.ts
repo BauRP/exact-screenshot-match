@@ -121,7 +121,21 @@ function paperLayerSamples(bg:string,backdrop:string,groups:readonly (readonly s
  for(const group of groups){
   const overlays=group.map(parsePaperColor).filter((value):value is RGBA=>value!==undefined);
   const previous=samples;
-  samples=[...previous,...previous.flatMap(sample=>overlays.map(overlay=>compositePaperColor(overlay,sample)))];
+  samples=previous.flatMap(sample=>{
+   const stops=[sample,...overlays.map(overlay=>compositePaperColor(overlay,sample))];
+   const result=[...stops];
+   // Opposing RGB channel changes can have a darker interior than either
+   // endpoint (sRGB luminance is nonlinear). Also sample intermediate
+   // overlay coverage, including the anti-aliased edges of paper ruling.
+   for(let i=0;i<stops.length;i++)for(let j=i+1;j<stops.length;j++){
+    const left=stops[i],right=stops[j];
+    for(const t of [.25,.5,.75])result.push(left.map((v,k)=>v+(right[k]-v)*t));
+   }
+   return result;
+  });
+  // Built-in paper has at most three bounded layer groups. Deduplicate
+  // identical RGB triples to keep uniform backgrounds inexpensive.
+  samples=[...new Map(samples.map(rgb=>[rgb.join(","),rgb])).values()];
  }
  return samples;
 }

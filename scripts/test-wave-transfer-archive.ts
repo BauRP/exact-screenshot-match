@@ -212,3 +212,13 @@ import {invertWaveBundleSelection} from "../src/lib/note-transfer";
  assert.deepEqual([...invertWaveBundleSelection(4,inverted,[0,1,2])].sort(),[0,3]);
  assert.deepEqual([...invertWaveBundleSelection(0,selected,[0])],[0,3]);
 }
+
+ // Do not broaden the selection by clipping the search string.
+ {
+  const title="a".repeat(100),rows=[{title,originId:"long",kind:"note" as const,audioCount:0,imageCount:0}];
+  assert.deepEqual(filterWaveBundleEntries(rows,[],title,"all").map(row=>row.index),[0]);
+  assert.deepEqual(filterWaveBundleEntries(rows,[],title+"missing","all"),[]);
+  const unicode=String.fromCodePoint(0x10428).repeat(100);
+  assert.deepEqual(filterWaveBundleEntries([{...rows[0],title:unicode}],[],unicode,"all").map(row=>row.index),[0]);
+  assert.deepEqual(filterWaveBundleEntries([{...rows[0],title:unicode}],[],unicode+"x","all"),[]);
+ }

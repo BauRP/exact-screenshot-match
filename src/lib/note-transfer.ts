@@ -372,7 +372,11 @@ export type WaveBundleFilter="all"|"new"|"existing"|"pdf"|"note"|"media"|"plain"
 /** Filters affect only the visible manifest rows; original archive indices
  * are retained for atomic import. Match lineage and kind, never titles. */
 export function filterWaveBundleEntries(entries:readonly WaveBundleEntry[],notes:readonly Note[],query:string,filter:WaveBundleFilter):{index:number;entry:WaveBundleEntry;existing:boolean;localVersions:number;archiveVersions:number}[]{
- const words=normalizeSearchText(query).slice(0,100).split(/\s+/).filter(Boolean);
+ const normalized=normalizeSearchText(query);
+ // Never truncate a long query into a broader visible selection. This
+ // filter also controls bulk archive operations, not just search display.
+ if(Array.from(normalized).length>100)return [];
+ const words=normalized.split(/\s+/).filter(Boolean);
  const lineageCounts=new Map<string,number>(),localCounts=new Map<string,number>();
  const lineageKey=(entry:WaveBundleEntry)=>entry.kind+":"+entry.originId;
  for(const entry of entries){const key=lineageKey(entry);lineageCounts.set(key,(lineageCounts.get(key)??0)+1);}

@@ -269,7 +269,17 @@ function selectedQuoteCalloutRange(editor:Editor):{from:number;to:number;start:n
  for(const at of [$from,$to]){
   for(let d=1;d<at.depth;d++)if(!["blockquote","waveFold"].includes(at.node(d).type.name))return undefined;
  }
- const range=$from.blockRange($to,parent=>parent.type.name==="blockquote");
+ // Ending at the first caret of the next direct paragraph does not
+ // include that paragraph. Resolve the preceding text end only when
+ // it is genuinely inside the same quote.
+ let end=$to;
+ if(selection instanceof TextSelection&&!selection.empty&&$to.parentOffset===0&&$to.depth>1&&
+    $to.node($to.depth-1).type.name==="blockquote"){
+  const candidate=editor.state.doc.resolve($to.before()-1);
+  if(candidate.pos>=$from.pos&&candidate.depth===$to.depth&&candidate.parent.isTextblock&&
+     candidate.start(candidate.depth-1)===$to.start($to.depth-1))end=candidate;
+ }
+ const range=$from.blockRange(end,parent=>parent.type.name==="blockquote");
  if(!range||range.parent.type.name!=="blockquote"||range.startIndex>=range.endIndex)return undefined;
  return {from:range.start,to:range.end,start:range.startIndex,end:range.endIndex,parent:range.parent};
 }
@@ -279,7 +289,8 @@ export function wrapSelectedWaveBlocks(editor:Editor,kind:"fold"|"callout",callo
  if(!editor.isEditable||editor.isDestroyed||editor.view.composing)return false;
  if(kind!=="fold"&&kind!=="callout")return false;
  if(kind==="callout"&&!["important","tip","warning","info"].includes(callout))return false;
- const range=kind==="callout"?(selectedQuoteCalloutRange(editor)??movableWaveRange(editor)):movableWaveRange(editor);
+ const quoteRange=kind==="callout"?selectedQuoteCalloutRange(editor):undefined;
+ const range=quoteRange??movableWaveRange(editor);
  if(!range)return false;
  const {state,view}=editor,{parent,from,to,start,end}=range;
  const moving=parent.content.cut(waveChildOffset(parent,start),waveChildOffset(parent,end));
@@ -304,7 +315,13 @@ export function wrapSelectedWaveBlocks(editor:Editor,kind:"fold"|"callout",callo
  const wrapper=type.create(kind==="fold"?{title:"Новый раздел",collapsed:false}:{kind:callout},moving);
  if(!parent.canReplace(start,end,Fragment.from(wrapper)))return false;
  const tr=(kind==="callout"?closeHistory(state.tr):state.tr).replaceWith(from,to,wrapper);
- retainMovedSelection(tr,state.selection,from,to,from+1);
+ // The exclusive range can end one position outside the wrapped
+ // children. Keep a forward or reversed selection inside its new box.
+ const sel=state.selection;
+ if(quoteRange&&sel instanceof TextSelection&&sel.from>=from&&sel.to===to+1){
+  const first=sel.from+1,last=to;
+  tr.setSelection(TextSelection.create(tr.doc,sel.anchor<=sel.head?first:last,sel.anchor<=sel.head?last:first));
+ }else retainMovedSelection(tr,sel,from,to,from+1);
  if(kind==="callout"&&tr.selection.empty&&state.storedMarks)tr.setStoredMarks(state.storedMarks);
  view.dispatch(tr.scrollIntoView());
  return true;

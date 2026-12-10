@@ -351,3 +351,25 @@ import {history,undo,redo} from "@tiptap/pm/history";
   state=state.apply(state.tr.setSelection(TextSelection.create(state.doc,doc.child(0).nodeSize+1)));
   assert.equal(applySelectedCallout(fake,"warning"),false);assert.ok(state.doc.eq(doc));
  }
+
+ // A selection ending at the first caret of the next quoted paragraph
+ // wraps only the selected paragraph, in either selection direction.
+ {
+  const schema=new Schema({nodes:{doc:{content:"block+"},paragraph:{group:"block",content:"text*"},blockquote:{group:"block",content:"block+"},waveCallout:{group:"block",content:"block+",attrs:{kind:{default:"important"}}},text:{group:"inline"}},marks:{strong:{}}});
+  const p=(text:string)=>schema.nodes.paragraph.create(null,schema.text(text,[schema.marks.strong.create()]));
+  const first=p("selected"),last=p("untouched");
+  const doc=schema.nodes.doc.create(null,[schema.nodes.blockquote.create(null,[first,last])]);
+  for(const reverse of [false,true]){
+   const start=2,end=2+first.nodeSize;
+   let s=EditorState.create({schema,doc,selection:TextSelection.create(doc,reverse?end:start,reverse?start:end),plugins:[history()]});
+   const fake={isEditable:true,isDestroyed:false,get state(){return s;},view:{dispatch(tr:any){s=s.apply(tr);}}} as any;
+   assert.equal(applySelectedCallout(fake,"tip"),true);
+   const q=s.doc.firstChild!;
+   assert.equal(q.childCount,2);assert.equal(q.firstChild!.type.name,"waveCallout");
+   assert.ok(q.firstChild!.firstChild!.eq(first));assert.ok(q.lastChild!.eq(last));
+   assert.equal(s.selection.$from.parent.textContent,"selected");assert.equal(s.selection.$to.parent.textContent,"selected");
+   assert.equal(s.selection.anchor>s.selection.head,reverse);
+   assert.equal(s.doc.textBetween(s.selection.from,s.selection.to),"selected");
+   assert.ok(undo(s,tr=>{s=s.apply(tr);}));assert.ok(s.doc.eq(doc));
+  }
+ }

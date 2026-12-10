@@ -253,3 +253,16 @@ assert.equal((e.match(/Низкий контраст текста/g)??[]).length
  assert.equal(colorPickerKeyboard([120,.5,.5],"sv","Enter"),null);
  assert.ok(colorGrid.includes('onKeyDown={e=>keyboard(e,"sv")}'));
  assert.ok(colorGrid.includes('onKeyDown={e=>keyboard(e,"hue")}'));
+
+ // A saturated mixed-color gradient has a darker interior than its
+ // endpoint colors. Contrast must not report only the endpoints.
+ {
+  const endpoints=layeredPaperInkContrast("#000","#ff0000","#fff",[]);
+  const opposite=layeredPaperInkContrast("#000","#0000ff","#fff",[]);
+  const mixed=layeredPaperInkContrast("#000","#ff0000","#fff",[["#0000ff"]]);
+  assert.ok(mixed!<Math.min(endpoints!,opposite!));
+  assert.equal(layeredPaperInkContrast("#777","#000","#fff",[["#fff"]]),1);
+  assert.equal(layeredPaperCaretColor("#777","#fff",[]),noteCaretColor("#777","#fff"));
+ }
+ assert.equal(colorPickerPoint(Number.MAX_VALUE,0,{left:-Number.MAX_VALUE,top:0,width:1,height:1}),null);
+ assert.equal(colorPickerPoint(1,1,{left:0,top:0,width:Number.MIN_VALUE,height:1}),null);

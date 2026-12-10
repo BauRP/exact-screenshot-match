@@ -19,7 +19,9 @@ export function editedPickerHex(raw:string,dirty:boolean):string|null{
  * NaN CSS or an invalid saved colour to the editor on a late pointer. */
 export function colorPickerPoint(x:number,y:number,rect:Pick<DOMRect,"left"|"top"|"width"|"height">):[number,number]|null{
  if(![x,y,rect.left,rect.top,rect.width,rect.height].every(Number.isFinite)||rect.width<=0||rect.height<=0)return null;
- return [Math.min(1,Math.max(0,(x-rect.left)/rect.width)),Math.min(1,Math.max(0,(y-rect.top)/rect.height))];
+ const nx=(x-rect.left)/rect.width,ny=(y-rect.top)/rect.height;
+ if(!Number.isFinite(nx)||!Number.isFinite(ny))return null;
+ return [Math.min(1,Math.max(0,nx)),Math.min(1,Math.max(0,ny))];
 }
 
 /** Card colors keep their existing opaque six-digit stored format.
