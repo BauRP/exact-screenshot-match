@@ -124,3 +124,10 @@ for(const value of ["audiodb:","audiodb:../other","audiodb:a/b","https://example
 const singleAudioShare=transferSource.slice(transferSource.indexOf("export async function shareStoredWaveAudio"),transferSource.indexOf("async function shareWaveBlob"));
 assert.ok(singleAudioShare.includes("control?.onProgress?.(1,1)"));
 assert.ok(singleAudioShare.indexOf("control?.checkpoint()",singleAudioShare.indexOf("control?.onProgress"))<singleAudioShare.indexOf("return shareWaveBlob"));
+
+ // All three independent copy attachment types use committed ownership.
+ for(const token of ["stageWaveAttachment(addedAudioIds,fresh,()=>audio.saveNewAudioFile(fresh,file))",
+ "stageWaveAttachment(addedImageIds,fresh,()=>image.saveNewImageFile(fresh,file))",
+ "stageWaveAttachment(addedPdfIds,copyId,()=>pdf.saveNewPdfFile(copyId,bytes))"]){
+  assert.ok(ui.includes(token),token);
+ }

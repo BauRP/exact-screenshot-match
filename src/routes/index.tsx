@@ -125,7 +125,7 @@ import {
 import { useT } from "@/lib/i18n";
 import { pickPdfFile, savePdfFile } from "@/lib/pdf-files";
 import { toast } from "sonner";
-import {inspectWaveFile,receiveWaveNote,shareWaveNote,shareWaveNotes,inspectWaveNotesBundle,receiveWaveNotesBundle,filterWaveBundleEntries,waveBundleSelectionSummary,invertWaveBundleSelection,type WaveBundleFilter,type WaveBundleEntry} from "@/lib/note-transfer";
+import {inspectWaveFile,receiveWaveNote,shareWaveNote,shareWaveNotes,inspectWaveNotesBundle,receiveWaveNotesBundle,filterWaveBundleEntries,waveBundleSelectionSummary,invertWaveBundleSelection,stageWaveAttachment,type WaveBundleFilter,type WaveBundleEntry} from "@/lib/note-transfer";
 import {rewriteNoteAttachmentIds} from "@/lib/note-attachment-refs";
 import {copyPdfMetadata,copyTitleWithSuffix,noteCopySourceMatches,independentCopyFields,validNoteCopyBatch,reserveNoteCopyTitle,noteCopySelectionMatches,NoteCopyOperation} from "@/lib/note-copy";
 import {NoteListHistory,noteHistoryShortcut,validateReorderCards,selectedReorderGroup,type NoteListAction} from "@/lib/note-list-history";
@@ -479,9 +479,8 @@ function Index() {
           operation.checkpoint();
           if(!file)throw Error("Не удалось прочитать исходную аудиозапись");
           const fresh=crypto.randomUUID();
-          // Register before IDB write, including a committed but unacknowledged write.
-          addedAudioIds.push(fresh);
-          await audio.saveNewAudioFile(fresh,file);
+          // Roll back only files successfully created by this copy operation.
+          await stageWaveAttachment(addedAudioIds,fresh,()=>audio.saveNewAudioFile(fresh,file));
           audioMap.set(id,fresh);
         }
         for(const id of image.imageIdsInHtml(original.body)){
@@ -490,8 +489,7 @@ function Index() {
           operation.checkpoint();
           if(!file)throw Error("Не удалось прочитать исходную фотографию");
           const fresh=crypto.randomUUID();
-          addedImageIds.push(fresh);
-          await image.saveNewImageFile(fresh,file);
+          await stageWaveAttachment(addedImageIds,fresh,()=>image.saveNewImageFile(fresh,file));
           imageMap.set(id,fresh);
         }
         const copyId=crypto.randomUUID();
@@ -500,8 +498,7 @@ function Index() {
           const bytes=await pdf.loadPdfFile(original.id);
           operation.checkpoint();
           if(!bytes)throw Error("Исходный PDF не найден");
-          addedPdfIds.push(copyId);
-          await pdf.saveNewPdfFile(copyId,bytes);
+          await stageWaveAttachment(addedPdfIds,copyId,()=>pdf.saveNewPdfFile(copyId,bytes));
         }
         const title=count===1?copyTitleWithSuffix(original.title," — копия"):
           copyTitleWithSuffix(original.title," — копия "+(copyIndex+1));

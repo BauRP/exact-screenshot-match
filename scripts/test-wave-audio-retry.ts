@@ -161,3 +161,8 @@ assert.ok(audio.includes("!transaction.docChanged||!player||(player.paused&&!own
  assert.ok(audio.includes("onWaiting={event=>"));
  assert.ok(audio.includes("onPlaying={event=>"));
  assert.ok(audio.includes("audioCanAnimate(audio)"));
+
+ const seekedHandler=audio.slice(audio.indexOf("onSeeked={event=>"),audio.indexOf("onPlay={event =>"));
+ assert.ok(seekedHandler.includes("ownsAudioPlayback(media)"));
+ assert.ok(seekedHandler.includes("!document.hidden"));
+ assert.ok(seekedHandler.includes("audioCanAnimate(media))startVisualizer();"));

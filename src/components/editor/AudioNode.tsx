@@ -429,6 +429,9 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
             if(!audioEventMatchesSource(media,playbackSrc)||retryPosition.current?.src===src)return;
             const at=boundedAudioPosition(media.currentTime,media.duration);
             if(at!==null)setProgress(at);
+            // Some WebViews resume immediately after seeked without a
+            // separate playing event. Restore only the active visible player.
+            if(ownsAudioPlayback(media)&&!document.hidden&&!media.closest('[data-collapsed="true"]')&&audioCanAnimate(media))startVisualizer();
           }}
           onPlay={event => {
             if(!audioEventMatchesSource(event.currentTarget,playbackSrc))return;
