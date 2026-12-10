@@ -295,3 +295,19 @@ assert.deepEqual(folderParentPickerRows(folders,"a","b","missing").map(row=>row.
   assert.deepEqual(folderParentPickerRows(extra,undefined,"all","／Все／Работа／Проекты／Android／").map(row=>row.folder.id),["all","work","a","b"]);
   assert.deepEqual([...collapsed],["a","c"]);
  }
+
+ // Reopening the drawer after a temporary storage failure saves the
+ // local expansion change without requiring another click.
+ {
+  const previous=Object.getOwnPropertyDescriptor(globalThis,"window");
+  let stored=JSON.stringify(["a","b"]),blocked=false;
+  Object.defineProperty(globalThis,"window",{configurable:true,value:{localStorage:{
+   getItem:()=>stored,setItem:(_key:string,value:string)=>{if(blocked)throw Error("blocked");stored=value;}
+  }}});
+  try{
+   readDrawerCollapsed();blocked=true;saveDrawerCollapsed(new Set(["b","local"]));
+   stored=JSON.stringify(["a","b","remote"]);blocked=false;
+   assert.deepEqual([...readDrawerCollapsed()].sort(),["b","local","remote"]);
+   assert.deepEqual(JSON.parse(stored).sort(),["b","local","remote"]);
+  }finally{if(previous)Object.defineProperty(globalThis,"window",previous);else Reflect.deleteProperty(globalThis,"window");}
+ }

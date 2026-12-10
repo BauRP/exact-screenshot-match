@@ -1275,3 +1275,26 @@ assert.equal(measuredParagraphOffset("a \u0301b c",2,n=>n),null);
   assert.equal(undo(st,tr=>{st=st.apply(tr);}),true);
   assert.ok(st.doc.eq(original));
  }
+
+ // Explicit page operations must not interrupt an unfinished mobile
+ // keyboard composition, nor merge a structural edit with recent typing.
+ {
+  const original=schema.nodes.doc.create(null,[p("one"),page("second"),p("two"),page("third"),p("three"),page("empty"),schema.nodes.paragraph.create()]);
+  const ops=[duplicateCurrentPage,(ed:any)=>moveCurrentPage(ed,"down"),(ed:any)=>moveCurrentPageToIndex(ed,2),insertBlankPageAfter,insertBlankPageBefore,
+   (ed:any)=>insertBlankPagesAfter(ed,2),(ed:any)=>insertBlankPagesBefore(ed,2),mergeCurrentPageWithNext,removeAllEmptyPages,
+   (ed:any)=>mergeWavePageRange(ed,1,2),(ed:any)=>duplicateWavePageRange(ed,1,2)];
+  for(const action of ops){
+   const at=topLevelPageRanges(original)[1].bodyStart+4;
+   let local=EditorState.create({schema,doc:original,selection:TextSelection.create(original,at),plugins:[history()]});
+   const mock={isEditable:true,isDestroyed:false,get state(){return local;},view:{composing:true,dispatch(tr:any){local=local.apply(tr);}}} as any;
+   assert.ok(!action(mock));assert.equal(local.doc,original);
+   mock.view.composing=false;
+   local=local.apply(local.tr.insertText("!",at));const typed=local.doc;
+   assert.ok(action(mock));local.doc.check();
+   assert.ok(undo(local,tr=>{local=local.apply(tr);}));assert.ok(local.doc.eq(typed));
+   assert.ok(undo(local,tr=>{local=local.apply(tr);}));assert.ok(local.doc.eq(original));
+  }
+  let local=EditorState.create({schema,doc:original,selection:TextSelection.create(original,topLevelPageRanges(original)[1].bodyStart+1)});
+  const mock={isEditable:true,isDestroyed:false,get state(){return local;},view:{composing:false,dispatch(tr:any){local=local.apply(tr);}}} as any;
+  assert.equal(moveCurrentPage(mock,"invalid" as any),false);assert.equal(local.doc,original);
+ }

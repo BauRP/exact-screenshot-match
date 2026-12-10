@@ -92,3 +92,22 @@ assert.ok(settings.includes("disabled={matchedToolbarVisibility.visible===0}"));
 assert.ok(toolbarOrderingRows(original,[],"полужирный").some(row=>row.id==="formatting"));
 assert.deepEqual(toolbarMatchVisibility([],"пагинация"),{total:1,visible:1,hidden:0});
 assert.deepEqual(toolbarMatchVisibility(["pageActions"],"pagination"),{total:1,visible:0,hidden:1});
+
+ // Failed toolbar writes recover automatically when settings are read
+ // again, preserving other settings changed in another window.
+ {
+  const previous=Object.getOwnPropertyDescriptor(globalThis,"window");
+  let stored=JSON.stringify({spellcheck:true,caseSensitive:false}),blocked=true;
+  Object.defineProperty(globalThis,"window",{configurable:true,value:{localStorage:{
+   getItem:()=>stored,setItem:(_key:string,value:string)=>{if(blocked)throw Error("blocked");stored=value;}
+  },dispatchEvent:()=>true}});
+  try{
+   saveEditorPreferences({hiddenToolbar:["camera"],toolbarOrder:moveToolbarToolToPosition(original,"gallery",1)});
+   stored=JSON.stringify({spellcheck:false,caseSensitive:true});
+   blocked=false;
+   const recovered=readEditorPreferences();
+   assert.equal(recovered.spellcheck,false);assert.equal(recovered.caseSensitive,true);
+   assert.deepEqual(recovered.hiddenToolbar,["camera"]);assert.equal(recovered.toolbarOrder[0],"gallery");
+   assert.deepEqual(JSON.parse(stored),recovered);
+  }finally{if(previous)Object.defineProperty(globalThis,"window",previous);else Reflect.deleteProperty(globalThis,"window");}
+ }

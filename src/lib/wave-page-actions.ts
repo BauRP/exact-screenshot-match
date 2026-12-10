@@ -71,7 +71,7 @@ export function pageCopyLabel(label:string,suffix:string):string{
  * No attachment IDs are regenerated: both copies are in the SAME saved note
  * and retain a valid reference to the same locally stored binary files. */
 export function duplicateCurrentPage(editor:Editor):boolean{
- if(!editor.isEditable||editor.isDestroyed)return false;
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing)return false;
  const {doc,schema,selection}=editor.state;
  const pages=topLevelPageRanges(doc),divider=schema.nodes.wavePageBreak;
  if(!pages.length||!divider)return false;
@@ -86,7 +86,7 @@ export function duplicateCurrentPage(editor:Editor):boolean{
  const copied=Fragment.from(marker).append(body);
  const at=doc.resolve(page.end);
  if(at.parent!==doc||!doc.canReplace(at.index(),at.index(),copied))return false;
- const tr=editor.state.tr.replaceWith(page.end,page.end,copied);
+ const tr=closeHistory(editor.state.tr).replaceWith(page.end,page.end,copied);
  // Focus the duplicate, not the old original. A second duplicate should
  // operate on the new page. Preserve the relative caret or selected divider.
  const delta=page.end+marker.nodeSize-page.bodyStart;
@@ -105,7 +105,7 @@ export function duplicateCurrentPage(editor:Editor):boolean{
  * original page and each copied section retain every mark, field and label.
  * Reject cross-page selections and invalid counts rather than partial edits. */
 export function duplicateCurrentPageMultiple(editor:Editor,count:2|3):boolean{
- if(!editor.isEditable||editor.isDestroyed||(count!==2&&count!==3))return false;
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing||(count!==2&&count!==3))return false;
  const {state,view}=editor,{doc,schema,selection}=state;
  const pages=topLevelPageRanges(doc),divider=schema.nodes.wavePageBreak;
  if(!divider)return false;
@@ -121,7 +121,7 @@ export function duplicateCurrentPageMultiple(editor:Editor,count:2|3):boolean{
  }
  const $target=doc.resolve(page.end);
  if($target.parent!==doc||!doc.canReplace($target.index(),$target.index(),copies))return false;
- const tr=state.tr.insert(page.end,copies);
+ const tr=closeHistory(state.tr).insert(page.end,copies);
  if(!tr.doc.type.validContent(tr.doc.content))return false;
  const last=page.end+(count-1)*(body.size+divider.create().nodeSize),lastBody=last+divider.create().nodeSize;
  if(selection instanceof NodeSelection&&index>0&&selection.from===page.start)
@@ -140,7 +140,7 @@ export function duplicateCurrentPageMultiple(editor:Editor,count:2|3):boolean{
  * or losing formatting, media, section trees or saved page labels. The initial
  * page is special (it has no divider), so it is deliberately never swapped. */
 export function moveCurrentPage(editor:Editor,direction:"up"|"down"):boolean{
- if(!editor.isEditable||editor.isDestroyed)return false;
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing||(direction!=="up"&&direction!=="down"))return false;
  const {doc,selection}=editor.state;
  const pages=topLevelPageRanges(doc);
  if(pages.length<3)return false;
@@ -153,7 +153,7 @@ export function moveCurrentPage(editor:Editor,direction:"up"|"down"):boolean{
  const replacement=doc.content.cut(right.start,right.end).append(doc.content.cut(left.start,left.end));
  const $from=doc.resolve(left.start),$to=doc.resolve(right.end);
  if($from.parent!==doc||$to.parent!==doc||!doc.canReplace($from.index(),$to.index(),replacement))return false;
- const tr=editor.state.tr.replaceWith(left.start,right.end,replacement);
+ const tr=closeHistory(editor.state.tr).replaceWith(left.start,right.end,replacement);
  // A ProseMirror ReplaceStep maps the old selection to the replaced boundary.
  // Keep the cursor or selected node inside the MOVED page instead. Otherwise
  // a second tap on Move can unexpectedly move a different page.
@@ -175,14 +175,14 @@ export function moveCurrentPage(editor:Editor,direction:"up"|"down"):boolean{
 /** Move the active named page directly to the first or last editable page.
  * Initial undivided page remains fixed; all child nodes are preserved. */
 export function moveCurrentPageToEdge(editor:Editor,edge:"first"|"last"):boolean{
- if(!editor.isEditable||editor.isDestroyed)return false;
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing||(edge!=="first"&&edge!=="last"))return false;
  const {state,view}=editor,{doc,selection}=state,pages=topLevelPageRanges(doc);
  if(pages.length<3)return false;
  const i=singleSelectedPageIndex(pages,selection);
  if(i===undefined||i<1||(edge==="first"&&i===1)||(edge==="last"&&i===pages.length-1))return false;
  const page=pages[i],nodes=doc.content.cut(page.start,page.end);
  if(nodes.firstChild?.type.name!=="wavePageBreak")return false;
- let tr=state.tr.delete(page.start,page.end);
+ let tr=closeHistory(state.tr).delete(page.start,page.end);
  const at=edge==="first"?pages[1].start:tr.doc.content.size,$at=tr.doc.resolve(at);
  if($at.parent!==tr.doc||!tr.doc.canReplace($at.index(),$at.index(),nodes))return false;
  tr=tr.insert(at,nodes);
@@ -201,7 +201,7 @@ export function moveCurrentPageToEdge(editor:Editor,edge:"first"|"last"):boolean
  * media IDs and inline marks; one transaction preserves Undo history.
  * Refuse selections spanning pages instead of moving only their first half. */
 export function moveCurrentPageToIndex(editor:Editor,targetIndex:number):boolean{
- if(!editor.isEditable||editor.isDestroyed)return false;
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing)return false;
  const {state,view}=editor,{doc,selection}=state;
  const pages=topLevelPageRanges(doc),sourceIndex=singleSelectedPageIndex(pages,selection);
  if(pages.length<3||sourceIndex===undefined||sourceIndex<1||
@@ -210,7 +210,7 @@ export function moveCurrentPageToIndex(editor:Editor,targetIndex:number):boolean
  const source=pages[sourceIndex];
  const moving=doc.content.cut(source.start,source.end);
  if(moving.firstChild?.type.name!=="wavePageBreak")return false;
- let tr=state.tr.delete(source.start,source.end);
+ let tr=closeHistory(state.tr).delete(source.start,source.end);
  const remaining=topLevelPageRanges(tr.doc);
  const at=targetIndex===pages.length-1?tr.doc.content.size:remaining[targetIndex]?.start;
  if(at===undefined)return false;
@@ -231,7 +231,7 @@ export function moveCurrentPageToIndex(editor:Editor,targetIndex:number):boolean
 /** Insert a new, empty top-level page AFTER the active page without splitting
  * text blocks, images, audio, or nested sections. One undoable transaction. */
 export function insertBlankPageAfter(editor:Editor):boolean{
- if(!editor.isEditable||editor.isDestroyed)return false;
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing)return false;
  const {doc,schema,selection}=editor.state;
  const pages=topLevelPageRanges(doc),divider=schema.nodes.wavePageBreak,paragraph=schema.nodes.paragraph;
  if(!pages.length||!divider||!paragraph)return false;
@@ -241,7 +241,7 @@ export function insertBlankPageAfter(editor:Editor):boolean{
  const content=Fragment.fromArray([divider.create(),paragraph.create()]);
  const resolved=doc.resolve(at);
  if(resolved.parent!==doc||!doc.canReplace(resolved.index(),resolved.index(),content))return false;
- const tr=editor.state.tr.insert(at,content);
+ const tr=closeHistory(editor.state.tr).insert(at,content);
  tr.setSelection(TextSelection.create(tr.doc,at+divider.create().nodeSize+1));
  editor.view.dispatch(tr.scrollIntoView());
  return true;
@@ -251,7 +251,7 @@ export function insertBlankPageAfter(editor:Editor):boolean{
  * The first page has no divider: prepend [empty paragraph, divider] instead
  * of introducing an invalid leading marker or rewriting the first page. */
 export function insertBlankPageBefore(editor:Editor):boolean{
- if(!editor.isEditable||editor.isDestroyed)return false;
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing)return false;
  const {doc,schema,selection}=editor.state;
  const pages=topLevelPageRanges(doc),divider=schema.nodes.wavePageBreak,paragraph=schema.nodes.paragraph;
  if(!divider||!paragraph||!pages.length)return false;
@@ -262,7 +262,7 @@ export function insertBlankPageBefore(editor:Editor):boolean{
    [paragraph.create(),divider.create()]:[divider.create(),paragraph.create()]);
  const $at=doc.resolve(at);
  if($at.parent!==doc||!doc.canReplace($at.index(),$at.index(),content))return false;
- const tr=editor.state.tr.insert(at,content);
+ const tr=closeHistory(editor.state.tr).insert(at,content);
  tr.setSelection(TextSelection.create(tr.doc,index===0?1:at+divider.create().nodeSize+1));
  editor.view.dispatch(tr.scrollIntoView());
  return true;
@@ -272,7 +272,7 @@ export function insertBlankPageBefore(editor:Editor):boolean{
  * The first page is divider-free, so preserve that invariant even when
  * adding multiple pages before it. Never rebuild text or change media IDs. */
 export function insertBlankPagesBefore(editor:Editor,count:number):boolean{
- if(!editor.isEditable||editor.isDestroyed||!Number.isSafeInteger(count)||count<2||count>5)return false;
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing||!Number.isSafeInteger(count)||count<2||count>5)return false;
  const {state,view}=editor,{doc,schema,selection}=state;
  const pages=topLevelPageRanges(doc),index=singleSelectedPageIndex(pages,selection);
  const divider=schema.nodes.wavePageBreak,paragraph=schema.nodes.paragraph;
@@ -285,7 +285,7 @@ export function insertBlankPagesBefore(editor:Editor,count:number):boolean{
  }
  const fragment=Fragment.fromArray(nodes),$at=doc.resolve(at);
  if($at.parent!==doc||!doc.canReplace($at.index(),$at.index(),fragment))return false;
- const tr=state.tr.insert(at,fragment);
+ const tr=closeHistory(state.tr).insert(at,fragment);
  if(!tr.doc.type.validContent(tr.doc.content))return false;
  tr.setSelection(TextSelection.create(tr.doc,index===0?1:at+divider.create().nodeSize+1));
  view.dispatch(tr.scrollIntoView());
@@ -295,7 +295,7 @@ export function insertBlankPagesBefore(editor:Editor,count:number):boolean{
 /** Add 2–5 blank pages directly after the active page in ONE transaction.
  * Refuse selections spanning pages; do not touch saved text, photos or marks. */
 export function insertBlankPagesAfter(editor:Editor,count:number):boolean{
- if(!editor.isEditable||editor.isDestroyed||!Number.isSafeInteger(count)||count<2||count>5)return false;
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing||!Number.isSafeInteger(count)||count<2||count>5)return false;
  const {state,view}=editor,{doc,schema,selection}=state;
  const pages=topLevelPageRanges(doc),index=singleSelectedPageIndex(pages,selection);
  const divider=schema.nodes.wavePageBreak,paragraph=schema.nodes.paragraph;
@@ -305,7 +305,7 @@ export function insertBlankPagesAfter(editor:Editor,count:number):boolean{
  for(let i=0;i<count;i++)nodes.push(divider.create(),paragraph.create());
  const content=Fragment.fromArray(nodes),$at=doc.resolve(at);
  if($at.parent!==doc||!doc.canReplace($at.index(),$at.index(),content))return false;
- const tr=state.tr.insert(at,content);
+ const tr=closeHistory(state.tr).insert(at,content);
  tr.setSelection(TextSelection.create(tr.doc,at+divider.create().nodeSize+1));
  if(!tr.doc.type.validContent(tr.doc.content))return false;
  view.dispatch(tr.scrollIntoView());
@@ -370,13 +370,13 @@ export function splitPageAtCaret(editor:Editor,measuredPosition?:number,automati
 /** Merge only an active named page into its predecessor. A selection
  * spanning two pages must never delete a guessed divider. One Undo. */
 export function mergeCurrentPageWithPrevious(editor:Editor):boolean{
- if(!editor.isEditable||editor.isDestroyed)return false;
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing)return false;
  const {doc,selection}=editor.state,pages=topLevelPageRanges(doc);
  const index=singleSelectedPageIndex(pages,selection);
  if(index===undefined||index<1)return false;
  const pos=pages[index].start,divider=doc.nodeAt(pos);
  if(divider?.type.name!=="wavePageBreak")return false;
- const tr=editor.state.tr.delete(pos,pos+divider.nodeSize);
+ const tr=closeHistory(editor.state.tr).delete(pos,pos+divider.nodeSize);
  if(!tr.doc.type.validContent(tr.doc.content))return false;
  editor.view.dispatch(tr.scrollIntoView());
  return true;
@@ -386,13 +386,13 @@ export function mergeCurrentPageWithPrevious(editor:Editor):boolean{
  * only top-level markers, backwards in a single undoable transaction.
  * Never touch nested markers, text, media or the next unselected page. */
 export function mergeFollowingWavePages(editor:Editor,count:2|3):boolean{
- if(!editor.isEditable||editor.isDestroyed||(count!==2&&count!==3))return false;
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing||(count!==2&&count!==3))return false;
  const {state,view}=editor,{doc,selection}=state;
  const pages=topLevelPageRanges(doc),index=singleSelectedPageIndex(pages,selection);
  if(index===undefined||index+count>=pages.length)return false;
  const markers=pages.slice(index+1,index+count+1).map(p=>({pos:p.start,node:doc.nodeAt(p.start)}));
  if(markers.some(item=>item.node?.type.name!=="wavePageBreak"))return false;
- const tr=state.tr;
+ const tr=closeHistory(state.tr);
  for(let i=markers.length-1;i>=0;i--){
   const {pos,node}=markers[i];
   if(!node)return false;
@@ -406,13 +406,13 @@ export function mergeFollowingWavePages(editor:Editor,count:2|3):boolean{
 /** Merge the current page into two or three preceding pages. Only their
  * top-level boundaries are removed; earlier and later pages stay intact. */
 export function mergePrecedingWavePages(editor:Editor,count:2|3):boolean{
- if(!editor.isEditable||editor.isDestroyed||(count!==2&&count!==3))return false;
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing||(count!==2&&count!==3))return false;
  const {state,view}=editor,{doc,selection}=state;
  const pages=topLevelPageRanges(doc),index=singleSelectedPageIndex(pages,selection);
  if(index===undefined||index<count)return false;
  const markers=pages.slice(index-count+1,index+1).map(p=>({pos:p.start,node:doc.nodeAt(p.start)}));
  if(markers.some(item=>item.node?.type.name!=="wavePageBreak"))return false;
- const tr=state.tr;
+ const tr=closeHistory(state.tr);
  for(let i=markers.length-1;i>=0;i--){
   const {pos,node}=markers[i];
   if(!node)return false;
@@ -426,13 +426,13 @@ export function mergePrecedingWavePages(editor:Editor,count:2|3):boolean{
 /** Merge current page with its NEXT page by removing only the top-level
  * divider. This never removes text/media and works for the initial page. */
 export function mergeCurrentPageWithNext(editor:Editor):boolean{
- if(!editor.isEditable||editor.isDestroyed)return false;
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing)return false;
  const {doc,selection}=editor.state,pages=topLevelPageRanges(doc);
  const index=singleSelectedPageIndex(pages,selection);
  if(index===undefined||index>=pages.length-1)return false;
  const nextDivider=pages[index+1].start,node=doc.nodeAt(nextDivider);
  if(node?.type.name!=="wavePageBreak")return false;
- const tr=editor.state.tr.delete(nextDivider,nextDivider+node.nodeSize);
+ const tr=closeHistory(editor.state.tr).delete(nextDivider,nextDivider+node.nodeSize);
  if(!tr.doc.type.validContent(tr.doc.content))return false;
  editor.view.dispatch(tr.scrollIntoView());
  return true;
@@ -463,14 +463,14 @@ export function isEmptyPageBody(body:Fragment):boolean{
  * Page 1 is never removed. Work backwards so positions don't shift;
  * keep every non-empty page, binary reference, style and nested block. */
 export function removeAllEmptyPages(editor:Editor):number{
- if(!editor.isEditable||editor.isDestroyed)return 0;
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing)return 0;
  const {doc}=editor.state,pages=topLevelPageRanges(doc),removed:number[]=[];
  for(let i=1;i<pages.length;i++){
   const p=pages[i],body=doc.content.cut(p.bodyStart,p.end);
   if(isEmptyPageBody(body))removed.push(i);
  }
  if(!removed.length)return 0;
- let tr=editor.state.tr;
+ let tr=closeHistory(editor.state.tr);
  for(let i=removed.length-1;i>=0;i--){
   const page=pages[removed[i]];
   tr=tr.delete(page.start,page.end);
@@ -483,7 +483,7 @@ export function removeAllEmptyPages(editor:Editor):number{
 /** Erase only a completely empty page. Never remove text, photos, drawings,
  * audio, checklists, or a page that contains even one non-empty nested block. */
 export function removeEmptyCurrentPage(editor:Editor):boolean{
- if(!editor.isEditable||editor.isDestroyed)return false;
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing)return false;
  const {doc,selection}=editor.state,pages=topLevelPageRanges(doc);
  if(pages.length<=1)return false;
  const index=singleSelectedPageIndex(pages,selection);
@@ -494,7 +494,7 @@ export function removeEmptyCurrentPage(editor:Editor):boolean{
  if(page.end<page.bodyStart)return false;
  const nodes=doc.content.cut(page.bodyStart,page.end);
  if(!isEmptyPageBody(nodes))return false;
- editor.view.dispatch(editor.state.tr.delete(page.start,page.end).scrollIntoView());
+ editor.view.dispatch(closeHistory(editor.state.tr).delete(page.start,page.end).scrollIntoView());
  return true;
 }
 
@@ -503,7 +503,7 @@ export function removeEmptyCurrentPage(editor:Editor):boolean{
  * of top-level text blocks can start a page as a group. Nested and cross-page
  * selections are rejected; use blank-page insertion at the first boundary. */
 export function splitPageBeforeBlock(editor:Editor):boolean{
- if(!editor.isEditable||editor.isDestroyed)return false;
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing)return false;
  const {state,view}=editor,{doc,schema,selection}=state;
  const {$from,$to}=selection;
  let pos:number;
@@ -517,7 +517,7 @@ export function splitPageBeforeBlock(editor:Editor):boolean{
  if(!page||pos===page.bodyStart||selection.to>page.end)return false;
  const at=doc.resolve(pos),marker=divider.create();
  if(at.parent!==doc||!doc.canReplaceWith(at.index(),at.index(),divider))return false;
- const tr=state.tr.insert(pos,marker),offset=marker.nodeSize;
+ const tr=closeHistory(state.tr).insert(pos,marker),offset=marker.nodeSize;
  if(selection instanceof NodeSelection)tr.setSelection(NodeSelection.create(tr.doc,selection.from+offset));
  else tr.setSelection(TextSelection.create(tr.doc,selection.anchor+offset,selection.head+offset));
  if(!tr.doc.type.validContent(tr.doc.content))return false;
@@ -542,7 +542,7 @@ export function validWavePageRange(total:number,first:number,last:number,action:
 /** Merge an explicitly chosen interval in a single undo event. Only the
  * selected internal top-level dividers are removed, never their content. */
 export function mergeWavePageRange(editor:Editor,first:number,last:number):boolean{
- if(!editor.isEditable||editor.isDestroyed)return false;
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing)return false;
  const {state,view}=editor,{doc}=state,pages=topLevelPageRanges(doc);
  if(!validWavePageRange(pages.length,first,last,"merge"))return false;
  const tr=closeHistory(state.tr);
@@ -560,7 +560,7 @@ export function mergeWavePageRange(editor:Editor,first:number,last:number):boole
  * Preserve complete page bodies, nested sections, marks and media refs.
  * Media IDs stay shared within this same note, not across independent notes. */
 export function duplicateWavePageRange(editor:Editor,first:number,last:number):boolean{
- if(!editor.isEditable||editor.isDestroyed)return false;
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing)return false;
  const {state,view}=editor,{doc,schema}=state,pages=topLevelPageRanges(doc);
  if(!validWavePageRange(pages.length,first,last,"copy"))return false;
  const divider=schema.nodes.wavePageBreak;
@@ -585,7 +585,7 @@ export function duplicateWavePageRange(editor:Editor,first:number,last:number):b
 /** Move a range of named pages together, using the requested FINAL first
  * page position. Page 1 remains fixed and the original order is preserved. */
 export function moveWavePageRange(editor:Editor,first:number,last:number,target:number):boolean{
- if(!editor.isEditable||editor.isDestroyed)return false;
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing)return false;
  const {state,view}=editor,{doc,selection}=state,pages=topLevelPageRanges(doc);
  if(!validWavePageRange(pages.length,first,last,"move",target))return false;
  const from=pages[first].start,to=pages[last].end,content=doc.content.cut(from,to);
@@ -613,7 +613,7 @@ export function moveWavePageRange(editor:Editor,first:number,last:number,target:
  * styled whitespace, nested structures and non-empty pages are protected.
  * A single Undo restores the exact original range, including its labels. */
 export function removeEmptyWavePageRange(editor:Editor,first:number,last:number):number{
- if(!editor.isEditable||editor.isDestroyed)return 0;
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing)return 0;
  const {state,view}=editor,{doc}=state,pages=topLevelPageRanges(doc);
  if(!validWavePageRange(pages.length,first,last,"removeEmpty"))return 0;
  const removals=pages.slice(Math.max(1,first),last+1).filter(p=>isEmptyPageBody(doc.content.cut(p.bodyStart,p.end)));
@@ -663,7 +663,7 @@ export function restoreRememberedNotePage(editor:Editor,id:string,updatedAt:numb
  * Never split a list, section, image, table or paragraph internally. Existing
  * page markers and neighbouring pages are untouched. One undo event. */
 export function splitWavePageByBlocks(editor:Editor,limit:number):number{
- if(!editor.isEditable||editor.isDestroyed||!Number.isSafeInteger(limit)||limit<2||limit>100)return 0;
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing||!Number.isSafeInteger(limit)||limit<2||limit>100)return 0;
  const {state,view}=editor,{doc,selection,schema}=state;
  const pages=topLevelPageRanges(doc),index=singleSelectedPageIndex(pages,selection),divider=schema.nodes.wavePageBreak;
  if(index===undefined||!divider)return 0;

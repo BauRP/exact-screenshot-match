@@ -102,6 +102,11 @@ export function readEditorPreferences():EditorPreferences{
   const merged=copyEditorPreferences({...next,...pendingPreferences});
   lastReadablePreferences=copyEditorPreferences(merged);
   if(volatilePreferences)volatilePreferences=copyEditorPreferences(merged);
+  // Recover pending local fields on the next readable snapshot, without
+  // requiring another edit or overwriting unrelated remote preferences.
+  if(Object.keys(pendingPreferences).length){
+   try{window.localStorage.setItem(KEY,JSON.stringify(merged));volatilePreferences=undefined;pendingPreferences={};}catch{}
+  }
   return merged;
  }catch{preferencesReadable=false;return copyEditorPreferences(volatilePreferences??lastReadablePreferences??DEFAULT);}
 }

@@ -178,6 +178,11 @@ export function readDrawerCollapsed():Set<string>{
  if(typeof window==="undefined")return new Set();
  try{
   sessionDrawerCollapsed=mergeDrawerChanges(readDrawerStorage());
+  // Flush only pending local changes after storage recovers. Preserve
+  // unrelated changes made by another window since the failed write.
+  if(pendingDrawerChanges.size){
+   try{window.localStorage.setItem(DRAWER_COLLAPSE_KEY,JSON.stringify([...sessionDrawerCollapsed]));pendingDrawerChanges.clear();}catch{}
+  }
   return new Set(sessionDrawerCollapsed);
  }catch{return new Set(sessionDrawerCollapsed);}
 }

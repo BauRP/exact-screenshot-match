@@ -172,6 +172,23 @@ export function tapeAnswerRange(doc:PMNode,pos:number):{from:number;to:number;bl
  return ranges.find(range=>pos>=range.from&&pos<range.to)??null;
 }
 
+/** Resolve all DOM spans belonging to the same current answer. A stale
+ * DOM node or mapping failure must never reveal even a single span. */
+export function tapeRevealGroup(view:{state:{doc:PMNode};posAtDOM:(node:globalThis.Node,offset:number)=>number;nodeDOM:(pos:number)=>globalThis.Node|null},tape:Element):Element[]|null{
+ try{
+  const range=tapeAnswerRange(view.state.doc,view.posAtDOM(tape,0));
+  const block=range?view.nodeDOM(range.block):null;
+  if(!range||block?.nodeType!==1)return null;
+  const parts=(block as Element).querySelectorAll("[data-wave-tape]");
+  if(parts.length>1000)return null;
+  const matched=Array.from(parts).filter(part=>{
+   const from=view.posAtDOM(part,0),to=view.posAtDOM(part,part.childNodes.length);
+   return from>=range.from&&to<=range.to&&to>from;
+  });
+  return matched.includes(tape)?matched:null;
+ }catch{return null;}
+}
+
 /** Tape is a revision-safe mark around real text. Clicking reveals only on
  * screen, without mutating or stripping the underlying note content.
  */
@@ -205,22 +222,8 @@ export const WaveTape=Mark.create({
      // a stale/synthetic click. Keep the saved mark untouched.
      if(tape.closest('[data-collapsed="true"]'))return true;
      if(view.dom.ownerDocument.hidden)return true;
-     let group:Element[]=[tape];
-     try{
-      const range=tapeAnswerRange(view.state.doc,view.posAtDOM(tape,0));
-      const block=range?view.nodeDOM(range.block):null;
-      if(range&&block?.nodeType===1){
-       const parts=(block as Element).querySelectorAll("[data-wave-tape]");
-       // Only spans wholly inside this answer may be opened together.
-       if(parts.length<=1000){
-        const matched=Array.from(parts).filter(part=>{
-         const from=view.posAtDOM(part,0),to=view.posAtDOM(part,part.childNodes.length);
-         return from>=range.from&&to<=range.to&&to>from;
-        });
-        if(matched.includes(tape))group=matched;
-       }
-      }
-     }catch{/* A stale DOM mapping must not reveal unrelated answers. */}
+     const group=tapeRevealGroup(view,tape);
+     if(!group)return true;
      const open=!tape.classList.contains("wave-tape-open");
      for(const part of group)part.classList.toggle("wave-tape-open",open);
      return true;

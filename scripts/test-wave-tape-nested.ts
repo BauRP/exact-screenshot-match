@@ -140,3 +140,20 @@ assert.ok(tapeSource.includes("current.state.doc===previous.doc"));
 
 assert.ok(tapeSource.includes("closeRevealedTape({isDestroyed:false,view:current})"));
 assert.ok(tapeSource.includes("if(view.dom.ownerDocument.hidden)return true;"));
+
+ import {tapeRevealGroup} from "../src/lib/wave-blocks";
+ {
+  const schema=new Schema({nodes:{doc:{content:"paragraph+"},paragraph:{content:"text*"},text:{}},marks:{waveTape:{},strong:{}}});
+  const tape=schema.marks.waveTape.create(),bold=schema.marks.strong.create();
+  const doc=schema.nodes.doc.create(null,schema.nodes.paragraph.create(null,[schema.text("ab",[tape]),schema.text("cd",[tape,bold]),schema.text(" gap "),schema.text("other",[tape])]));
+  const span=(from:number,to:number)=>({from,to,childNodes:[{}]}) as unknown as Element;
+  const first=span(1,3),second=span(3,5),other=span(10,15),stale=span(1,3);
+  const view={state:{doc},nodeDOM:()=>({nodeType:1,querySelectorAll:()=>[first,second,other]}) as unknown as Node,
+   posAtDOM:(node:Node,offset:number)=>{const part=node as unknown as {from:number;to:number};return offset?part.to:part.from;}};
+  assert.deepEqual(tapeRevealGroup(view,first),[first,second]);
+  assert.deepEqual(tapeRevealGroup(view,second),[first,second]);
+  assert.deepEqual(tapeRevealGroup(view,other),[other]);
+  assert.equal(tapeRevealGroup(view,stale),null);
+  assert.equal(tapeRevealGroup({...view,posAtDOM:()=>{throw Error("stale");}},first),null);
+  assert.equal(tapeRevealGroup({...view,nodeDOM:()=>null},first),null);
+ }
