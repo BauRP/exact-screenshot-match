@@ -34,6 +34,12 @@ assert.equal(saved.get("sn.notes.v1"),before);
 const code=readFileSync("src/routes/index.tsx","utf8");
 assert.ok(code.includes("createNotesBatch(copies)"));
 assert.ok(code.includes("rewriteNoteAttachmentIds(original.body,audioMap,imageMap)"));
-assert.ok(code.indexOf("addedAudioIds.push(fresh);")<code.indexOf("await audio.saveNewAudioFile(fresh,file)"));
+for(const call of ["stageWaveAttachment(addedAudioIds,fresh,()=>audio.saveNewAudioFile(fresh,file))",
+ "stageWaveAttachment(addedImageIds,fresh,()=>image.saveNewImageFile(fresh,file))",
+ "stageWaveAttachment(addedPdfIds,copyId,()=>pdf.saveNewPdfFile(copyId,bytes))"])assert.ok(code.includes(call),call);
+const transfer=readFileSync("src/lib/note-transfer.ts","utf8");
+const ownership=transfer.slice(transfer.indexOf("export async function stageWaveAttachment"),transfer.indexOf("async function stageReceivedNote"));
+assert.ok(ownership.indexOf("await write();")>=0&&ownership.indexOf("ids.push(id);")>ownership.indexOf("await write();"));
+
 assert.ok(code.includes("Создать копии выбранных"));
 console.log("Multi-note copies saved atomically, with collision and disk-error rollback");

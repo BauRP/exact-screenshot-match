@@ -52,6 +52,7 @@ export function matchingSlashCommands<T extends SlashCommand>(
  // ligatures or collapse spaces; neither should change that input limit.
  if(Array.from(query).length>40)return [];
  const phrase=normalizeTerm(query.trim()).replace(/[\u0660-\u0669\u06F0-\u06F9]/gu,digit=>String(digit.charCodeAt(0)%16));
+ if(Array.from(phrase).length>40)return [];
  if(!phrase)return query.trim()?[]:[...commands];
  // A numbered heading shortcut resolves its exact existing command.
  const heading=/^(?:h|heading|заголовок|тақырып)\s*(\d+)$/u.exec(phrase);

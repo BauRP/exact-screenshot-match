@@ -393,7 +393,11 @@ export function convertSelectedChecklistBlocks(
   let offset=base;
   for(let index=0;index<candidate.childCount;index++){
    const child=candidate.child(index),end=offset+child.nodeSize;
-   const selected=selection.empty?selection.from>=offset&&selection.from<end:selection.from<end&&selection.to>offset;
+   // A range ending at the first caret of a following direct textblock
+   // includes its opening token, not its text. Do not convert that row.
+   const exclusiveEnd=selection instanceof TextSelection&&!selection.empty&&
+    child.isTextblock&&selection.to===offset+1&&selection.from<offset;
+   const selected=!exclusiveEnd&&(selection.empty?selection.from>=offset&&selection.from<end:selection.from<end&&selection.to>offset);
    if(selected){if(first<0){first=index;from=offset;}last=index+1;to=end;}
    offset=end;
   }
@@ -419,10 +423,14 @@ export function convertSelectedChecklistBlocks(
  }
  const replacement=Fragment.fromArray(replacements);
  if(!parent.canReplace(first,last,replacement))return 0;
- const tr=state.tr.replaceWith(from,to,replacement).scrollIntoView();
+ const tr=closeHistory(state.tr).replaceWith(from,to,replacement).scrollIntoView();
  if(!tr.doc.type.validContent(tr.doc.content))return 0;
- // Identical content and node sizes allow the exact original caret/range.
- if(selection instanceof TextSelection)tr.setSelection(TextSelection.create(tr.doc,selection.anchor,selection.head));
+ // Identical node sizes preserve the original range, except for a
+ // trailing exclusive caret, which stays at the last converted text.
+ if(selection instanceof TextSelection){
+  const right=selection.to===to+1?to-1:selection.to;
+  tr.setSelection(TextSelection.create(tr.doc,selection.anchor<=selection.head?selection.from:right,selection.anchor<=selection.head?right:selection.from));
+ }
  else if(selection instanceof NodeSelection){const node=tr.doc.nodeAt(selection.from);if(node&&NodeSelection.isSelectable(node))tr.setSelection(NodeSelection.create(tr.doc,selection.from));}
  editor.view.dispatch(tr);
  return replacements.length;

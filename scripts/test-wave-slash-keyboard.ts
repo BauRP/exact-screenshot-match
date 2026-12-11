@@ -281,3 +281,13 @@ for(let n=1;n<=6;n++){
    assert.deepEqual(matchingSlashCommands(choices,q).map(c=>c.id),[id],q);
   for(const q of ["2 to-do lists","4 списка дел","істер тізімі 7"])assert.deepEqual(matchingSlashCommands(choices,q),[]);
  }
+
+ // Compatibility expansion must not bypass the command query budget.
+ {
+  const ligature=String.fromCodePoint(0xFB03);
+  const query=ligature.repeat(14);
+  const commands=[{id:"example",label:"ffi".repeat(14)}];
+  assert.equal(slashCommandAtCaret("/"+query)?.query,query);
+  assert.deepEqual(matchingSlashCommands(commands,query),[]);
+  assert.deepEqual(matchingSlashCommands(commands,ligature.repeat(13)),commands);
+ }

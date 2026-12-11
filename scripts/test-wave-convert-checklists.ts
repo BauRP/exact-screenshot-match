@@ -266,3 +266,35 @@ for(const collapsed of [true,false]){
   select(findText("first"),findText("outside")+1);
   assert.equal(convertSelectedTasksToList(mock,kind),0);assert.ok(state.doc.eq(original));
  }
+
+ // Converting paragraphs/tasks does not touch a following row when only
+ // its first caret is selected. Both selection directions and Undo work.
+ for(const mode of ["tasks","paragraphs"] as const)for(const reverse of [false,true]){
+  const rows=["first","second","keep"].map(value=>mode==="tasks"?paragraph(value,"rtl"):
+   schema.nodes.waveChecklistItem.create({done:true,shape:"diamond",textDirection:"rtl"},schema.text(value,[bold])));
+  const initial=schema.nodes.doc.create(null,rows);
+  state=EditorState.create({schema,doc:initial,plugins:[history()]});
+  const start=findText("first"),end=findText("keep");
+  select(reverse?end:start,reverse?start:end);
+  assert.equal(convertSelectedChecklistBlocks(mock,mode),2);
+  assert.ok(state.doc.lastChild!.eq(rows[2]));
+  assert.equal(state.doc.child(0).type.name,mode==="tasks"?"waveChecklistItem":"paragraph");
+  assert.equal(state.doc.child(1).attrs.textDirection,"rtl");
+  assert.equal(state.selection.$to.parent.textContent,"second");
+  assert.equal(state.selection.$to.parentOffset,6);
+  assert.equal(state.selection.anchor>state.selection.head,reverse);
+  assert.ok(undo(state,tr=>{state=state.apply(tr);}));
+  assert.ok(state.doc.eq(initial));
+ }
+ // Ending just before an incompatible paragraph must still allow the
+ // selected task to be converted back without changing its neighbor.
+ {
+  const task=schema.nodes.waveChecklistItem.create({done:true},schema.text("first",[bold]));
+  const tail=paragraph("keep");
+  const initial=schema.nodes.doc.create(null,[task,tail]);
+  state=EditorState.create({schema,doc:initial,plugins:[history()]});
+  select(findText("first"),findText("keep"));
+  assert.equal(convertSelectedChecklistBlocks(mock,"paragraphs"),1);
+  assert.ok(state.doc.lastChild!.eq(tail));
+  assert.ok(undo(state,tr=>{state=state.apply(tr);}));assert.ok(state.doc.eq(initial));
+ }
