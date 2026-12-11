@@ -601,9 +601,16 @@ export function noteOrderNeighborIndex(notes:readonly Note[]):Map<string,{previo
 }
 
 /** Move one saved note without affecting native ad slots or binary files. */
+/** A group operation must not silently move a subset of a stale selection. */
+function validReorderSelection(notes:readonly Note[],ids:readonly string[]):boolean{
+ if(!ids.length||new Set(ids).size!==ids.length)return false;
+ const live=new Set(notes.map(note=>note.id));
+ return live.size===notes.length&&ids.every(id=>live.has(id));
+}
+
 export function moveNoteBefore(sourceId:string,targetId:string):boolean{
  ensureReadyForMutation();
- if(sourceId===targetId)return false;
+ if(!validReorderSelection(state.notes,[sourceId,targetId]))return false;
  const ordered=sortNotes(state.notes,state.sort);
  const from=ordered.findIndex(x=>x.id===sourceId),to=ordered.findIndex(x=>x.id===targetId);
  if(from<0||to<0)return false;
@@ -643,8 +650,8 @@ export function moveSelectedNotesToPosition(ids:readonly string[],position:numbe
 export function moveSelectedNotesByOne(noteIds:readonly string[],direction:"up"|"down"):number{
  ensureReadyForMutation();
  if(direction!=="up"&&direction!=="down")return 0;
+ if(!validReorderSelection(state.notes,noteIds))return 0;
  const ids=new Set(noteIds);
- if(!ids.size)return 0;
  const sorted=sortNotes(state.notes,state.sort);
  const groups=new Map<string,{notes:Note[];slots:number[]}>();
  sorted.forEach((note,slot)=>{
@@ -686,8 +693,8 @@ export function moveSelectedNotesByOne(noteIds:readonly string[],direction:"up"|
 export function moveSelectedNotesToEdge(noteIds:readonly string[],edge:"top"|"bottom"):number{
  ensureReadyForMutation();
  if(edge!=="top"&&edge!=="bottom")return 0;
+ if(!validReorderSelection(state.notes,noteIds))return 0;
  const ids=new Set(noteIds);
- if(!ids.size)return 0;
  const sorted=sortNotes(state.notes,state.sort);
  const groups=new Map<string,{notes:Note[];slots:number[]}>();
  sorted.forEach((note,slot)=>{

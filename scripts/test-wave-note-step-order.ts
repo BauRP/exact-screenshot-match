@@ -23,6 +23,11 @@ db.setSort("alpha");
 const order=()=>JSON.parse(saved.get("sn.notes.v1")!).filter((n:any)=>!n.pinned&&n.folderId==="work")
  .sort((x:any,y:any)=>x.manualOrder-y.manualOrder).map((x:any)=>x.title);
 const beforeWrites=writes;
+const initialBytes=saved.get("sn.notes.v1");
+assert.equal(db.moveSelectedNotesByOne([b.id,"deleted-note"],"up"),0);
+assert.equal(db.moveSelectedNotesByOne([b.id,b.id],"up"),0);
+assert.equal(saved.get("sn.notes.v1"),initialBytes);
+assert.equal(writes,beforeWrites);
 assert.equal(db.moveSelectedNotesByOne([b.id,c.id],"up"),2);
 assert.equal(writes,beforeWrites+1,"Two selected notes persist in one write");
 assert.deepEqual(order(),["B","C","A","D"]);

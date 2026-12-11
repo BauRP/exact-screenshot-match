@@ -28,10 +28,13 @@ export function normalizedSafeNoteLink(input:string):string{
 export function isSafeExternalUrl(input:string):boolean{
  return /^https?:\/\//i.test(normalizedSafeNoteLink(input));
 }
+import {Capacitor,registerPlugin} from "@capacitor/core";
+/** Web navigation must occur in the original click, before any async
+ * import can consume the browser's transient activation. Android still
+ * delegates to the validated native external-link plugin. */
 export async function openExternalUrl(input:string):Promise<void>{
  const url=normalizedSafeNoteLink(input);
  if(!url)throw Error("Неподдерживаемая ссылка");
- const {Capacitor,registerPlugin}=await import("@capacitor/core");
  if(Capacitor.getPlatform()==="android"&&Capacitor.isNativePlatform()){
   const external=registerPlugin<{open(options:{url:string}):Promise<void>}>("ExternalNoteLink");
   await external.open({url});

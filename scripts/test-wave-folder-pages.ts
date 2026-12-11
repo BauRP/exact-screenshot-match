@@ -64,7 +64,7 @@ assert.deepEqual(folderSelectionSummary(mixedSelection,notes.slice(12),second.it
 assert.deepEqual([...retainFolderResultSelection(mixedSelection,notes.slice(12))],["n13"]);
 assert.deepEqual([...mixedSelection],["n0","n1","n13","outside"]);
 assert.ok(ui.includes("Снять выбор вне результатов"));
-assert.ok(ui.includes("folderPageForAnchor(pagedNotes.from,size,pagedNotes.total)"));
+assert.ok(ui.includes("folderPageForResize(pagedNotes.items,filteredNotes,pagedNotes.from,size)"));
 
 const allResults=selectFolderPage(new Set(["outside"]),notes,true);
 assert.equal(allResults.size,31);
@@ -279,4 +279,15 @@ assert.ok(ui.includes("invertFolderPageSelection(current,pagedNotes.items)"));
  assert.equal(folderPageForNote(records,"unique-24",12),3);
  assert.equal(folderPageForNote([...records,{id:"unique-24"}],"unique-24",12),null);
  assert.equal(folderPageForNote(records,"missing",12),null);
+}
+
+import {folderPageForResize} from "../src/lib/folder-note-pages";
+{
+ const records=Array.from({length:60},(_,i)=>({id:"resize-"+i}));
+ const visible=records.slice(24,36);
+ const moved=[...records.slice(0,24),...records.slice(25),records[24]];
+ assert.equal(folderPageForResize(visible,moved,25,24),3);
+ assert.equal(folderPageForResize(visible,records,25,24),2);
+ assert.equal(folderPageForResize(visible,records.filter(n=>n.id!=="resize-24"),25,24),2);
+ assert.equal(folderPageForResize([],[],0,48),1);
 }

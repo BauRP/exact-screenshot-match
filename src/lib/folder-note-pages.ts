@@ -140,6 +140,14 @@ export function folderPageForAnchor(firstVisible:number,size:FolderNotePageSize,
  const anchor=Number.isSafeInteger(firstVisible)?Math.max(1,Math.min(total,firstVisible)):1;
  return Math.floor((anchor-1)/valid)+1;
 }
+/** Preserve a real visible card after a page-size change, even when the
+ * results were refreshed/reordered. Fall back to the original slot only
+ * if the previous card no longer has a unique identity. */
+export function folderPageForResize<T extends {id:string}>(visible:readonly T[],results:readonly T[],firstVisible:number,size:FolderNotePageSize):number{
+ const first=visible[0];
+ return (first?folderPageForNote(results,first.id,size):null)??folderPageForAnchor(firstVisible,size,results.length);
+}
+
 /** Bulk selection is limited to visible IDs; existing selection on other
  * pages is preserved. No notes or saved ordering are mutated. */
 export function selectFolderPage<T extends {id:string}>(selected:ReadonlySet<string>,items:readonly T[],include:boolean):Set<string>{

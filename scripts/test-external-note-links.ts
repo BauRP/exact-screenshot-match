@@ -197,3 +197,19 @@ for(const unsafe of ["mailto:a%0d%0aBcc@example.org","mailto:a%3Fbcc@example.org
 assert.equal(normalizedSafeNoteLink("mailto:hello+notes@example.org"),"mailto:hello+notes@example.org");
 assert.ok(plugin.includes("[A-Za-z0-9._+-]+@"));
 assert.ok(!plugin.includes("[A-Za-z0-9._%+-]+@"));
+
+// The browser path has to invoke window.open synchronously during the
+// original gesture. Native routing is preserved and never opens a WebView.
+import {openExternalUrl} from "../src/lib/external-links";
+{
+ const before=Object.getOwnPropertyDescriptor(globalThis,"window");
+ const opened:string[][]=[];
+ Object.defineProperty(globalThis,"window",{configurable:true,value:{open:(...args:string[])=>{opened.push(args);}}});
+ try{
+  const result=openExternalUrl("https://example.org");
+  assert.deepEqual(opened,[["https://example.org/","_blank","noopener,noreferrer"]]);
+  await result;
+  await assert.rejects(openExternalUrl("javascript:alert(1)"),/Неподдерживаемая ссылка/);
+  assert.equal(opened.length,1);
+ }finally{if(before)Object.defineProperty(globalThis,"window",before);else Reflect.deleteProperty(globalThis,"window");}
+}

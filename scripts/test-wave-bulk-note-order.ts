@@ -14,6 +14,11 @@ assert.equal(saved.find((n:any)=>n.id===other.id).folderId,"other");
 const unchanged=writes;
 assert.equal(db.moveSelectedNotesToEdge([c.id],"top"),0);
 assert.equal(writes,unchanged);
+// A stale selection cannot reorder the surviving notes alone.
+const staleBytes=storage.get("sn.notes.v1"),staleWrites=writes;
+assert.equal(db.moveSelectedNotesToEdge([c.id,"deleted-note"],"bottom"),0);
+assert.equal(db.moveSelectedNotesToEdge([c.id,c.id],"bottom"),0);
+assert.equal(storage.get("sn.notes.v1"),staleBytes);assert.equal(writes,staleWrites);
 fail=true;const bytes=storage.get("sn.notes.v1");
 assert.throws(()=>db.moveSelectedNotesToEdge([c.id],"bottom"),/Unable to save notes/);
 assert.equal(storage.get("sn.notes.v1"),bytes);

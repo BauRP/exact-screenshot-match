@@ -52,7 +52,7 @@ import { Input } from "@/components/ui/input";
 import {Sheet,SheetContent,SheetHeader,SheetTitle} from "@/components/ui/sheet";
 import {noteCountsByFolder} from "@/lib/folder-tree-counts";
 import {folderNavigationRows,folderDisplayPath,folderNavigationQuery,parentFolderMoves,expandFolderBranch,revealFolderPath,collapseFolderBranch,readDrawerCollapsed,saveDrawerCollapsed,drawerFolderFocusTarget,drawerFolderHorizontalAction,folderParentPickerRows,drawerFolderBreadcrumbs} from "@/lib/folder-navigation";
-import {folderPageForAnchor,folderPageForNote,selectFolderPage,invertFolderPageSelection,folderSelectionSummary,retainFolderResultSelection,selectedFolderPages,paginateFolderNotes,readFolderNotePageSize,saveFolderNotePageSize,readRememberedFolderPage,rememberFolderPage,forgetFolderPage,clampRememberedFolderPage,FOLDER_NOTE_PAGE_SIZES,folderPageKeyboardTarget,exactFolderPageNumber,selectedFolderReorderAnchor,folderPageShortcuts,type FolderNotePageSize} from "@/lib/folder-note-pages";
+import {folderPageForResize,folderPageForNote,selectFolderPage,invertFolderPageSelection,folderSelectionSummary,retainFolderResultSelection,selectedFolderPages,paginateFolderNotes,readFolderNotePageSize,saveFolderNotePageSize,readRememberedFolderPage,rememberFolderPage,forgetFolderPage,clampRememberedFolderPage,FOLDER_NOTE_PAGE_SIZES,folderPageKeyboardTarget,exactFolderPageNumber,selectedFolderReorderAnchor,folderPageShortcuts,type FolderNotePageSize} from "@/lib/folder-note-pages";
 import {normalizedCardColor,commonCardColor} from "@/lib/note-appearance";
 import {noteCardColors} from "@/lib/note-caret-color";
 import {
@@ -620,7 +620,7 @@ function Index() {
   };
   const changeFolderPageSize=(value:FolderNotePageSize)=>{
     const size=saveFolderNotePageSize(value);
-    const page=folderPageForAnchor(pagedNotes.from,size,pagedNotes.total);
+    const page=folderPageForResize(pagedNotes.items,filteredNotes,pagedNotes.from,size);
     setFolderPageSize(size);
     setFolderPage(page);
     if(!searchOpen)rememberFolderPage(activeFolder,sort,size,page);
