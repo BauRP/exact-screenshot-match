@@ -36,7 +36,7 @@ public class ExternalNoteLinkPlugin extends Plugin {
                 target.getUserInfo() == null) {
                 intent = new Intent(Intent.ACTION_VIEW, target);
                 intent.addCategory(Intent.CATEGORY_BROWSABLE);
-            } else if (raw.matches("(?i)^mailto:[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$") &&
+            } else if (raw.matches("(?i)^mailto:[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$") &&
                        raw.length() <= 261) {
                 intent = new Intent(Intent.ACTION_SENDTO, target);
             } else if (raw.matches("(?i)^tel:\\+?[0-9().-]+$")) {

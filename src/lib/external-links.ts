@@ -5,7 +5,9 @@
 export function normalizedSafeNoteLink(input:string):string{
  if(typeof input!=="string"||!input||input.length>2048||
     /[\u0000-\u0020\u007f-\u009f\u00a0\u1680\u2000-\u200f\u2028-\u202f\u205f\u2060-\u206f\u3000\ufeff]/.test(input)||input.includes("\\"))return "";
- const email=/^mailto:([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})$/i.exec(input);
+ // A raw percent escape could decode to a header delimiter or another
+ // recipient in the mail client. Accept only unambiguous plain addresses.
+ const email=/^mailto:([A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})$/i.exec(input);
  if(email)return email[1].length<=254?"mailto:"+email[1]:"";
  const phone=/^tel:(\+?[0-9().-]+)$/i.exec(input);
  if(phone){

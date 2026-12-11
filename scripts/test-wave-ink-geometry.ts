@@ -488,3 +488,22 @@ assert.ok(canvas.includes("aria-pressed={shownColor===ink}"));
   assert.equal(prepareInkTransform([thin],"flip-x",[0,0],true),null);
   assert.deepEqual(thin.points,[[100,100],[101,103]]);
  }
+
+import {Schema} from "@tiptap/pm/model";
+import {EditorState,NodeSelection} from "@tiptap/pm/state";
+import {commitLiveWaveInk} from "../src/lib/wave-ink-actions";
+// A late pen-up cannot interrupt text composition in another part of a note.
+{
+ const schema=new Schema({nodes:{doc:{content:"block+"},waveDrawing:{group:"block",atom:true,attrs:{strokes:{default:"[]"}}},waveImage:{group:"block",atom:true,attrs:{imageId:{default:"photo"},ink:{default:"[]"}}},text:{}}});
+ for(const kind of ["waveDrawing","waveImage"] as const){
+  const node=schema.nodes[kind].create(),doc=schema.nodes.doc.create(null,[node]);
+  let state=EditorState.create({schema,doc,selection:NodeSelection.create(doc,0)});
+  let writes=0;const fake={isEditable:true,isDestroyed:false,get state(){return state;},view:{composing:true,dispatch(tr:any){writes++;state=state.apply(tr);}}} as any;
+  const next=serializeInk([line]);
+  assert.equal(commitLiveWaveInk(fake,()=>0,kind,"[]",next,"photo"),false);
+  assert.equal(writes,0);assert.equal(state.doc,doc);
+  fake.view.composing=false;
+  assert.equal(commitLiveWaveInk(fake,()=>0,kind,"[]",next,"photo"),true);
+  assert.equal(writes,1);
+ }
+}

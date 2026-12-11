@@ -53,6 +53,14 @@ export function rememberAudioRetry(previous:{src:string;position:number}|null,sr
  return {src,position:0};
 }
 
+/** Snapshot the real media position when a failure arrives before timeupdate.
+ * Preserve an already pending retry if the replacement media has reset to 0. */
+export function audioFailurePosition(previous:{src:string;position:number}|null,src:string,media:Pick<HTMLMediaElement,"currentTime"|"duration">,displayed:number):{src:string;position:number}{
+ const actual=boundedAudioPosition(media.currentTime,media.duration);
+ if(actual!==null&&actual>0)return {src,position:actual};
+ return rememberAudioRetry(previous,src,displayed);
+}
+
 /** Media elements may retain the previous currentSrc during a replacement.
  * A late event from that old source must not reset the new recording. */
 export function audioEventMatchesSource(media:Pick<HTMLMediaElement,"getAttribute"|"currentSrc"|"src">,expected:string,allowUnresolved=false):boolean{

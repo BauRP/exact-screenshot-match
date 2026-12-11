@@ -190,3 +190,10 @@ assert.ok(editor.includes("savedNoteLinkForOpen(editor,linkTarget)"));
   assert.equal(state.doc.textContent,doc.textContent);
   assert.equal(state.doc.firstChild!.child(1).text,String.fromCodePoint(0x1F600));
  }
+
+// Keep the native and web allowlists aligned: mailto contains one plain
+// address, not encoded recipient/header separators or a second decode.
+for(const unsafe of ["mailto:a%0d%0aBcc@example.org","mailto:a%3Fbcc@example.org","mailto:a%2Cb@example.org","mailto:a%250a@example.org","mailto:a%40b@example.org"])assert.equal(normalizedSafeNoteLink(unsafe),"",unsafe);
+assert.equal(normalizedSafeNoteLink("mailto:hello+notes@example.org"),"mailto:hello+notes@example.org");
+assert.ok(plugin.includes("[A-Za-z0-9._+-]+@"));
+assert.ok(!plugin.includes("[A-Za-z0-9._%+-]+@"));

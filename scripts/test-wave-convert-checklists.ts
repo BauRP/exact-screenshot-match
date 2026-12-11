@@ -320,3 +320,17 @@ import {setSelectedTasksDone,setSelectedChecklistShape,toggleSelectedChecklistIt
  local=EditorState.create({schema,doc:hidden,selection:TextSelection.create(hidden,2)});
  assert.equal(setSelectedTasksDone(fake,true),0);assert.equal(toggleSelectedChecklistItems(fake),false);assert.equal(writes,before);
 }
+
+// An empty following task has only one caret. Preserve the established
+// group completion/shape behavior without selecting a nonempty next row.
+{
+ const first=schema.nodes.waveChecklistItem.create(null,schema.text("one"));
+ const empty=schema.nodes.waveChecklistItem.create();
+ const doc=schema.nodes.doc.create(null,[first,empty]);
+ let local=EditorState.create({schema,doc,selection:TextSelection.create(doc,1,first.nodeSize+1)});
+ const fake={isEditable:true,isDestroyed:false,get state(){return local;},view:{composing:false,dispatch(tr:any){local=local.apply(tr);}}} as any;
+ assert.equal(setSelectedTasksDone(fake,true),2);
+ assert.equal(local.doc.child(1).attrs.done,true);
+ assert.equal(setSelectedChecklistShape(fake,"circle"),true);
+ assert.equal(local.doc.child(1).attrs.shape,"circle");
+}

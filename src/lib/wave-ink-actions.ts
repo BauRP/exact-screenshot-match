@@ -10,7 +10,7 @@ export function commitLiveWaveInk(
  editor:Editor,getPos:()=>number|undefined,kind:"waveImage"|"waveDrawing",
  expected:string,next:string,imageId?:string,
 ):boolean{
- if(!editor.isEditable||editor.isDestroyed||!isValidInkEncoding(expected)||!isValidInkEncoding(next))return false;
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing||!isValidInkEncoding(expected)||!isValidInkEncoding(next))return false;
  const {state,view}=editor;
  let pos:number|undefined;
  try{pos=getPos();}catch{return false;}

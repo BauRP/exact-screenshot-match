@@ -6,7 +6,7 @@ import {
 } from "@tiptap/react";
 import { useEffect, useRef, useState } from "react";
 import { Pause, Play, Trash2 } from "lucide-react";
-import { audioEventMatchesSource,boundedAudioPosition,claimAudioPlayback,ownsAudioPlayback,releaseAudioPlayback,validAudioRate,formatAudioTime,retryAudioPosition,rememberAudioRetry } from "@/lib/wave-audio-position";
+import { audioEventMatchesSource,boundedAudioPosition,claimAudioPlayback,ownsAudioPlayback,releaseAudioPlayback,validAudioRate,formatAudioTime,retryAudioPosition,rememberAudioRetry,audioFailurePosition } from "@/lib/wave-audio-position";
 import { loadAudioFile } from "@/lib/audio-files";
 import {shareStoredWaveAudio,storedWaveAudioId} from "@/lib/note-transfer";
 import {audioRestartPosition,remainingAudioSeconds,remainingAudioPlaybackSeconds,AudioSharePreparation,audioPositionLabel,remainingAudioLabel,audioCanAnimate} from "@/lib/wave-audio-position";
@@ -415,6 +415,8 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
           onDurationChange={e=>updateMetadata(e.currentTarget)}
           onError={event=>{
             if(!audioEventMatchesSource(event.currentTarget,playbackSrc,true))return;
+            retryPosition.current=audioFailurePosition(retryPosition.current,src,event.currentTarget,progress);
+            setProgress(retryPosition.current.position);
             playAttempt.current++;releaseAudioPlayback(event.currentTarget);event.currentTarget.pause();
             setPlaying(false);stopVisualizer();setAudioError(playbackSrc?"Не удалось прочитать аудиофайл":"");
           }}
@@ -458,6 +460,8 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
           }}
           onEnded={event => {
             if(!audioEventMatchesSource(event.currentTarget,playbackSrc)||!event.currentTarget.ended)return;
+            const end=boundedAudioPosition(event.currentTarget.duration,event.currentTarget.duration);
+            if(end!==null){retryPosition.current=null;setProgress(end);}
             releaseAudioPlayback(event.currentTarget);
             setPlaying(false);
             stopVisualizer();

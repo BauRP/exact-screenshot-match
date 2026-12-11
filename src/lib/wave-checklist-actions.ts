@@ -40,7 +40,7 @@ export function setDocumentTasksDone(editor:Editor,done:boolean):number{
 /** The active text selection may cover multiple tasks in a section.
  * Do not accidentally touch tasks beyond the selection or cross page breaks.
  * A caret inside a task remains a one-item operation. */
-function selectedChecklistRows(editor:Editor,excludeTrailingCaret=true):{pos:number;node:PMNode}[]{
+function selectedChecklistRows(editor:Editor,excludeTrailingCaret:boolean|"nonempty"="nonempty"):{pos:number;node:PMNode}[]{
  if(editor.view.composing||continuationInsideCollapsedFold(editor.state))return [];
  const {selection}=editor.state,{$from,$to}=selection;
  if(selection.empty){
@@ -58,7 +58,11 @@ function selectedChecklistRows(editor:Editor,excludeTrailingCaret=true):{pos:num
   for(let i=0;i<parent.childCount;i++){
    const node=parent.child(i),end=pos+node.nodeSize;
    const trailing=excludeTrailingCaret&&selection instanceof TextSelection&&
-    rows.length>0&&node.isTextblock&&selection.to===pos+1;
+    rows.length>0&&node.isTextblock&&selection.to===pos+1&&
+    (excludeTrailingCaret===true||node.content.size>0);
+   // Completion/shape commands can explicitly include an empty task:
+   // its sole caret is the only possible end of a full-row selection.
+   // Structural conversion/continuation still use the strict boundary.
    if(selection.from<end&&selection.to>pos&&!trailing){
     if(node.type.name!=="waveChecklistItem")return [];
     rows.push({pos,node});

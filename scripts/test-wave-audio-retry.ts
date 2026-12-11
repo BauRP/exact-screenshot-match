@@ -166,3 +166,11 @@ assert.ok(audio.includes("!transaction.docChanged||!player||(player.paused&&!own
  assert.ok(seekedHandler.includes("ownsAudioPlayback(media)"));
  assert.ok(seekedHandler.includes("!document.hidden"));
  assert.ok(seekedHandler.includes("audioCanAnimate(media))startVisualizer();"));
+
+import {audioFailurePosition} from "../src/lib/wave-audio-position";
+assert.deepEqual(audioFailurePosition(null,"a",{currentTime:19.7,duration:60},18),{src:"a",position:19.7});
+assert.deepEqual(audioFailurePosition({src:"a",position:19.7},"a",{currentTime:0,duration:NaN},0),{src:"a",position:19.7});
+assert.deepEqual(audioFailurePosition({src:"old",position:30},"new",{currentTime:0,duration:NaN},0),{src:"new",position:0});
+assert.deepEqual(audioFailurePosition(null,"a",{currentTime:75,duration:60},58),{src:"a",position:60});
+assert.ok(audio.includes("audioFailurePosition(retryPosition.current,src,event.currentTarget,progress)"));
+assert.ok(audio.includes("if(end!==null){retryPosition.current=null;setProgress(end);}"));
