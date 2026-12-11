@@ -7,6 +7,7 @@ import {reminderLabel} from "@/lib/note-reminders";
 import {checklistSummary} from "@/lib/note-checklist-summary";
 import {noteSearchSnippet,readableText} from "@/lib/note-search";
 import {noteCardColors} from "@/lib/note-caret-color";
+import {normalizedCardColor} from "@/lib/note-appearance";
 
 function stripHtml(html: string) {
   return html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
@@ -114,7 +115,9 @@ export function NoteCard({
     else onOpen();
   };
 
-  const cardBg = /^#[0-9a-f]{6}$/i.test(note.cardColor??"")?note.cardColor:undefined;
+  // Older imported cards may carry a valid short HEX. Display exactly
+  // the same color as the bulk picker without rewriting the saved note.
+  const cardBg = normalizedCardColor(note.cardColor??"")??undefined;
   const reminder=reminderLabel(note.reminderAt);
   const checklist=isPdf?null:checklistSummary(note.body);
   // Keep status in the normal preview line; floating tags hid note dates

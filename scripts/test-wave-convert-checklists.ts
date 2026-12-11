@@ -334,3 +334,20 @@ import {setSelectedTasksDone,setSelectedChecklistShape,toggleSelectedChecklistIt
  assert.equal(setSelectedChecklistShape(fake,"circle"),true);
  assert.equal(local.doc.child(1).attrs.shape,"circle");
 }
+
+// Enter must not split an emoji's UTF-16 surrogate pair in any list.
+{
+ const text=schema.text("A😀B");
+ const task=schema.nodes.waveChecklistItem.create(null,text);
+ const paragraph=schema.nodes.paragraph.create(null,text);
+ const list=schema.nodes.bulletList.create(null,schema.nodes.listItem.create(null,paragraph));
+ for(const [node,invalid,valid] of [[task,3,4],[list,5,6]] as const){
+  const doc=schema.nodes.doc.create(null,[node]);
+  let local=EditorState.create({schema,doc,selection:TextSelection.create(doc,invalid)});
+  let edits=0;
+  const fake={isEditable:true,isDestroyed:false,get state(){return local;},view:{composing:false,dispatch(tr:any){edits++;local=local.apply(tr);}}} as any;
+  assert.equal(continueSelectedListItem(fake),false);assert.equal(edits,0);assert.equal(local.doc,doc);
+  local=local.apply(local.tr.setSelection(TextSelection.create(doc,valid)));
+  assert.equal(continueSelectedListItem(fake),true);assert.equal(edits,1);assert.equal(local.doc.textContent,"A😀B");
+ }
+}

@@ -302,3 +302,9 @@ for(let n=1;n<=6;n++){
  for(const [q,id] of [["заголовки 3","heading3"],["заголовка 2","heading"],["тақырыптар 6","heading6"],["headings 3","heading3"]])assert.deepEqual(matchingSlashCommands(choices,q).map(c=>c.id),[id],q);
  for(const q of ["заголовки 7","headings 9","тақырыптар 0"])assert.deepEqual(matchingSlashCommands(choices,q),[]);
 }
+
+{
+ const choices=[{id:"checklist",label:"Список дел"},{id:"checklist3",label:"Три задачи"},{id:"checklist5",label:"Пять задач"},{id:"page",label:"Страница"},{id:"page3",label:"Три страницы"},{id:"page5",label:"Пять страниц"}];
+ for(const [query,id] of [["3 checkboxes","checklist3"],["check box 5","checklist5"],["new pages 3","page3"],["5 новых страниц","page5"],["новая страница 1","page"]])assert.deepEqual(matchingSlashCommands(choices,query).map(c=>c.id),[id],query);
+ for(const query of ["2 checkboxes","4 new pages","10 новых страниц"])assert.deepEqual(matchingSlashCommands(choices,query),[]);
+}

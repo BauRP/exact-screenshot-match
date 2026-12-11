@@ -64,7 +64,7 @@ export function matchingSlashCommands<T extends SlashCommand>(
  }
  // Existing bulk insertions also accept compact numeric shortcuts in
  // the three supported languages. Do not fall back to a different count.
- const bulk=/^(?:(\d+)\s*(tasks?|check\s*lists?|to\s*do(?:\s*lists?)?|чек\s*лист(?:ы|ов|а|у)?|задач(?:а|и|у|е|ей|ам|ами|ах)?|(?:список|списка|списки|списков)\s*дел|тапсырма(?:лар)?|істер\s*тізімі|pages?(?:\s*breaks?)?|страниц(?:а|ы|у|е|ей|ам|ами|ах)?|бет(?:тер)?|парақ(?:тар)?)|(tasks?|check\s*lists?|to\s*do(?:\s*lists?)?|чек\s*лист(?:ы|ов|а|у)?|задач(?:а|и|у|е|ей|ам|ами|ах)?|(?:список|списка|списки|списков)\s*дел|тапсырма(?:лар)?|істер\s*тізімі|pages?(?:\s*breaks?)?|страниц(?:а|ы|у|е|ей|ам|ами|ах)?|бет(?:тер)?|парақ(?:тар)?)\s*(\d+))$/u.exec(phrase);
+ const bulk=/^(?:(\d+)\s*(tasks?|check\s*lists?|check\s*box(?:es)?|to\s*do(?:\s*lists?)?|чек\s*лист(?:ы|ов|а|у)?|задач(?:а|и|у|е|ей|ам|ами|ах)?|(?:список|списка|списки|списков)\s*дел|тапсырма(?:лар)?|істер\s*тізімі|(?:new\s+)?pages?(?:\s*breaks?)?|(?:нов(?:ая|ые|ых|ую)\s+)?страниц(?:а|ы|у|е|ей|ам|ами|ах)?|бет(?:тер)?|парақ(?:тар)?)|(tasks?|check\s*lists?|check\s*box(?:es)?|to\s*do(?:\s*lists?)?|чек\s*лист(?:ы|ов|а|у)?|задач(?:а|и|у|е|ей|ам|ами|ах)?|(?:список|списка|списки|списков)\s*дел|тапсырма(?:лар)?|істер\s*тізімі|(?:new\s+)?pages?(?:\s*breaks?)?|(?:нов(?:ая|ые|ых|ую)\s+)?страниц(?:а|ы|у|е|ей|ам|ами|ах)?|бет(?:тер)?|парақ(?:тар)?)\s*(\d+))$/u.exec(phrase);
  if(bulk){
   const count=Number(bulk[1]??bulk[4]);
   const noun=bulk[2]??bulk[3];

@@ -45,3 +45,7 @@ assert.ok(h.includes("cardColorState===color}"));
 assert.ok(h.includes("normalizedCardColor(customCardColor)===cardColorState"));
 assert.ok(h.includes('if(event.key!=="Enter"||event.nativeEvent.isComposing||event.keyCode===229)return;'));
 assert.ok(h.includes("if(next&&next!==cardColorState&&!copyBusy&&!transferBusy&&selectedNotes.length)applySelectedCardColor(next)"));
+
+// Legacy short HEX is rendered exactly as the same full HEX selection.
+assert.ok(c.includes('normalizedCardColor(note.cardColor??"")??undefined'));
+assert.deepEqual(noteCardColors(normalizedCardColor("#abc")!),noteCardColors("#AABBCC"));

@@ -8,6 +8,7 @@ import {splitListItem,liftListItem} from "@tiptap/pm/schema-list";
 import {selectedFoldSection} from "./wave-section-batch";
 import type {CheckShape} from "./wave-checklist";
 import {topLevelPageRanges} from "./wave-page-actions";
+import {safeWaveMarkBoundary} from "./wave-format-selection";
 
 export type ChecklistCounts={total:number;done:number;pending:number};
 export function countDocumentTasks(doc:PMNode):ChecklistCounts{
@@ -148,7 +149,7 @@ export function continueSelectedChecklistItem(editor:Editor):boolean{
  const {from,to,$from,$to}=state.selection;
  if(editor.view.composing||continuationInsideCollapsedFold(state)||$from.parent.type.name!=="waveChecklistItem"||
     $to.parent.type.name!=="waveChecklistItem"||
-    $from.before()!==$to.before())return false;
+    $from.before()!==$to.before()||!safeWaveMarkBoundary($from)||!safeWaveMarkBoundary($to))return false;
  const tr=closeHistory(state.tr);
  if(from!==to)tr.delete(from,to);
  const pos=from,$pos=tr.doc.resolve(pos);
@@ -449,7 +450,7 @@ export function continueSelectedListItem(editor:Editor):boolean{
  const {state}=editor,{$from}=state.selection,paragraph=$from.parent;
  if(continuationInsideCollapsedFold(state))return false;
  if(paragraph.type.name==="waveChecklistItem")return continueSelectedChecklistItem(editor);
- if(!(state.selection instanceof TextSelection)||paragraph.type.name!=="paragraph"||$from.depth<3)return false;
+ if(!(state.selection instanceof TextSelection)||paragraph.type.name!=="paragraph"||$from.depth<3||!safeWaveMarkBoundary($from))return false;
  const item=$from.node($from.depth-1),list=$from.node($from.depth-2);
  if(item.type.name!=="listItem"||!["bulletList","orderedList"].includes(list.type.name))return false;
  const empty=paragraph.content.size===0;

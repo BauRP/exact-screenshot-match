@@ -373,3 +373,15 @@ import {history,undo,redo} from "@tiptap/pm/history";
    assert.ok(undo(s,tr=>{s=s.apply(tr);}));assert.ok(s.doc.eq(doc));
   }
  }
+
+import {selectedWaveTextStyle} from "../src/lib/wave-format-selection";
+{
+ const colorSchema=new Schema({nodes:{doc:{content:"paragraph+"},paragraph:{content:"text*"},text:{}},marks:{textStyle:{attrs:{color:{default:null}}}}});
+ const colored=(value:string,color:string)=>colorSchema.text(value,[colorSchema.marks.textStyle.create({color})]);
+ const paragraph=(colors:string[])=>colorSchema.nodes.paragraph.create(null,colors.map((color,i)=>colored(String(i),color)));
+ for(const [colors,expected] of [[["#ff0000","rgb(255 0 0)","red"],"#ff0000"],[["#ff0000","red","#0000ff"],null],[["#f00","rgba(255,0,0,.5)"],null]] as const){
+  const doc=colorSchema.nodes.doc.create(null,[paragraph([...colors])]);
+  const state=EditorState.create({schema:colorSchema,doc,selection:TextSelection.create(doc,1,1+colors.length)});
+  assert.equal(selectedWaveTextStyle(state,"#000").color,expected);
+ }
+}

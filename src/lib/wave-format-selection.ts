@@ -1,5 +1,6 @@
 import type {Mark,Node as PMNode,ResolvedPos} from "@tiptap/pm/model";
 import {TextSelection,type EditorState,type Transaction} from "@tiptap/pm/state";
+import {opaquePaperHex} from "./note-caret-color";
 
 export type WaveFormatSelection={doc:PMNode;from:number;to:number;anchor:number;head:number;marks:readonly Mark[]|null};
 
@@ -90,7 +91,10 @@ export function selectedWaveTextStyle(state:EditorState,defaultInk:string):WaveT
   if(!result){result=style;return;}
   if(result.fontFamily!==style.fontFamily)result.fontFamily=null;
   if(result.fontSize!==style.fontSize)result.fontSize=null;
-  if(result.color?.toLowerCase()!==style.color?.toLowerCase())result.color=null;
+  // Equivalent exact opaque CSS colors are one selected color, not
+  // a mixed choice. Keep the first stored representation unchanged.
+  const colorKey=(color:string|null)=>color===null?null:opaquePaperHex(color)??color.toLowerCase();
+  if(colorKey(result.color)!==colorKey(style.color))result.color=null;
  });
  return result??empty;
 }

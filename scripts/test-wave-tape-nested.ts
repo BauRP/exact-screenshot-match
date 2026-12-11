@@ -183,3 +183,13 @@ assert.ok(tapeSource.includes("if(view.dom.ownerDocument.hidden)return true;"));
   assert.equal(tapeRevealGroup(view([first,overlap]),first),null);
   assert.deepEqual(tapeRevealGroup(view([second,first]),first),[first,second]);
  }
+
+import {toggleTapeRevealGroup} from "../src/lib/wave-blocks";
+{
+ const span=(initial:boolean)=>{let open=initial;return {classList:{contains:()=>open,toggle:(_name:string,next:boolean)=>{open=next;return open;}}} as unknown as Element;};
+ const group=[span(true),span(false)];
+ assert.equal(toggleTapeRevealGroup(group),false);assert.ok(group.every(part=>!part.classList.contains("wave-tape-open")));
+ assert.equal(toggleTapeRevealGroup(group),true);assert.ok(group.every(part=>part.classList.contains("wave-tape-open")));
+ assert.equal(toggleTapeRevealGroup(group),false);assert.ok(group.every(part=>!part.classList.contains("wave-tape-open")));
+ assert.equal(toggleTapeRevealGroup([]),false);
+}

@@ -195,6 +195,15 @@ export function tapeRevealGroup(view:{state:{doc:PMNode};posAtDOM:(node:globalTh
  }catch{return null;}
 }
 
+/** Treat a partially revealed answer as open. The next activation
+ * closes the whole answer rather than exposing its remaining fragments. */
+export function toggleTapeRevealGroup(group:readonly Element[]):boolean{
+ if(!group.length)return false;
+ const open=!group.some(part=>part.classList.contains("wave-tape-open"));
+ for(const part of group)part.classList.toggle("wave-tape-open",open);
+ return open;
+}
+
 /** Tape is a revision-safe mark around real text. Clicking reveals only on
  * screen, without mutating or stripping the underlying note content.
  */
@@ -230,8 +239,7 @@ export const WaveTape=Mark.create({
      if(view.dom.ownerDocument.hidden)return true;
      const group=tapeRevealGroup(view,tape);
      if(!group)return true;
-     const open=!tape.classList.contains("wave-tape-open");
-     for(const part of group)part.classList.toggle("wave-tape-open",open);
+     toggleTapeRevealGroup(group);
      return true;
     },
    }
