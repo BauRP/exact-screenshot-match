@@ -1321,3 +1321,21 @@ assert.equal(measuredParagraphOffset("a \u0301b c",2,n=>n),null);
   assert.equal(local.recall("remote",2,3),undefined);
   assert.equal(values.has(NOTE_PAGE_MEMORY_KEY),false);
  }
+
+import {navigateWavePage} from "../src/lib/wave-page-actions";
+// Page navigation and restoring a saved caret never interrupt composition.
+{
+ const doc=schema.nodes.doc.create(null,[p("first"),page("second"),p("A😀B")]);
+ let local=EditorState.create({schema,doc,selection:TextSelection.create(doc,1)});
+ let writes=0;
+ const fake={isDestroyed:false,isEditable:true,get state(){return local;},view:{composing:true,dispatch(tr:any){writes++;local=local.apply(tr);},focus(){}}} as any;
+ const target=topLevelPageRanges(doc)[1].bodyStart+3; // inside the emoji surrogate pair
+ rememberNotePage("unsafe-emoji-caret",10,1,2,target);
+ assert.equal(navigateWavePage(fake,1,"start",false),false);
+ assert.equal(restoreRememberedNotePage(fake,"unsafe-emoji-caret",10),false);
+ assert.equal(writes,0);assert.equal(local.selection.from,1);
+ fake.view.composing=false;
+ assert.equal(restoreRememberedNotePage(fake,"unsafe-emoji-caret",10),true);
+ assert.equal(local.selection.from,topLevelPageRanges(doc)[1].bodyStart+1);
+ assert.ok(local.doc.eq(doc));
+}

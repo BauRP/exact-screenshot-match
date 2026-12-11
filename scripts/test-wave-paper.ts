@@ -292,4 +292,18 @@ for(const [short,full] of [["#abc","#AABBCC"],["#123","#112233"],["#f00","#FF000
 assert.deepEqual(hexToPickerHsv("#f00"),[0,1,1]);
 assert.deepEqual(hexToPickerHsv("#000"),[0,0,0]);
 assert.ok(colorGrid.includes("hexToPickerHsv(value)"));
-assert.ok(colorGrid.includes("normalizedCardColor(value)??value.toUpperCase()"));
+assert.ok(colorGrid.includes("pickerDisplayHex(value)??value.toUpperCase()"));
+
+// Existing saved CSS colors use the same paper, cursor and exact picker values.
+import {opaquePaperHex} from "../src/lib/note-caret-color";
+import {pickerDisplayHex} from "../src/lib/note-appearance";
+for(const [css,hex] of [["rgb(+255 0e0 0)","#FF0000"],["hsl(+1.2e2deg 1e2% +5e1%)","#00FF00"],["rgba(2.55e2,0,0,1e0)","#FF0000"],["hsl(.5turn 100% 50%)","#00FFFF"],["white","#FFFFFF"],["#abcd",null]] as const){
+ assert.equal(validNotePaperColor(css),true,css);
+ assert.equal(opaquePaperHex(css),hex,css);
+ if(hex){assert.equal(pickerDisplayHex(css),hex);assert.deepEqual(hexToPickerHsv(css),hexToPickerHsv(hex));assert.equal(noteCaretColor(css),noteCaretColor(hex));}
+}
+for(const invalid of ["rgb(1e999 0 0)","rgb(-1 0 0)","hsl(0 101% 50%)","rgb(1e+ 0 0)","rgb(2. 0 0)"])assert.equal(validNotePaperColor(invalid),false,invalid);
+assert.equal(opaquePaperHex("rgb(10.5 0 0)"),null);
+assert.equal(opaquePaperHex("rgba(0,0,0,.5)"),null);
+assert.equal(paperAppearance("solid","grid","rgb(+255 0e0 0)").backgroundImage,paperAppearance("solid","grid","#ff0000").backgroundImage);
+assert.equal(paperCaretColor("mist","grid","rgb(+255 0e0 0)","#fff"),paperCaretColor("mist","grid","#ff0000","#fff"));

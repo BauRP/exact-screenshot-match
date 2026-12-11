@@ -1,3 +1,5 @@
+import {opaquePaperHex} from "./note-caret-color";
+
 /** Brand-approved yellow paper for NEW notes only. Legacy notes stay untouched. */
 export const NEW_NOTE_YELLOW="#FDE68A";
 export const NEW_NOTE_INK="#18181B";
@@ -32,9 +34,14 @@ export function normalizedCardColor(raw:string):string|null{
  return /^[0-9A-F]{6}$/.test(value)?"#"+value:null;
 }
 
-/** The same short/full HEX color must initialize the same custom picker. */
+/** Display a saved, exactly representable CSS color without changing it.
+ * The strict card-color input/storage validator is intentionally unchanged. */
+export function pickerDisplayHex(value:string):string|null{
+ return normalizedCardColor(value)??opaquePaperHex(value);
+}
+/** The same short/full HEX or equivalent opaque CSS color initializes the picker. */
 export function hexToPickerHsv(hex:string):[number,number,number]{
- const normalized=normalizedCardColor(hex);
+ const normalized=pickerDisplayHex(hex);
  const n=normalized?parseInt(normalized.slice(1),16):0xffffff;
  const r=((n>>16)&255)/255,g=((n>>8)&255)/255,b=(n&255)/255;
  const max=Math.max(r,g,b),d=max-Math.min(r,g,b);

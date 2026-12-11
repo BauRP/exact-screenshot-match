@@ -119,3 +119,12 @@ assert.deepEqual(toolbarMatchVisibility(["pageActions"],"pagination"),{total:1,v
   assert.deepEqual(toolbarMatchVisibility([],expanded),{total:0,visible:0,hidden:0});
   assert.deepEqual(toolbarOrderingRows(original,[],expanded),[]);
  }
+
+// Search the existing toolbar by the labels users see in the editor.
+for(const [query,id] of [["список дел","checklist"],["to-do list","checklist"],["тапсырма","checklist"],["в клетку","paperRule"],["в линейку","paperRule"],["в точку","paperRule"],["новая страница","pageActions"]] as const){
+ // "новая страница" is also an existing slash command label.
+ assert.ok(TOOLBAR_TOOLS.some(tool=>tool.id===id),id);
+ assert.ok(toolbarMatchVisibility([],query).total>=1,query);
+ assert.ok(toolbarMatchingVisibilityPatch([],query,false).hiddenToolbar.includes(id),query);
+}
+import {toolbarMatchingVisibilityPatch} from "../src/lib/editor-preferences";

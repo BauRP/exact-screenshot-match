@@ -201,14 +201,14 @@ export function toolbarToolMatches(tool:typeof TOOLBAR_TOOLS[number],query:strin
   gallery:"изображение картинка фотографии альбом image gallery суреттер галереясы",
   outline:"содержание заголовки структура outline contents мазмұны тақырыптар",
   search:"найти поиск find search іздеу",
-  checklist:"задачи чеклист чек лист галочки todo to do tasks checklist check list checkbox тапсырмалар істер тізімі құсбелгі",
+  checklist:"задача задачи список дел списка дел чеклист чек лист галочки todo to do task tasks checklist check list checkbox тапсырма тапсырмалар істер тізімі құсбелгі",
   insert:"добавить вставка таблица цитата блок insert кірістіру дәйексөз",
   pin:"закрепление булавка pin бекіту",
   paperMood:"фон цвет тема бумага background theme қағаз түсі",
-  paperRule:"линейка клетка точки разлиновка поля тетрадь dotted graph paper notebook margins grid lines ruling торкөз сызықтар жиек",
+  paperRule:"линейка в линейку клетка в клетку точки в точку разлиновка поля тетрадь dotted graph paper notebook margins grid lines ruling торкөз сызықтар жиек",
   direction:"rtl ltr арабский иврит персидский урду направление справа налево text direction arabic hebrew persian urdu العربية עברית فارسی اردو мәтін бағыты",
   formatting:"шрифт размер стиль формат текст полужирный наклонный зачёркивание выравнивание надстрочный подстрочный bold italic underline strikethrough alignment font text formatting text style қаріп пішімдеу туралау",
-  pageActions:"страница лист перенос разрыв разделение нумерация пагинация page break page actions new page pagination бет парақ жаңа бет",
+  pageActions:"новая страница страницы лист листы перенос разрыв разделение нумерация пагинация page break page actions new page pagination бет парақ жаңа бет",
  };
  const field=norm(tool.label+" "+tool.id+" "+aliases[tool.id]);
  return words.every(word=>field.includes(word));

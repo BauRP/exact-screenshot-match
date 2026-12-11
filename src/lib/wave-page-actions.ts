@@ -4,6 +4,7 @@ import {NodeSelection,TextSelection,Selection} from "@tiptap/pm/state";
 import {closeHistory} from "@tiptap/pm/history";
 import {canSplit} from "@tiptap/pm/transform";
 import {notePageMemory} from "./note-page-memory";
+import {safeWaveMarkBoundary} from "./wave-format-selection";
 
 /** A page consists of its divider and all following top-level blocks up to
  * the next divider. Nested dividers are intentionally not rearranged:
@@ -23,7 +24,7 @@ export function topLevelPageRanges(doc:PMNode):PageRange[]{
  * undo entries. A page containing only media or an empty divider is valid.
  * Selection.findFrom avoids illegal TextSelection at top-level boundaries. */
 export function navigateWavePage(editor:Editor,index:number,edge:"start"|"end"="start",focus=true):boolean{
- if(editor.isDestroyed||!Number.isSafeInteger(index)||(edge!=="start"&&edge!=="end"))return false;
+ if(editor.isDestroyed||editor.view.composing||!Number.isSafeInteger(index)||(edge!=="start"&&edge!=="end"))return false;
  const {state,view}=editor,{doc}=state;
  const page=topLevelPageRanges(doc)[index];
  if(!page)return false;
@@ -634,7 +635,7 @@ export function recalledNotePage(id:string,updatedAt:number,pageCount:number):nu
 }
 /** Restoring a page is navigation, not editing or a keyboard request. */
 export function restoreRememberedNotePage(editor:Editor,id:string,updatedAt:number):boolean{
- if(editor.isDestroyed)return false;
+ if(editor.isDestroyed||editor.view.composing)return false;
  const {state,view}=editor,{doc}=state,pages=topLevelPageRanges(doc);
  const remembered=notePageMemory.recall(id,updatedAt,pages.length),index=remembered?.page??0;
  if(remembered&&remembered.updatedAt===updatedAt&&remembered.pageCount===pages.length&&remembered.caret!==undefined){
@@ -644,7 +645,7 @@ export function restoreRememberedNotePage(editor:Editor,id:string,updatedAt:numb
    // Never reactivate a range, a concealed answer or a folded-away caret.
    // Tape is non-inclusive: marks() at the first character can be empty.
    // The next text fragment still belongs to the concealed answer.
-   let visible=resolved.parent.isTextblock&&!resolved.marks().some(mark=>mark.type.name==="waveTape")&&
+   let visible=resolved.parent.isTextblock&&safeWaveMarkBoundary(resolved)&&!resolved.marks().some(mark=>mark.type.name==="waveTape")&&
     !resolved.nodeAfter?.marks.some(mark=>mark.type.name==="waveTape");
    for(let depth=1;visible&&depth<=resolved.depth;depth++){
     const ancestor=resolved.node(depth);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {editedPickerHex,colorPickerPoint,colorPickerKeyboard,hexToPickerHsv,normalizedCardColor} from "@/lib/note-appearance";
+import {editedPickerHex,colorPickerPoint,colorPickerKeyboard,hexToPickerHsv,pickerDisplayHex} from "@/lib/note-appearance";
 import type React from "react";
 
 /** Curated tonal palette: neutrals, then muted → vivid tones per hue. */
@@ -20,14 +20,15 @@ export function ColorGrid({
   value: string;
   onChange: (c: string) => void;
 }) {
-  const [hex, setHex] = useState(value.toUpperCase());
+  const displayHex=pickerDisplayHex(value)??value.toUpperCase();
+  const [hex, setHex] = useState(displayHex);
   const hexDirty=useRef(false);
-  useEffect(() => {hexDirty.current=false;setHex(value.toUpperCase());}, [value]);
+  useEffect(() => {hexDirty.current=false;setHex(displayHex);}, [value,displayHex]);
   const commitHex = (raw: string) => {
     const next=editedPickerHex(raw,hexDirty.current);
     hexDirty.current=false;
     if(next){setHex(next);onChange(next);}
-    else setHex(value.toUpperCase());
+    else setHex(displayHex);
   };
   // Swatches and the HSV control are explicit choices, including clicking
   // the currently selected color. Cancel a previous uncommitted HEX draft
@@ -53,7 +54,7 @@ export function ColorGrid({
       </div>
       <div className="grid grid-cols-6 gap-1.5">
         {colors.map((c) => {
-          const selected = (normalizedCardColor(value)??value.toUpperCase()) === (normalizedCardColor(c)??c.toUpperCase());
+          const selected = (pickerDisplayHex(value)??value.toUpperCase()) === (pickerDisplayHex(c)??c.toUpperCase());
           return (
             <button
               key={c}
@@ -87,7 +88,7 @@ export function ColorGrid({
           onKeyDown={(e) => {
             if(e.nativeEvent.isComposing||e.keyCode===229)return;
             if(e.key==="Enter"){e.preventDefault();commitHex(e.currentTarget.value);}
-            if(e.key==="Escape"){e.preventDefault();hexDirty.current=false;setHex(value.toUpperCase());}
+            if(e.key==="Escape"){e.preventDefault();hexDirty.current=false;setHex(displayHex);}
           }}
           maxLength={7}
           spellCheck={false}
@@ -111,7 +112,7 @@ function hsvToHex(h: number, s: number, v: number) {
 function HsvPicker({ value, onChange }: { value: string; onChange: (c: string) => void }) {
   const [hsv, setHsv] = useState(() => hexToPickerHsv(value));
   useEffect(() => {
-    if (hsvToHex(...hsv) !== (normalizedCardColor(value)??value.toUpperCase())) setHsv(hexToPickerHsv(value));
+    if (hsvToHex(...hsv) !== (pickerDisplayHex(value)??value.toUpperCase())) setHsv(hexToPickerHsv(value));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
   const gesture=useRef<{id:number;kind:"sv"|"hue"}|null>(null);

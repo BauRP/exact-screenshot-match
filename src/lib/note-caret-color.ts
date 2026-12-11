@@ -2,6 +2,13 @@
  * Composite translucent colors over a known opaque backdrop (white by
  * default). CSS shorthand, percentage channels and modern rgb are accepted. */
 type RGBA=[number,number,number,number];
+// CSS numeric tokens can include an explicit sign and exponent. Keep the
+// existing bounded channel policy; never accept NaN, infinity or overflow.
+const CSS_NUMBER="[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:e[+-]?\\d+)?";
+const CSS_NUMBER_TOKEN=new RegExp("^"+CSS_NUMBER+"$");
+const CSS_PERCENT_TOKEN=new RegExp("^"+CSS_NUMBER+"%$");
+const CSS_CHANNEL_TOKEN=new RegExp("^"+CSS_NUMBER+"%?$");
+const CSS_HUE_TOKEN=new RegExp("^("+CSS_NUMBER+")(deg|turn|rad|grad)?$");
 /** CSS has two distinct functional syntaxes: comma-separated legacy
  * channels, or space-separated channels with optional slash alpha.
  * Reject mixed or missing separators so saved appearance and actual CSS agree. */
@@ -36,10 +43,10 @@ function parsePaperColor(value:string):RGBA|undefined{
  if(hsl){
   const parts=paperColorParts(hsl[1]);
   if(!parts)return undefined;
-  const hue=/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))(deg|turn|rad|grad)?$/.exec(parts[0]);
-  const percent=(s:string)=>/^(?:\d+(?:\.\d*)?|\.\d+)%$/.test(s)?Number(s.slice(0,-1))/100:NaN;
+  const hue=CSS_HUE_TOKEN.exec(parts[0]);
+  const percent=(s:string)=>CSS_PERCENT_TOKEN.test(s)?Number(s.slice(0,-1))/100:NaN;
   const s=percent(parts[1]),l=percent(parts[2]);
-  const a=parts.length===4?(parts[3].endsWith("%")?percent(parts[3]):/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(parts[3])?Number(parts[3]):NaN):1;
+  const a=parts.length===4?(parts[3].endsWith("%")?percent(parts[3]):CSS_NUMBER_TOKEN.test(parts[3])?Number(parts[3]):NaN):1;
   if(!hue||![s,l,a].every(v=>Number.isFinite(v)&&v>=0&&v<=1))return undefined;
   const degrees=Number(hue[1])*(hue[2]==="turn"?360:hue[2]==="rad"?180/Math.PI:hue[2]==="grad" ? .9 : 1);
   if(!Number.isFinite(degrees))return undefined;
@@ -55,7 +62,7 @@ function parsePaperColor(value:string):RGBA|undefined{
  // Modern space-separated RGB allows mixing numbers and percentages.
  if(rgb[1].includes(",")&&raw.slice(0,3).some(part=>part.endsWith("%")!==raw[0].endsWith("%")))return undefined;
  const channel=(part:string,max:number)=>{
-  if(!/^(?:\d+(?:\.\d*)?|\.\d+)%?$/.test(part))return NaN;
+  if(!CSS_CHANNEL_TOKEN.test(part))return NaN;
   return part.endsWith("%")?Number(part.slice(0,-1))*max/100:Number(part);
  };
  const values=raw.slice(0,3).map(v=>channel(v,255)),alpha=raw.length===4?channel(raw[3],1):1;
@@ -66,6 +73,16 @@ function parsePaperColor(value:string):RGBA|undefined{
  * that can load resources. Used for the optional remembered paper color. */
 export function validNotePaperColor(value:unknown):value is string{
  return typeof value==="string"&&value.length<=100&&parsePaperColor(value)!==undefined;
+}
+/** Exact opaque sRGB colors can be displayed in the six-digit picker
+ * without rounding or overwriting a translucent saved color. */
+export function opaquePaperHex(value:string):string|null{
+ if(value.length>100)return null;
+ const color=parsePaperColor(value);
+ if(!color||color[3]!==1)return null;
+ const channels=color.slice(0,3);
+ if(channels.some(v=>Math.abs(v-Math.round(v))>1e-8))return null;
+ return "#"+channels.map(v=>Math.round(v).toString(16).padStart(2,"0")).join("").toUpperCase();
 }
 export function noteCaretColor(bg:string,backdrop="#FFFFFF"):"#000000"|"#FFFFFF"{
  const under=parsePaperColor(backdrop)??[255,255,255,1];
