@@ -97,3 +97,14 @@ assert.equal(safeImageDescription("👩‍💻"),"👩‍💻");
  const fake={isEditable:true,isDestroyed:false,state:st,view:{dispatch(){throw Error("invalid patch dispatched");}}} as any;
  for(const patch of [null,undefined,[],Object.assign(Object.create({width:480}),{unexpected:true})])assert.equal(commitLivePhotoAttributes(fake,()=>0,photo,patch as any),false);
 }
+
+// A late photo gesture must not interrupt a composing text input.
+{
+ const schema=new Schema({nodes:{doc:{content:"waveImage+"},waveImage:{atom:true,attrs:{imageId:{default:"photo"},width:{default:320},align:{default:"left"},alt:{default:""}}},text:{}}});
+ const photo=schema.nodes.waveImage.create(),doc=schema.nodes.doc.create(null,[photo]);
+ const state=EditorState.create({schema,doc,selection:NodeSelection.create(doc,0)});
+ const fake={isEditable:true,isDestroyed:false,state,view:{composing:true,dispatch(){throw Error("No edits during composition");}}} as any;
+ assert.equal(commitLivePhotoAttributes(fake,()=>0,photo,{width:480}),false);
+ assert.equal(commitLivePhotoAttributes(fake,()=>0,photo,{align:"right"}),false);
+ assert.equal(commitLivePhotoAttributes(fake,()=>0,photo,{alt:"caption"}),false);
+}

@@ -184,7 +184,8 @@ export function clampRememberedFolderPage(folderId:string,sort:string,size:Folde
  * not silently redirect the user to the first page. */
 export function folderPageForNote<T extends {id:string}>(notes:readonly T[],id:string,size:FolderNotePageSize):number|null{
  const index=notes.findIndex(note=>note.id===id);
- return index<0?null:Math.floor(index/validFolderNotePageSize(size))+1;
+ // An ambiguous duplicate must not direct the view to an arbitrary card.
+ return index<0||notes.findIndex((note,i)=>i>index&&note.id===id)>=0?null:Math.floor(index/validFolderNotePageSize(size))+1;
 }
 
 /** Page entry accepts a literal positive decimal number, never scientific

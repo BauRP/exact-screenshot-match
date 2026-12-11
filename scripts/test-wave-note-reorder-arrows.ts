@@ -115,3 +115,16 @@ import {noteOrderNeighborIndex} from "../src/lib/notes-store";
   assert.equal(validateReorderCards(["a"],duplicate,clean),false);
   assert.equal(validateReorderCards(["a"],clean,clean),true);
  }
+
+// Reordering relative to the visible group must reject changed siblings,
+// while unrelated folders and content-only edits remain independent.
+{
+ const source=[make("a","work"),make("b","work"),make("x","home"),make("c","work")];
+ assert.equal(validateReorderCards(["a"],source,[source[1],source[0],source[2],source[3]]),false);
+ assert.equal(validateReorderCards(["a"],source,source.filter(n=>n.id!=="b")),false);
+ assert.equal(validateReorderCards(["a"],source,[...source,make("new","work")]),false);
+ assert.equal(validateReorderCards(["a"],source,source.map(n=>n.id==="b"?{...n,pinned:true}:n)),false);
+ assert.equal(validateReorderCards(["a"],source,[make("other","home"),...source.filter(n=>n.id!=="x")]),true);
+ assert.equal(validateReorderCards(["a"],source,source.map(n=>({...n,body:"changed"}))),true);
+ assert.ok(home.includes("sortNotes([...getAllSavedNotes()],before.sort)"));
+}

@@ -67,9 +67,30 @@ export function validateReorderCards(ids:readonly string[],shown:readonly Reorde
  // Even an unselected duplicate makes the live group and slot identity
  // ambiguous; refuse all reorder paths, not just numbered positioning.
  if(before.size!==shown.length||after.size!==live.length)return false;
- return ids.every(id=>{
+ const key=(note:ReorderCard)=>JSON.stringify([note.folderId??"all",Boolean(note.pinned)]);
+ const affected=new Set<string>();
+ for(const id of ids){
   const a=before.get(id),b=after.get(id);
-  return !!a&&!!b&&(a.folderId??"all")===(b.folderId??"all")&&Boolean(a.pinned)===Boolean(b.pinned);
+  if(!a||!b||key(a)!==key(b))return false;
+  affected.add(key(a));
+ }
+ // Both inputs are in the same displayed sort order. A new, removed,
+ // moved or reordered sibling changes the meaning of relative commands.
+ // Unrelated groups and content-only changes do not invalidate the action.
+ const groups=(cards:readonly ReorderCard[])=>{
+  const result=new Map<string,string[]>();
+  for(const card of cards){
+   const group=key(card);
+   if(!affected.has(group))continue;
+   const list=result.get(group)??[];
+   list.push(card.id);result.set(group,list);
+  }
+  return result;
+ };
+ const oldGroups=groups(shown),newGroups=groups(live);
+ return [...affected].every(group=>{
+  const a=oldGroups.get(group)??[],b=newGroups.get(group)??[];
+  return a.length===b.length&&a.every((id,index)=>id===b[index]);
  });
 }
 

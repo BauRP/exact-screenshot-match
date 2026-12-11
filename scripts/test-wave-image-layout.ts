@@ -27,3 +27,11 @@ for(const align of ["left","center","right"] as const){
  assert.equal(imageWidthForKey(120,shrink,align,120,true),120);
 }
 assert.ok(image.includes("getBoundingClientRect().width,e.shiftKey)"));
+
+import {imageWidthForDrag} from "../src/lib/wave-image-resize";
+for(const invalid of [NaN,Infinity,-Infinity,0,-10]){
+ assert.equal(imageWidthForDrag(320,0,100,"left",invalid),320);
+ assert.equal(imageWidthForKey(320,"ArrowRight","left",invalid),320);
+ assert.equal(imageWidthForKey(320,"ArrowLeft","left",invalid,true),320);
+}
+assert.equal(imageWidthForDrag(320,0,100,"left"),420);

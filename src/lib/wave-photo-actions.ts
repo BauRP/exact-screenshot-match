@@ -10,7 +10,7 @@ export type PhotoPatch={width:number}|{align:"left"|"center"|"right"}|{alt:strin
  * not against a stale render after Undo, a move or an external edit.
  * Merge only the validated field into the live node to preserve ink. */
 export function commitLivePhotoAttributes(editor:Editor,getPos:()=>number|undefined,expected:PMNode,patch:PhotoPatch):boolean{
- if(!editor.isEditable||editor.isDestroyed||expected.type.name!=="waveImage"||!expected.attrs.imageId)return false;
+ if(!editor.isEditable||editor.isDestroyed||editor.view.composing||expected.type.name!=="waveImage"||!expected.attrs.imageId)return false;
  const {state,view}=editor;
  let pos:number|undefined;
  try{pos=getPos();}catch{return false;}

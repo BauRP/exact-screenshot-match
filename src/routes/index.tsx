@@ -85,6 +85,7 @@ import {
   acceptReturnedNote,
   completeOverdueReminders,
   getAllSavedNotes,
+  sortNotes,
   reminderScheduleChanges,
   reverseReminderScheduleChanges,
   undoReminderScheduleChanges,
@@ -419,11 +420,11 @@ function Index() {
   };
   const reorderWithHistory=(change:()=>boolean|number,message:string,ids:readonly string[]=[...selected])=>{
     if(copyLock.current||transferLock.current||status!=="ready")return false;
-    const live=getAllSavedNotes();
-    if(!validateReorderCards(ids,notes,live))
-      throw Error("Выбранные заметки изменились. Выберите их заново.");
     const before=captureNoteOrder();
     if(before.sort!==sort)throw Error("Сортировка изменилась. Повторите перемещение.");
+    const live=sortNotes([...getAllSavedNotes()],before.sort);
+    if(!validateReorderCards(ids,notes,live))
+      throw Error("Порядок выбранных заметок изменился. Повторите перемещение.");
     const count=change();
     if(count)showOrderHistory(message,captureNoteOrder(),before);
     return count;

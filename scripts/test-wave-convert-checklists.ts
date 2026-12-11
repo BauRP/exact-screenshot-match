@@ -298,3 +298,25 @@ for(const collapsed of [true,false]){
   assert.ok(state.doc.lastChild!.eq(tail));
   assert.ok(undo(state,tr=>{state=state.apply(tr);}));assert.ok(state.doc.eq(initial));
  }
+
+import {setSelectedTasksDone,setSelectedChecklistShape,toggleSelectedChecklistItems} from "../src/lib/wave-checklist-actions";
+// Selection ending at the first caret of the next task must not modify it.
+{
+ const task=(value:string)=>schema.nodes.waveChecklistItem.create(null,schema.text(value));
+ const doc=schema.nodes.doc.create(null,[task("one"),task("two"),task("three")]);
+ const boundary=doc.child(0).nodeSize+1;
+ let local=EditorState.create({schema,doc,selection:TextSelection.create(doc,boundary,1),plugins:[history()]});
+ let writes=0;
+ const fake={isEditable:true,isDestroyed:false,get state(){return local;},view:{composing:false,dispatch(tr:any){writes++;local=local.apply(tr);}}} as any;
+ assert.equal(setSelectedTasksDone(fake,true),1);
+ assert.equal(local.doc.child(0).attrs.done,true);assert.equal(local.doc.child(1).attrs.done,false);
+ assert.equal(setSelectedChecklistShape(fake,"diamond"),true);
+ assert.equal(local.doc.child(0).attrs.shape,"diamond");assert.equal(local.doc.child(1).attrs.shape,"square");
+ assert.equal(toggleSelectedChecklistItems(fake),true);assert.equal(local.doc.child(0).attrs.done,false);
+ fake.view.composing=true;const before=writes;
+ assert.equal(setSelectedTasksDone(fake,true),0);assert.equal(setSelectedChecklistShape(fake,"circle"),false);assert.equal(writes,before);
+ fake.view.composing=false;
+ const hidden=schema.nodes.doc.create(null,[schema.nodes.waveFold.create({collapsed:true},[task("hidden")])]);
+ local=EditorState.create({schema,doc:hidden,selection:TextSelection.create(hidden,2)});
+ assert.equal(setSelectedTasksDone(fake,true),0);assert.equal(toggleSelectedChecklistItems(fake),false);assert.equal(writes,before);
+}

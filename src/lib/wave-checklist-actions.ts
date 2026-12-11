@@ -40,7 +40,8 @@ export function setDocumentTasksDone(editor:Editor,done:boolean):number{
 /** The active text selection may cover multiple tasks in a section.
  * Do not accidentally touch tasks beyond the selection or cross page breaks.
  * A caret inside a task remains a one-item operation. */
-function selectedChecklistRows(editor:Editor,excludeTrailingCaret=false):{pos:number;node:PMNode}[]{
+function selectedChecklistRows(editor:Editor,excludeTrailingCaret=true):{pos:number;node:PMNode}[]{
+ if(editor.view.composing||continuationInsideCollapsedFold(editor.state))return [];
  const {selection}=editor.state,{$from,$to}=selection;
  if(selection.empty){
   return $from.parent.type.name==="waveChecklistItem"&&$from.depth>0

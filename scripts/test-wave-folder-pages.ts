@@ -272,3 +272,11 @@ assert.ok(ui.includes("invertFolderPageSelection(current,pagedNotes.items)"));
    assert.ok(JSON.parse(values.get(FOLDER_PAGE_MEMORY_KEY)!).some((row:any)=>row[0]==="recover-read\u0000manual\u000012"&&row[1]===4));
   }finally{storage.setItem=write;}
  }
+
+// A stale or ambiguous moved-card identity cannot jump to the wrong page.
+{
+ const records=Array.from({length:25},(_,i)=>({id:"unique-"+i}));
+ assert.equal(folderPageForNote(records,"unique-24",12),3);
+ assert.equal(folderPageForNote([...records,{id:"unique-24"}],"unique-24",12),null);
+ assert.equal(folderPageForNote(records,"missing",12),null);
+}

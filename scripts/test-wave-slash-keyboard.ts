@@ -295,3 +295,10 @@ for(let n=1;n<=6;n++){
   assert.deepEqual(matchingSlashCommands(commands,query),[]);
   assert.deepEqual(matchingSlashCommands(commands,ligature.repeat(13)),commands);
  }
+
+// Common inflected heading names still resolve exactly one existing level.
+{
+ const choices=[{id:"heading",label:"Заголовок 2"},{id:"heading3",label:"Заголовок 3"},{id:"heading6",label:"Заголовок 6"}];
+ for(const [q,id] of [["заголовки 3","heading3"],["заголовка 2","heading"],["тақырыптар 6","heading6"],["headings 3","heading3"]])assert.deepEqual(matchingSlashCommands(choices,q).map(c=>c.id),[id],q);
+ for(const q of ["заголовки 7","headings 9","тақырыптар 0"])assert.deepEqual(matchingSlashCommands(choices,q),[]);
+}
