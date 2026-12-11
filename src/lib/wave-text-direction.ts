@@ -21,6 +21,7 @@ export const WaveTextDirection=Extension.create({
       }
      }
      if(dir==="auto"){
+      if(isHiddenDirectionRoot(element))return "ltr";
       const visible=element.cloneNode(true) as HTMLElement;
       // Hidden sections and non-document nodes do not supply visible letters.
       visible.querySelectorAll("[data-wave-tape],section[data-wave-fold][data-collapsed='true'],[hidden],bdi,script,style,template,noscript").forEach(node=>node.remove());
@@ -41,6 +42,14 @@ export function explicitWaveDirection(attribute:string|null|undefined,css:string
  if(style==="ltr"||style==="rtl")return style;
  const dir=attribute?.trim().toLowerCase();
  return dir==="ltr"||dir==="rtl"||dir==="auto"?dir:undefined;
+}
+
+/** A hidden root cannot supply the first visible strong letter. This is
+ * independent of the descendant isolation performed on a detached clone. */
+export function isHiddenDirectionRoot(element:HTMLElement):boolean{
+ const display=element.style?.display?.trim().toLowerCase();
+ const visibility=element.style?.visibility?.trim().toLowerCase();
+ return display==="none"||visibility==="hidden"||visibility==="collapse"||element.hasAttribute?.("hidden")===true;
 }
 
 /** An explicitly directed CSS run is independent of the surrounding

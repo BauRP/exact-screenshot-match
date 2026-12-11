@@ -128,3 +128,13 @@ for(const [query,id] of [["список дел","checklist"],["to-do list","chec
  assert.ok(toolbarMatchingVisibilityPatch([],query,false).hiddenToolbar.includes(id),query);
 }
 import {toolbarMatchingVisibilityPatch} from "../src/lib/editor-preferences";
+
+for(const [query,id] of [["цвет текста","formatting"],["text color","formatting"],["мәтін түсі","formatting"],["скрыть ответ","insert"],["callout","insert"],["кесте","insert"]] as const){
+ assert.ok(toolbarMatchingVisibilityPatch([],query,false).hiddenToolbar.includes(id),query);
+}
+import {editorSpellcheckLang} from "../src/lib/editor-preferences";
+assert.equal(editorSpellcheckLang("auto","kk_KZ"),"kk-KZ");
+assert.equal(editorSpellcheckLang("auto","en_US"),"en-US");
+assert.equal(editorSpellcheckLang("auto","ru_RU"),"ru-RU");
+assert.equal(editorSpellcheckLang("en","kk_KZ"),"en");
+assert.equal(editorSpellcheckLang("auto","bad__locale"),"ru");

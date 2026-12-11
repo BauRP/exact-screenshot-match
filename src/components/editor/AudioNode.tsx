@@ -278,6 +278,10 @@ function AudioNoteView({ node, deleteNode, editor }: NodeViewProps) {
         if(ctxRef.current?.state==="running")startVisualizer();
       }catch(error){
         if(playAttempt.current!==attempt||!ownsAudioPlayback(audio)||audioRef.current!==audio)return;
+        // A rejected play() promise may arrive before a media error or
+        // timeupdate. Keep the actual position available for Retry.
+        retryPosition.current=audioFailurePosition(retryPosition.current,src,audio,progress);
+        setProgress(retryPosition.current.position);
         releaseAudioPlayback(audio);setPlaying(false);stopVisualizer();
         console.error("Audio playback failed",error);setAudioError("Не удалось воспроизвести аудио");
       }

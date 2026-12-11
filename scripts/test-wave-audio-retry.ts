@@ -174,3 +174,5 @@ assert.deepEqual(audioFailurePosition({src:"old",position:30},"new",{currentTime
 assert.deepEqual(audioFailurePosition(null,"a",{currentTime:75,duration:60},58),{src:"a",position:60});
 assert.ok(audio.includes("audioFailurePosition(retryPosition.current,src,event.currentTarget,progress)"));
 assert.ok(audio.includes("if(end!==null){retryPosition.current=null;setProgress(end);}"));
+
+assert.ok(audio.includes("audioFailurePosition(retryPosition.current,src,audio,progress)"));

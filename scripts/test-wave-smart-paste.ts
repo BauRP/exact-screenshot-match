@@ -37,7 +37,7 @@ for(const input of [
  "rgba(1,2,3,.5)","rgba(1,2,3,0)","rgba(1,2,3,1.5)",
  "rgb(256, 0, 0)","rgb(-1, 0, 0)","rgb(0,0,999)",
  "transparent","currentColor","var(--secret)","url(javascript:alert(1))",
- "#abcd","red","rgb(10%,20%,30%)","", "rgb(0,0,0);background:url(x)"
+ "#abcd","unknown-color","rgb(10%,20%,30%)","", "rgb(0,0,0);background:url(x)"
 ])assert.equal(safeClipboardColor(input),"","Unsafe or lossy CSS must not survive: "+input);
 assert.ok(paste.includes("if(ink)out.style.color=ink"));
 assert.ok(paste.includes("if(highlight)out.style.backgroundColor=highlight"));
@@ -244,3 +244,10 @@ assert.equal(clipboardVisibleText({tagName:"P",hasAttribute:(name:string)=>name=
  assert.equal(clipboardDirection("auto","",null,clipboardVisibleText(imported)),"rtl");
  assert.deepEqual(removed,["ltr"]);
 }
+
+// Named colors and exact HSL imported from browsers use the same safe
+// color model as the editor; translucent and fractional colors stay rejected.
+for(const [input,expected] of [["red","#ff0000"],["navy","#000080"],["rebeccapurple","#663399"],["hsl(120 100% 50%)","#00ff00"],["hsl(240deg 100% 50% / 100%)","#0000ff"],["rgb(+255 0e0 0)","#ff0000"]])assert.equal(safeClipboardColor(input),expected,input);
+for(const input of ["hsl(0 100% 50% / .5)","hsl(0 100% 25%)","currentColor","__proto__","rgba(1,2,3)"," ".repeat(101)+"#fff"])assert.equal(safeClipboardColor(input),"",input);
+
+for(const style of [{display:"none"},{visibility:"hidden"},{visibility:"collapse"}])assert.equal(clipboardVisibleText({tagName:"P",style,hasAttribute:()=>false,textContent:"שלום"} as unknown as HTMLElement),"");

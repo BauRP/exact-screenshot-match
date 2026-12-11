@@ -451,3 +451,9 @@ import {history,undo} from "@tiptap/pm/history";
  assert.equal(setWaveTextDirection(mock,"rtl"),1);
  assert.equal(state.doc.lastChild!.attrs.textDirection,"rtl");
 }
+
+// Hidden auto-direction roots do not provide a visible strong letter.
+for(const style of [{display:"none"},{visibility:"hidden"},{visibility:"collapse"}]){
+ assert.equal(dirAttribute.parseHTML({getAttribute:()=>"auto",style,cloneNode:()=>{throw Error("Hidden root should not be read");}}),"ltr");
+}
+assert.equal(dirAttribute.parseHTML({getAttribute:()=>"auto",hasAttribute:(name:string)=>name==="hidden",cloneNode:()=>{throw Error("Hidden root should not be read");}}),"ltr");

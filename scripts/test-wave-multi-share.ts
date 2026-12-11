@@ -131,3 +131,13 @@ assert.ok(singleAudioShare.indexOf("control?.checkpoint()",singleAudioShare.inde
  "stageWaveAttachment(addedPdfIds,copyId,()=>pdf.saveNewPdfFile(copyId,bytes))"]){
   assert.ok(ui.includes(token),token);
  }
+
+// Preserve 3GPP recordings' media type and extension on separate sharing.
+{
+ const bytes=new Uint8Array([0,0,0,20,102,116,121,112,51,103,112,54]);
+ const original=new Blob([bytes],{type:"application/octet-stream"});
+ const prepared=await prepareWaveAudioShare(original);
+ assert.equal(prepared.extension,"3gp");assert.equal(prepared.blob.type,"audio/3gpp");
+ assert.deepEqual(new Uint8Array(await prepared.blob.arrayBuffer()),bytes);
+ assert.equal(original.type,"application/octet-stream");
+}

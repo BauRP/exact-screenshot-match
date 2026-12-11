@@ -4,6 +4,7 @@
 import {directionForText,removeIndependentCssDirection,explicitWaveDirection} from "./wave-text-direction";
 import {normalizedSafeNoteLink} from "./external-links";
 import {APP_FONTS} from "./app-fonts";
+import {opaquePaperHex} from "./note-caret-color";
 /** Only explicit RTL text needs a direction attribute. The editor retains
  * its existing defaults for Latin, Cyrillic, Kazakh, Japanese and Chinese. */
 export function clipboardRtlAttribute(value:string):string{
@@ -32,35 +33,16 @@ export function clipboardTreeWithinBudget(root:Pick<Node,"childNodes">):boolean{
  return true;
 }
 
-/** Convert browser-normalized CSS colors into portable opaque hex markup.
- * WebView exposes even a copied "#rrggbb" as "rgb(r, g, b)" through
- * element.style.color. Only opaque, valid RGB is allowed; no CSS variables,
- * named colors, transparent overlays or arbitrary pasted style expressions. */
+/** Preserve only exactly representable opaque colors. Use the same
+ * bounded static parser as the paper and picker; no variables, resource
+ * expressions, unknown names or translucent colors survive clipboard import. */
 export function safeClipboardColor(value:string):string{
+ if(typeof value!=="string"||value.length>100)return "";
+ // Keep the established legacy comma rgba syntax requirement.
  const input=value.trim().toLowerCase();
- if(/^#[0-9a-f]{6}$/.test(input))return input;
- // Explicit alpha is accepted only when fully opaque. Preserve the exact
- // color, never silently flatten translucency onto a different background.
- if(/^#[0-9a-f]{6}ff$/.test(input))return input.slice(0,7);
- if(/^#[0-9a-f]{3}f$/.test(input))return "#"+input.slice(1,4).split("").map(ch=>ch+ch).join("");
- if(/^#[0-9a-f]{3}$/.test(input))
-  return "#"+input.slice(1).split("").map(ch=>ch+ch).join("");
- // Exact percentage channels can be represented without changing their
- // colour. Reject fractional byte values instead of rounding them.
- const channel=String.raw`(\d{1,3}(?:\.\d{1,6})?%?)`;
- const alpha=String.raw`(1(?:\.0+)?|100(?:\.0+)?%)`;
- const ws=String.raw`[\x20\t\r\n\f]`;
- const legacy=new RegExp("^rgba?\\("+ws+"*"+channel+ws+"*,"+ws+"*"+channel+ws+"*,"+ws+"*"+channel+"(?:"+ws+"*,"+ws+"*"+alpha+")?"+ws+"*\\)$").exec(input);
- const modern=new RegExp("^rgba?\\("+ws+"*"+channel+ws+"+"+channel+ws+"+"+channel+"(?:"+ws+"*/"+ws+"*"+alpha+")?"+ws+"*\\)$").exec(input);
- const rgb=legacy??modern;
- if(!rgb||(!input.startsWith("rgb(")&&!rgb[4]&&legacy))return "";
- const channels=rgb.slice(1,4);
- if(legacy&&channels.some(v=>v.endsWith("%")!==channels[0].endsWith("%")))return "";
- const values=channels.map(v=>v.endsWith("%")?Number(v.slice(0,-1))*255/100:Number(v));
- if(values.some(v=>!Number.isFinite(v)||v<0||v>255||Math.abs(v-Math.round(v))>1e-9))return "";
- return "#"+values.map(v=>Math.round(v).toString(16).padStart(2,"0")).join("");
+ if(input.startsWith("rgba(")&&input.includes(",")&&input.split(",").length!==4)return "";
+ return opaquePaperHex(value)?.toLowerCase()??"";
 }
-
 
 /** Resolve only the standard dir values and explicit CSS direction. A
  * copied wrapper or list can carry direction inherited by its paragraphs. */
@@ -112,7 +94,8 @@ export function safeClipboardBold(value:string):boolean{
 /** Match the content actually retained by the sanitizer. Removed scripts,
  * styles and other forbidden elements must not determine dir=auto. */
 export function clipboardVisibleText(element:HTMLElement):string{
- if(element.hasAttribute("data-wave-tape")||element.hasAttribute("hidden")||forbidden.has(element.tagName)||
+ const display=element.style?.display?.trim().toLowerCase(),visibility=element.style?.visibility?.trim().toLowerCase();
+ if(display==="none"||visibility==="hidden"||visibility==="collapse"||element.hasAttribute("data-wave-tape")||element.hasAttribute("hidden")||forbidden.has(element.tagName)||
     ["PICTURE","SOURCE","BDI"].includes(element.tagName)||
     (element.tagName==="DIV"&&element.hasAttribute("data-wave-page-break")))return "";
  // Exclude discarded media children and concealed sections from the

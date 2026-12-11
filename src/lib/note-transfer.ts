@@ -22,7 +22,12 @@ const safeAudioMime=(value:unknown):value is string=>typeof value==="string"&&va
  * no MIME metadata; recognise common audio headers instead of saving every
  * recording as an unknown application/octet-stream Blob. */
 export function transferAudioMime(bytes:Uint8Array,declared?:string):string{
- if(bytes.length>=12&&String.fromCharCode(...bytes.slice(4,8))==="ftyp")return "audio/mp4";
+ if(bytes.length>=12&&String.fromCharCode(...bytes.slice(4,8))==="ftyp"){
+  // 3GPP uses the same ISO media container signature as M4A, but
+  // its major brand identifies the correct extension for external apps.
+  const brand=String.fromCharCode(...bytes.slice(8,12));
+  return /^3gp[0-9a-z]$/i.test(brand)?"audio/3gpp":"audio/mp4";
+ }
  if(bytes.length>=4&&bytes[0]===0x1a&&bytes[1]===0x45&&bytes[2]===0xdf&&bytes[3]===0xa3)return "audio/webm";
  if(bytes.length>=4&&String.fromCharCode(...bytes.slice(0,4))==="OggS")return "audio/ogg";
  if(bytes.length>=12&&String.fromCharCode(...bytes.slice(0,4))==="RIFF"&&String.fromCharCode(...bytes.slice(8,12))==="WAVE")return "audio/wav";

@@ -174,7 +174,10 @@ export function editorSpellcheckLang(preference:SpellcheckLanguage,documentLang:
  if(preference!=="auto")return validSpellcheckLanguage(preference)==="auto"?"ru":preference;
  const lang=documentLang.trim();
  if(!lang||lang.length>80)return "ru";
- try{return Intl.getCanonicalLocales(lang)[0]??"ru";}catch{return "ru";}
+ // OS/app locale identifiers sometimes use underscores (kk_KZ). Only
+ // normalise a complete locale-shaped token, never arbitrary text.
+ const normalized=/^[A-Za-z]{2,8}(?:_[A-Za-z0-9]{1,8})+$/.test(lang)?lang.replace(/_/g,"-"):lang;
+ try{return Intl.getCanonicalLocales(normalized)[0]??"ru";}catch{return "ru";}
 }
 
 /** Only an exact layout match is a selected preset; customised layouts
@@ -202,12 +205,12 @@ export function toolbarToolMatches(tool:typeof TOOLBAR_TOOLS[number],query:strin
   outline:"содержание заголовки структура outline contents мазмұны тақырыптар",
   search:"найти поиск find search іздеу",
   checklist:"задача задачи список дел списка дел чеклист чек лист галочки todo to do task tasks checklist check list checkbox тапсырма тапсырмалар істер тізімі құсбелгі",
-  insert:"добавить вставка таблица цитата блок insert кірістіру дәйексөз",
+  insert:"добавить вставка таблица цитата блок информационный блок скрыть ответ tape callout insert table quote кірістіру дәйексөз кесте",
   pin:"закрепление булавка pin бекіту",
   paperMood:"фон цвет тема бумага background theme қағаз түсі",
   paperRule:"линейка в линейку клетка в клетку точки в точку разлиновка поля тетрадь dotted graph paper notebook margins grid lines ruling торкөз сызықтар жиек",
   direction:"rtl ltr арабский иврит персидский урду направление справа налево text direction arabic hebrew persian urdu العربية עברית فارسی اردو мәтін бағыты",
-  formatting:"шрифт размер стиль формат текст полужирный наклонный зачёркивание выравнивание надстрочный подстрочный bold italic underline strikethrough alignment font text formatting text style қаріп пішімдеу туралау",
+  formatting:"шрифт размер стиль формат текст полужирный наклонный зачёркивание выравнивание надстрочный подстрочный цвет текста выделение текста подсветка bold italic underline strikethrough alignment font text formatting text style text color highlight қаріп пішімдеу туралау мәтін түсі",
   pageActions:"новая страница страницы лист листы перенос разрыв разделение нумерация пагинация page break page actions new page pagination бет парақ жаңа бет",
  };
  const field=norm(tool.label+" "+tool.id+" "+aliases[tool.id]);
