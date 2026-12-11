@@ -307,3 +307,22 @@ assert.equal(opaquePaperHex("rgb(10.5 0 0)"),null);
 assert.equal(opaquePaperHex("rgba(0,0,0,.5)"),null);
 assert.equal(paperAppearance("solid","grid","rgb(+255 0e0 0)").backgroundImage,paperAppearance("solid","grid","#ff0000").backgroundImage);
 assert.equal(paperCaretColor("mist","grid","rgb(+255 0e0 0)","#fff"),paperCaretColor("mist","grid","#ff0000","#fff"));
+
+// Paint and contrast use the same default surface for unsupported paper.
+assert.equal(paperAppearance("solid","grid","invalid-color").backgroundImage,paperAppearance("solid","grid","#fff").backgroundImage);
+assert.equal(paperAppearance("solid","margin","invalid-color").backgroundImage,paperAppearance("solid","margin","#fff").backgroundImage);
+assert.equal(paperCaretColor("solid","grid","invalid-color","#fff"),"#000000");
+assert.equal(noteCaretColor(" ".repeat(101)+"#fff","#101218"),"#FFFFFF");
+assert.equal(opaquePaperHex(" ".repeat(101)+"#fff"),null);
+// Named basic colors imported from HTML get identical ruling, cursor and
+// HEX/HSV previews without changing the saved source or card storage format.
+for(const [name,hex] of [["red","#FF0000"],["NAVY","#000080"],["grey","#808080"],["aqua","#00FFFF"],["orange","#FFA500"],["rebeccapurple","#663399"]] as const){
+ assert.equal(validNotePaperColor(name),true);
+ assert.equal(opaquePaperHex(name),hex);
+ assert.equal(pickerDisplayHex(name),hex);
+ assert.deepEqual(hexToPickerHsv(name),hexToPickerHsv(hex));
+ assert.equal(noteCaretColor(name),noteCaretColor(hex));
+ assert.deepEqual(paperAppearance("solid","grid",name),paperAppearance("solid","grid",hex));
+ assert.equal(paperTextContrast("white","solid","margin",name,"#fff"),paperTextContrast("#fff","solid","margin",hex,"#fff"));
+}
+for(const invalid of ["currentColor","inherit","constructor","__proto__","url(red)"])assert.equal(validNotePaperColor(invalid),false);

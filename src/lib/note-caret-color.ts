@@ -26,14 +26,24 @@ function paperColorParts(value:string):string[]|undefined{
  const alpha=sections[1].trim();
  return alpha&&!/\s/.test(alpha)?[...channels,alpha]:undefined;
 }
+// Static CSS basic named colors: no browser lookup, computed CSS or resource
+// loading. Imported names and their hexadecimal forms share the same paint.
+const BASIC_PAPER_COLORS:Readonly<Record<string,string>>={
+ black:"#000000",silver:"#c0c0c0",gray:"#808080",grey:"#808080",white:"#ffffff",
+ maroon:"#800000",red:"#ff0000",purple:"#800080",fuchsia:"#ff00ff",magenta:"#ff00ff",
+ green:"#008000",lime:"#00ff00",olive:"#808000",yellow:"#ffff00",
+ navy:"#000080",blue:"#0000ff",teal:"#008080",aqua:"#00ffff",cyan:"#00ffff",
+ orange:"#ffa500",rebeccapurple:"#663399"
+};
 function parsePaperColor(value:string):RGBA|undefined{
+ // Limit direct rendering calls as well as the persistence validator.
+ if(typeof value!=="string"||value.length>100)return undefined;
  // CSS whitespace is ASCII only; NBSP and other Unicode spaces are not
  // valid separators in a CSS numeric color. Keep validation and painting aligned.
  if(/[^\S\t\n\f\r ]/u.test(value))return undefined;
- const input=value.trim().toLowerCase();
- if(input==="transparent")return [0,0,0,0];
- if(input==="white")return [255,255,255,1];
- if(input==="black")return [0,0,0,1];
+ const rawInput=value.trim().toLowerCase();
+ if(rawInput==="transparent")return [0,0,0,0];
+ const input=Object.prototype.hasOwnProperty.call(BASIC_PAPER_COLORS,rawInput)?BASIC_PAPER_COLORS[rawInput]:rawInput;
  const hex=/^#([\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/i.exec(input);
  if(hex){
   const h=hex[1],full=h.length<=4?h.split("").map(c=>c+c).join(""):h;

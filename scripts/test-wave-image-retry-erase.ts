@@ -73,7 +73,9 @@ assert.equal(imageWidthForDrag(720,100,110,"right",300),290);
 assert.equal(imageWidthForDrag(720,100,110,"left",300),720);
 assert.equal(imageWidthForDrag(720,100,100,"center",300),720);
 assert.equal(imageWidthForDrag(720,100,99,"center",300),720);
-assert.equal(imageWidthForDrag(720,100,90,"left",NaN),710);
+// An explicitly unavailable measurement cannot be treated as an unconstrained image.
+assert.equal(imageWidthForDrag(720,100,90,"left",NaN),720);
+assert.equal(imageWidthForDrag(720,100,90,"left"),710);
 assert.equal(imageWidthForDrag(720,100,-500,"left",300),120);
 assert.ok(image.includes("drag.align,drag.renderedWidth"));
 assert.ok(image.includes("parentElement?.getBoundingClientRect().width"));

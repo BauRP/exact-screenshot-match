@@ -52,8 +52,9 @@ function paperMoodLayers(mood:PaperMood):string[][]{
 }
 function paperRulePalette(mood:PaperMood,background:string,backdrop?:string){
  const groups=paperMoodLayers(mood);
- const dark=(groups.length?layeredPaperCaretColor(background,backdrop??"#FFFFFF",groups):
-  backdrop===undefined?noteCaretColor(background):noteCaretColor(background,backdrop))==="#FFFFFF";
+ const surface=backdrop??"#FFFFFF";
+ const dark=(groups.length?layeredPaperCaretColor(background,surface,groups):
+  noteCaretColor(background,surface))==="#FFFFFF";
  return {
   line:dark?"rgba(226,232,240,.26)":"rgba(66,84,112,.15)",
   dot:dark?"rgba(226,232,240,.34)":"rgba(66,84,112,.22)",

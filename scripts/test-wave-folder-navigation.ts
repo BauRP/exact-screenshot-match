@@ -328,3 +328,14 @@ assert.deepEqual(folderParentPickerRows(folders,"a","b","missing").map(row=>row.
  assert.deepEqual(folderNavigationRows(extra,new Set(),"Все / Работа // Проекты").map(row=>row.folder.id),["all"]);
  assert.ok(folderNavigationRows(extra,new Set(),"Проекты Работа").some(row=>row.folder.id==="reverse-leaf"));
 }
+
+// Relative breadcrumbs select ordered suffixes before ordinary word search.
+{
+ const extra:Folder[]=[...folders,{id:"reverse-parent",name:"Android"},{id:"reverse-child",name:"Проекты",parentId:"reverse-parent"},{id:"backup",name:"Android backup",parentId:"a"},{id:"nonadjacent",name:"Android",parentId:"d"}];
+ const collapsed=new Set(["work","a","reverse-parent"]);
+ assert.deepEqual(folderNavigationRows(extra,collapsed,"Проекты / Android").map(r=>r.folder.id),["all","work","a","b"]);
+ const partial=folderNavigationRows(extra,collapsed,"Проекты / And").map(r=>r.folder.id);
+ assert.deepEqual(partial,["all","work","a","b","backup"]);
+ assert.ok(folderNavigationRows(extra,collapsed,"Android Проекты").some(r=>r.folder.id==="reverse-child"));
+ assert.deepEqual([...collapsed],["work","a","reverse-parent"]);
+}

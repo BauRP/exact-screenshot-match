@@ -84,6 +84,21 @@ export function folderNavigationRows(
   const exact=rawPathParts.length>1&&segments.length>0&&segments.every(Boolean)?new Set(entries.filter(({folder,ancestors})=>
    folder.id!=="all"&&ancestors.length===segments.length&&ancestors.every((ancestor,index)=>normalizeFolderTerm(ancestor.name)===segments[index])
   ).map(({folder})=>folder.id)):new Set<string>();
+  // A relative breadcrumb copied from a nested branch can omit the root
+  // and its upper folders. Prefer ordered contiguous suffixes, first exact
+  // and then with a partial final name. Plain word search remains fuzzy.
+  const relativeExact=new Set<string>(),relativePrefix=new Set<string>();
+  if(!explicitRoot&&rawPathParts.length>1&&segments.length>=2&&segments.every(Boolean)){
+   for(const {folder,ancestors} of entries){
+    if(folder.id==="all"||ancestors.length<segments.length)continue;
+    const tail=ancestors.slice(-segments.length).map(ancestor=>normalizeFolderTerm(ancestor.name));
+    if(!tail.slice(0,-1).every((name,index)=>name===segments[index]))continue;
+    const last=tail[tail.length-1],term=segments[segments.length-1];
+    if(last===term)relativeExact.add(folder.id);
+    if(last.startsWith(term))relativePrefix.add(folder.id);
+   }
+  }
+  const relativeMatches=relativeExact.size?relativeExact:relativePrefix;
   for(const {folder,ancestors,path} of entries){
    const searchablePath=normalizeFolderTerm(path);
    // An explicit root breadcrumb is an anchored path, not an unordered
@@ -94,7 +109,7 @@ export function folderNavigationRows(
      const name=normalizeFolderTerm(ancestor.name);
      return index===segments.length-1?name.startsWith(segments[index]):name===segments[index];
     });
-   if(exact.size?!exact.has(folder.id):explicitRoot?!anchored:(queryTooLong||!terms.length||!terms.every(term=>searchablePath.includes(term))))continue;
+   if(exact.size?!exact.has(folder.id):explicitRoot?!anchored:relativeMatches.size?!relativeMatches.has(folder.id):(queryTooLong||!terms.length||!terms.every(term=>searchablePath.includes(term))))continue;
    show.add(folder.id);
    for(const ancestor of ancestors)show.add(ancestor.id);
   }
