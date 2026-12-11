@@ -32,6 +32,17 @@ export function normalizedCardColor(raw:string):string|null{
  return /^[0-9A-F]{6}$/.test(value)?"#"+value:null;
 }
 
+/** The same short/full HEX color must initialize the same custom picker. */
+export function hexToPickerHsv(hex:string):[number,number,number]{
+ const normalized=normalizedCardColor(hex);
+ const n=normalized?parseInt(normalized.slice(1),16):0xffffff;
+ const r=((n>>16)&255)/255,g=((n>>8)&255)/255,b=(n&255)/255;
+ const max=Math.max(r,g,b),d=max-Math.min(r,g,b);
+ let h=0;
+ if(d)h=max===r?((g-b)/d)%6:max===g?(b-r)/d+2:(r-g)/d+4;
+ return [(h*60+360)%360,max?d/max:0,max];
+}
+
 /** Empty string means the standard color; null means a mixed or invalid selection. */
 export function commonCardColor(notes:readonly {cardColor?:string}[]):string|null{
  if(!notes.length)return null;

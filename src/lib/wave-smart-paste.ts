@@ -118,8 +118,8 @@ export function clipboardVisibleText(element:HTMLElement):string{
  // Exclude discarded media children and concealed sections from the
  // first visible letter, without altering their original DOM or contents.
  // A folded root still resolves its OWN text direction for reopening.
- const removed=Array.from(forbidden).join(",")+",DIV[data-wave-page-break],PICTURE,SOURCE,SECTION[data-wave-fold][data-collapsed='true'],[hidden],BDI,[dir]";
- if(!element.querySelector("[data-wave-tape],"+removed+",[style]"))return element.textContent||"";
+ const removed=Array.from(forbidden).join(",")+",DIV[data-wave-page-break],PICTURE,SOURCE,SECTION[data-wave-fold][data-collapsed='true'],[hidden],BDI";
+ if(!element.querySelector("[data-wave-tape],"+removed+",[dir],[style]"))return element.textContent||"";
  const copy=element.cloneNode(true) as HTMLElement;
  copy.querySelectorAll("[data-wave-tape]").forEach(node=>node.remove());
  copy.querySelectorAll(removed).forEach(node=>node.remove());

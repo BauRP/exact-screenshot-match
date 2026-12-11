@@ -171,11 +171,15 @@ assert.deepEqual(slashCommandAtCaret("/page-break"),{query:"page-break",length:1
   assert.deepEqual(slashCommandAtCaret("/"+query),{query,length:query.length+1});
  }
 
-// The same raw Unicode limit applies to detection and matching, even if
-// compatibility normalization expands ligatures or collapses whitespace.
+// The raw limit applies to detection and matching; matching additionally
+// rejects terms that expand past 40 normalized code points.
 const ligatureQuery="ﬃ".repeat(20);
 assert.deepEqual(slashCommandAtCaret("/"+ligatureQuery),{query:ligatureQuery,length:21});
-assert.deepEqual(matchingSlashCommands([{id:"ligature",label:"ffi".repeat(20)}],ligatureQuery).map(x=>x.id),["ligature"]);
+assert.deepEqual(matchingSlashCommands([{id:"ligature",label:"ffi".repeat(20)}],ligatureQuery).map(x=>x.id),[]);
+for(const [raw,expected] of [["ﬃ".repeat(13)+"a",["ligature"]],["ﬃ".repeat(13)+"ab",[]],["ﬃ".repeat(14),[]]] as const){
+ assert.deepEqual(slashCommandAtCaret("/"+raw),{query:raw,length:raw.length+1});
+ assert.deepEqual(matchingSlashCommands([{id:"ligature",label:raw.normalize("NFKC")}],raw).map(x=>x.id),expected);
+}
 assert.equal(slashCommandAtCaret("/"+" ".repeat(41)),null);
 assert.deepEqual(matchingSlashCommands(list," ".repeat(41)),[]);
 

@@ -195,7 +195,7 @@ assert.ok(paste.includes('["UL","OL","LI","TABLE","THEAD","TBODY","TFOOT","TR","
  let removed=false;
  const imported={tagName:"DIV",hasAttribute:()=>false,textContent:"English שלום",
   querySelector:()=>({}),
-  cloneNode:()=>({querySelectorAll:(selector:string)=>selector.includes("[hidden]")&&selector.includes("BDI")&&selector.includes("[dir]")?[{remove:()=>{removed=true;}}]:[],
+  cloneNode:()=>({querySelectorAll:(selector:string)=>selector.includes("[hidden]")&&selector.includes("BDI")?[{remove:()=>{removed=true;}}]:[],
    get textContent(){return removed?"שלום":"English שלום";}})
  } as unknown as HTMLElement;
  assert.equal(clipboardDirection("auto","",null,clipboardVisibleText(imported)),"rtl");
@@ -230,3 +230,17 @@ assert.equal(clipboardVisibleText({tagName:"P",hasAttribute:(name:string)=>name=
   })} as unknown as HTMLElement;
   assert.equal(clipboardDirection("auto","",null,clipboardVisibleText(imported)),"rtl");
  }
+
+// Invalid dir attributes must not suppress the first visible letter.
+{
+ const removed:string[]=[];
+ const imported={tagName:"P",hasAttribute:()=>false,querySelector:()=>true,cloneNode:()=>({
+  querySelectorAll:(selector:string)=>selector==="[dir]"?[
+   {getAttribute:()=>"unknown",style:{},remove(){removed.push("invalid");}},
+   {getAttribute:()=>"ltr",style:{},remove(){removed.push("ltr");}}
+  ]:[],
+  get textContent(){return removed.includes("invalid")?"English":"שלום English";}
+ })} as unknown as HTMLElement;
+ assert.equal(clipboardDirection("auto","",null,clipboardVisibleText(imported)),"rtl");
+ assert.deepEqual(removed,["ltr"]);
+}

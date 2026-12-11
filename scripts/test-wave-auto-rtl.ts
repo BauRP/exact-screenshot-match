@@ -385,7 +385,7 @@ import {history,undo} from "@tiptap/pm/history";
  {
   let remaining="שלום English";
   const removed={remove(){remaining="English";}};
-  const value=dirAttribute.parseHTML({getAttribute:()=> "auto",cloneNode:()=>({querySelectorAll:(selector:string)=>selector.includes("[hidden]")&&selector.includes("bdi")&&selector.includes("[dir]")?[removed]:[],get textContent(){return remaining;}})});
+  const value=dirAttribute.parseHTML({getAttribute:()=> "auto",cloneNode:()=>({querySelectorAll:(selector:string)=>selector.includes("[hidden]")&&selector.includes("bdi")?[removed]:[],get textContent(){return remaining;}})});
   assert.equal(value,"ltr");
  }
 
@@ -424,3 +424,30 @@ import {history,undo} from "@tiptap/pm/history";
    get textContent(){return text;}
   })}),"rtl");
  }
+
+// Invalid dir inherits direction; valid explicit direction still isolates a run.
+{
+ const removed:string[]=[];
+ const children=[
+  {getAttribute:()=>"invalid",style:{},remove(){removed.push("invalid");}},
+  {getAttribute:()=>"RTL",style:{},remove(){removed.push("rtl");}},
+  {getAttribute:()=>"auto",style:{},remove(){removed.push("auto");}},
+ ];
+ const value=dirAttribute.parseHTML({getAttribute:()=>"auto",cloneNode:()=>({
+  querySelectorAll:(selector:string)=>selector==="[dir]"?children:[],
+  get textContent(){return removed.includes("invalid")?"English":"שלום English";}
+ })});
+ assert.equal(value,"rtl");assert.deepEqual(removed,["rtl","auto"]);
+}
+{
+ const first=make("paragraph","English"),tail=schema.nodes.paragraph.create({textDirection:"ltr"});
+ const original=schema.nodes.doc.create(null,[first,tail]);
+ state=EditorState.create({schema,doc:original,selection:TextSelection.create(original,1,first.nodeSize+1),plugins:[history()]});
+ assert.equal(setWaveTextDirection(mock,"rtl"),1);
+ assert.equal(state.doc.lastChild!.attrs.textDirection,"ltr");
+ assert.ok(undo(state,tr=>{state=state.apply(tr);}));
+ assert.ok(state.doc.eq(original));
+ state=state.apply(state.tr.setSelection(TextSelection.create(state.doc,first.nodeSize+1)));
+ assert.equal(setWaveTextDirection(mock,"rtl"),1);
+ assert.equal(state.doc.lastChild!.attrs.textDirection,"rtl");
+}

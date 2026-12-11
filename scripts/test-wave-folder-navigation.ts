@@ -319,3 +319,12 @@ assert.deepEqual(folderParentPickerRows(folders,"a","b","missing").map(row=>row.
   assert.deepEqual(folderNavigationRows(long,new Set(),name+"missing").map(row=>row.folder.id),["all"]);
   assert.deepEqual(folderNavigationRows(long,new Set(),"Все / Работа / "+name+" / leaf").map(row=>row.folder.id),["all","work","long-parent","long-child"]);
  }
+
+// An explicit root path must not fall back to an unrelated branch with the same words.
+{
+ const extra:Folder[]=[...folders,{id:"reverse-root",name:"Проекты"},{id:"reverse-leaf",name:"Работа",parentId:"reverse-root"}];
+ assert.deepEqual(folderNavigationRows(extra,new Set(["work"]),"Все / Работа / Про").map(row=>row.folder.id),["all","work","a"]);
+ assert.deepEqual(folderNavigationRows(extra,new Set(),"Все / Проекты / Android").map(row=>row.folder.id),["all"]);
+ assert.deepEqual(folderNavigationRows(extra,new Set(),"Все / Работа // Проекты").map(row=>row.folder.id),["all"]);
+ assert.ok(folderNavigationRows(extra,new Set(),"Проекты Работа").some(row=>row.folder.id==="reverse-leaf"));
+}

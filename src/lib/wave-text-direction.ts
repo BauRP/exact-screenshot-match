@@ -23,7 +23,7 @@ export const WaveTextDirection=Extension.create({
      if(dir==="auto"){
       const visible=element.cloneNode(true) as HTMLElement;
       // Hidden sections and non-document nodes do not supply visible letters.
-      visible.querySelectorAll("[data-wave-tape],section[data-wave-fold][data-collapsed='true'],[hidden],bdi,[dir],script,style,template,noscript").forEach(node=>node.remove());
+      visible.querySelectorAll("[data-wave-tape],section[data-wave-fold][data-collapsed='true'],[hidden],bdi,script,style,template,noscript").forEach(node=>node.remove());
       removeIndependentCssDirection(visible);
       return directionForText(visible.textContent??"");
      }
@@ -47,6 +47,10 @@ export function explicitWaveDirection(attribute:string|null|undefined,css:string
  * automatic direction, just like a run with a dir attribute. The caller
  * passes a detached clone, never the saved or visible document. */
 export function removeIndependentCssDirection(root:HTMLElement):void{
+ // An invalid dir attribute is inherited, not a separately directed run.
+ root.querySelectorAll<HTMLElement>("[dir]").forEach(node=>{
+  if(explicitWaveDirection(node.getAttribute("dir"),node.style?.direction))node.remove();
+ });
  root.querySelectorAll<HTMLElement>("[style]").forEach(node=>{
   const dir=node.style?.direction?.trim().toLowerCase();
   const display=node.style?.display?.trim().toLowerCase();
@@ -164,9 +168,9 @@ export function setWaveTextDirection(editor:Editor,mode:WaveDirectionMode,scope:
   // A text or node selection changes only intersecting blocks. This still
   // handles selected paragraphs nested inside folded sections.
   doc.nodesBetween(from,to,(node,pos)=>{
-   // A range ending at the first caret position of the next nonempty
-   // paragraph selects the preceding content, not that paragraph.
-   if(node.isTextblock&&pos<to&&pos+node.nodeSize>from&&!(node.content.size>0&&pos+1===to))inspect(node,pos);
+   // A range ending at the first caret position of the next paragraph
+   // selects the preceding content, even when the next paragraph is empty.
+   if(node.isTextblock&&pos<to&&pos+node.nodeSize>from&&pos+1!==to)inspect(node,pos);
   });
  }
  if(!changes.length)return 0;

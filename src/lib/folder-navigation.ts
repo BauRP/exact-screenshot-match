@@ -86,7 +86,15 @@ export function folderNavigationRows(
   ).map(({folder})=>folder.id)):new Set<string>();
   for(const {folder,ancestors,path} of entries){
    const searchablePath=normalizeFolderTerm(path);
-   if(exact.size?!exact.has(folder.id):(queryTooLong||!terms.length||!terms.every(term=>searchablePath.includes(term))))continue;
+   // An explicit root breadcrumb is an anchored path, not an unordered
+   // word search. Allow a partial final folder name while typing, but never
+   // fall back to a different hierarchy if a complete path does not exist.
+   const anchored=explicitRoot&&segments.length>0&&segments.every(Boolean)&&
+    ancestors.length===segments.length&&ancestors.every((ancestor,index)=>{
+     const name=normalizeFolderTerm(ancestor.name);
+     return index===segments.length-1?name.startsWith(segments[index]):name===segments[index];
+    });
+   if(exact.size?!exact.has(folder.id):explicitRoot?!anchored:(queryTooLong||!terms.length||!terms.every(term=>searchablePath.includes(term))))continue;
    show.add(folder.id);
    for(const ancestor of ancestors)show.add(ancestor.id);
   }

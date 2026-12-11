@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {editedPickerHex,colorPickerPoint,colorPickerKeyboard} from "@/lib/note-appearance";
+import {editedPickerHex,colorPickerPoint,colorPickerKeyboard,hexToPickerHsv,normalizedCardColor} from "@/lib/note-appearance";
 import type React from "react";
 
 /** Curated tonal palette: neutrals, then muted → vivid tones per hue. */
@@ -53,7 +53,7 @@ export function ColorGrid({
       </div>
       <div className="grid grid-cols-6 gap-1.5">
         {colors.map((c) => {
-          const selected = value.toLowerCase() === c.toLowerCase();
+          const selected = (normalizedCardColor(value)??value.toUpperCase()) === (normalizedCardColor(c)??c.toUpperCase());
           return (
             <button
               key={c}
@@ -99,16 +99,6 @@ export function ColorGrid({
   );
 }
 
-function hexToHsv(hex: string): [number, number, number] {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
-  const n = m ? parseInt(m[1], 16) : 0xffffff;
-  const r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
-  const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
-  let h = 0;
-  if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  return [(h * 60 + 360) % 360, max ? d / max : 0, max];
-}
-
 function hsvToHex(h: number, s: number, v: number) {
   const f = (k: number) => {
     const x = (k + h / 60) % 6;
@@ -119,9 +109,9 @@ function hsvToHex(h: number, s: number, v: number) {
 
 /** In-app dark color picker (saturation/brightness area + hue strip); replaces the OS dialog. */
 function HsvPicker({ value, onChange }: { value: string; onChange: (c: string) => void }) {
-  const [hsv, setHsv] = useState(() => hexToHsv(value));
+  const [hsv, setHsv] = useState(() => hexToPickerHsv(value));
   useEffect(() => {
-    if (hsvToHex(...hsv) !== value.toUpperCase()) setHsv(hexToHsv(value));
+    if (hsvToHex(...hsv) !== (normalizedCardColor(value)??value.toUpperCase())) setHsv(hexToPickerHsv(value));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
   const gesture=useRef<{id:number;kind:"sv"|"hue"}|null>(null);

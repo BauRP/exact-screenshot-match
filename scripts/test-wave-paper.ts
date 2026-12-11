@@ -284,3 +284,12 @@ assert.equal((e.match(/Низкий контраст текста/g)??[]).length
   assert.equal(layeredPaperCaretColor("#777","#fff",sample),original);
   assert.equal(layeredPaperInkContrast("#000","#fff","#fff",[]),21);
  }
+
+// Short HEX paper/card colors initialize the same HSV controls as full HEX.
+import {hexToPickerHsv} from "../src/lib/note-appearance";
+for(const [short,full] of [["#abc","#AABBCC"],["#123","#112233"],["#f00","#FF0000"],["#000","#000000"]])
+ assert.deepEqual(hexToPickerHsv(short),hexToPickerHsv(full));
+assert.deepEqual(hexToPickerHsv("#f00"),[0,1,1]);
+assert.deepEqual(hexToPickerHsv("#000"),[0,0,0]);
+assert.ok(colorGrid.includes("hexToPickerHsv(value)"));
+assert.ok(colorGrid.includes("normalizedCardColor(value)??value.toUpperCase()"));

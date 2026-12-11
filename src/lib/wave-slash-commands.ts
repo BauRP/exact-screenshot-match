@@ -48,8 +48,8 @@ const normalizeTerm=(value:string)=>value.normalize("NFKC").toLowerCase().replac
 export function matchingSlashCommands<T extends SlashCommand>(
  commands:readonly T[], query:string
 ):T[]{
- // The detector limits the original typed code points. NFKC can expand
- // ligatures or collapse spaces; neither should change that input limit.
+ // Detection limits the original typed code points; matching also bounds
+ // the normalized term because NFKC can expand compatibility characters.
  if(Array.from(query).length>40)return [];
  const phrase=normalizeTerm(query.trim()).replace(/[\u0660-\u0669\u06F0-\u06F9]/gu,digit=>String(digit.charCodeAt(0)%16));
  if(Array.from(phrase).length>40)return [];
