@@ -326,3 +326,14 @@ for(const [name,hex] of [["red","#FF0000"],["NAVY","#000080"],["grey","#808080"]
  assert.equal(paperTextContrast("white","solid","margin",name,"#fff"),paperTextContrast("#fff","solid","margin",hex,"#fff"));
 }
 for(const invalid of ["currentColor","inherit","constructor","__proto__","url(red)"])assert.equal(validNotePaperColor(invalid),false);
+
+// Mixed-channel gradients can be darker between fixed quarter samples.
+{
+ const sample=layeredPaperInkContrast("#000","#ff0000","#fff",[["#0000ff"]])!;
+ const lum=(rgb:number[])=>rgb.map(x=>{const v=x/255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}).reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0);
+ const fixed=Math.min(...[0,.25,.5,.75,1].map(t=>(lum([255*(1-t),0,255*t])+.05)/.05));
+ const dense=Math.min(...Array.from({length:1001},(_,i)=>(lum([255*(1-i/1000),0,255*i/1000])+.05)/.05));
+ assert.ok(sample<fixed);
+ assert.ok(Math.abs(sample-dense)<.00001);
+ assert.equal(layeredPaperInkContrast("#000","#ff0000","#fff",[["#0000ff"]]),sample);
+}

@@ -148,6 +148,21 @@ export function opaquePaperPreview(bg:string,backdrop:string):string{
 // content or an unbounded history of colors in this cache.
 const paperSampleCache=new Map<string,number[][]>();
 const MAX_PAPER_SAMPLE_CACHE=32;
+/** Mixed RGB gradients can have a luminance minimum between the fixed
+ * samples. Find it on the segment, but skip monotone channel changes.
+ * Bounded iterations run only on cache misses of the existing paint model. */
+function darkestPaperSegment(left:readonly number[],right:readonly number[]):number[]|null{
+ const delta=right.map((value,index)=>value-left[index]);
+ if(!delta.some(value=>value>0)||!delta.some(value=>value<0))return null;
+ const at=(t:number)=>left.map((value,index)=>value+delta[index]*t);
+ let lo=0,hi=1;
+ for(let i=0;i<20;i++){
+  const a=lo+(hi-lo)/3,b=hi-(hi-lo)/3;
+  if(relativeLuminance(at(a))<=relativeLuminance(at(b)))hi=b;else lo=a;
+ }
+ const sample=at((lo+hi)/2);
+ return relativeLuminance(sample)<Math.min(relativeLuminance(left),relativeLuminance(right))?sample:null;
+}
 function paperLayerSamples(bg:string,backdrop:string,groups:readonly (readonly string[])[]):number[][]{
  const cacheable=bg.length<=100&&backdrop.length<=100&&groups.length<=3&&groups.every(group=>group.length<=2&&group.every(color=>color.length<=100));
  const key=cacheable?JSON.stringify([bg,backdrop,groups]):null;
@@ -169,6 +184,8 @@ function paperLayerSamples(bg:string,backdrop:string,groups:readonly (readonly s
    for(let i=0;i<stops.length;i++)for(let j=i+1;j<stops.length;j++){
     const left=stops[i],right=stops[j];
     for(const t of [.25,.5,.75])result.push(left.map((v,k)=>v+(right[k]-v)*t));
+    const darkest=darkestPaperSegment(left,right);
+    if(darkest)result.push(darkest);
    }
    return result;
   });

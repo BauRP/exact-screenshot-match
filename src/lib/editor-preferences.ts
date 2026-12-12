@@ -176,7 +176,7 @@ export function editorSpellcheckLang(preference:SpellcheckLanguage,documentLang:
  if(!lang||lang.length>80)return "ru";
  // OS/app locale identifiers sometimes use underscores (kk_KZ). Only
  // normalise a complete locale-shaped token, never arbitrary text.
- const normalized=/^[A-Za-z]{2,8}(?:_[A-Za-z0-9]{1,8})+$/.test(lang)?lang.replace(/_/g,"-"):lang;
+ const normalized=/^[A-Za-z]{2,8}(?:[-_][A-Za-z0-9]{1,8})+$/.test(lang)?lang.replace(/_/g,"-"):lang;
  try{return Intl.getCanonicalLocales(normalized)[0]??"ru";}catch{return "ru";}
 }
 
@@ -198,19 +198,19 @@ export function toolbarToolMatches(tool:typeof TOOLBAR_TOOLS[number],query:strin
  if(Array.from(normalized).length>80||(!normalized&&query.trim()))return false;
  const words=normalized.split(/\s+/).filter(Boolean);
  const aliases:Record<EditorTool,string>={
-  audio:"звук запись диктофон аудио voice sound recording дыбыс дыбыс жазу микрофон",
+  audio:"звук запись диктофон аудио voice sound recording microphone voice recorder дыбыс дыбыс жазу микрофон",
   drawing:"рисунок кисть карандаш эскиз sketch draw сурет сурет салу қалам",
   camera:"фото снимок фотография camera photograph фотосурет түсіру",
   gallery:"изображение картинка фотографии альбом image gallery суреттер галереясы",
   outline:"содержание заголовки структура outline contents мазмұны тақырыптар",
   search:"найти поиск find search іздеу",
   checklist:"задача задачи список дел списка дел чеклист чек лист галочки todo to do task tasks checklist check list checkbox тапсырма тапсырмалар істер тізімі құсбелгі",
-  insert:"добавить вставка таблица цитата блок информационный блок скрыть ответ tape callout insert table quote кірістіру дәйексөз кесте",
+  insert:"добавить вставка таблица цитата блок информационный блок скрыть ответ tape callout insert table quote collapsible section nested section fold кірістіру дәйексөз кесте",
   pin:"закрепление булавка pin бекіту",
-  paperMood:"фон цвет тема бумага background theme қағаз түсі",
-  paperRule:"линейка в линейку клетка в клетку точки в точку разлиновка поля тетрадь dotted graph paper notebook margins grid lines ruling торкөз сызықтар жиек",
+  paperMood:"фон цвет тема бумага background theme paper mood page background қағаз түсі",
+  paperRule:"линейка в линейку клетка в клетку точки в точку разлиновка поля тетрадь dotted graph paper notebook margins grid lines ruling ruled paper squared paper торкөз сызықтар жиек",
   direction:"rtl ltr арабский иврит персидский урду направление справа налево text direction arabic hebrew persian urdu العربية עברית فارسی اردو мәтін бағыты",
-  formatting:"шрифт размер стиль формат текст полужирный наклонный зачёркивание выравнивание надстрочный подстрочный цвет текста выделение текста подсветка bold italic underline strikethrough alignment font text formatting text style text color highlight қаріп пішімдеу туралау мәтін түсі",
+  formatting:"шрифт размер стиль формат текст полужирный наклонный зачёркивание выравнивание надстрочный подстрочный цвет текста выделение текста подсветка bold italic underline strikethrough alignment font font family font size text formatting text style text color highlight қаріп пішімдеу туралау мәтін түсі",
   pageActions:"новая страница страницы лист листы перенос разрыв разделение нумерация пагинация page break page actions new page pagination бет парақ жаңа бет",
  };
  const field=norm(tool.label+" "+tool.id+" "+aliases[tool.id]);

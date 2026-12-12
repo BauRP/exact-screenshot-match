@@ -138,3 +138,8 @@ assert.equal(editorSpellcheckLang("auto","en_US"),"en-US");
 assert.equal(editorSpellcheckLang("auto","ru_RU"),"ru-RU");
 assert.equal(editorSpellcheckLang("en","kk_KZ"),"en");
 assert.equal(editorSpellcheckLang("auto","bad__locale"),"ru");
+
+// Mixed OS/app locale separators retain the complete valid language tag.
+for(const [locale,canonical] of [["kk_Latn-KZ","kk-Latn-KZ"],["sr-Latn_RS","sr-Latn-RS"],["en_US-u-nu-latn","en-US-u-nu-latn"]])assert.equal(editorSpellcheckLang("auto",locale),canonical);
+assert.equal(editorSpellcheckLang("auto","kk_-KZ"),"ru");
+assert.equal(editorSpellcheckLang("ru","kk_Latn-KZ"),"ru");

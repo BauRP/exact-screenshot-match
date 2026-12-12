@@ -74,3 +74,9 @@ assert.deepEqual(toolbarMatchingVisibilityPatch(["audio"],"—",false),{hiddenTo
 assert.deepEqual(toolbarMatchingVisibilityPatch(["audio"],"диктофон"+" ".repeat(90)+"missing",false),{hiddenToolbar:["audio"]});
 assert.ok(TOOLBAR_TOOLS.some(tool=>tool.id==="paperRule"&&toolbarToolMatches(tool,"notebook margins")));
 assert.ok(TOOLBAR_TOOLS.some(tool=>tool.id==="formatting"&&toolbarToolMatches(tool,"выравнивание")));
+
+// Search the existing controls by ordinary English terminology.
+for(const [query,id] of [["microphone","audio"],["voice recorder","audio"],["collapsible section","insert"],["font family","formatting"],["font size","formatting"],["page background","paperMood"],["squared paper","paperRule"]]){
+ assert.deepEqual(TOOLBAR_TOOLS.filter(tool=>toolbarToolMatches(tool,query)).map(tool=>tool.id),[id],query);
+ assert.ok(toolbarMatchingVisibilityPatch([],query,false).hiddenToolbar.includes(id),query);
+}
