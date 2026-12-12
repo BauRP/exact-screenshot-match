@@ -351,3 +351,27 @@ import {setSelectedTasksDone,setSelectedChecklistShape,toggleSelectedChecklistIt
   assert.equal(continueSelectedListItem(fake),true);assert.equal(edits,1);assert.equal(local.doc.textContent,"A😀B");
  }
 }
+
+// Structural list commands must reject an invalid endpoint before carrying
+// it into a replacement or using its typing marks. Valid text is preserved.
+import {continueSelectedOrdinaryListRows,continueSelectedChecklistRows} from "../src/lib/wave-checklist-actions";
+{
+ const para=paragraph("A😀B"),task=schema.nodes.waveChecklistItem.create(null,schema.text("A😀B"));
+ const list=schema.nodes.bulletList.create(null,[schema.nodes.listItem.create(null,para),schema.nodes.listItem.create(null,paragraph("next"))]);
+ const cases=[
+  {node:para,at:3,run:(e:any)=>convertSelectedChecklistBlocks(e,"tasks")},
+  {node:task,at:3,run:(e:any)=>convertSelectedTasksToList(e,"bulletList")},
+  {node:task,at:3,run:(e:any)=>continueSelectedChecklistRows(e)},
+  {node:list,at:5,run:(e:any)=>convertSelectedListItemsToTasks(e)},
+  {node:list,at:5,run:(e:any)=>continueSelectedOrdinaryListRows(e)},
+ ];
+ for(const {node,at,run} of cases){
+  const doc=schema.nodes.doc.create(null,[node]);
+  let local=EditorState.create({schema,doc,selection:TextSelection.create(doc,at,at+1)});
+  let writes=0;
+  const fake={isEditable:true,isDestroyed:false,get state(){return local;},view:{composing:false,dispatch(tr:any){writes++;local=local.apply(tr);}}} as any;
+  assert.equal(run(fake),0);assert.equal(writes,0);assert.equal(local.doc,doc);
+  local=local.apply(local.tr.setSelection(TextSelection.create(doc,at+1,at)));
+  assert.equal(run(fake),0);assert.equal(writes,0);assert.equal(local.doc.textContent,doc.textContent);
+ }
+}

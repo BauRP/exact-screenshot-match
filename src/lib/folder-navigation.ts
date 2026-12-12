@@ -42,6 +42,9 @@ export function folderNavigationRows(
  while(pathParts.length&&!pathParts[pathParts.length-1])pathParts.pop();
  const explicitRoot=rawPathParts.length>1&&pathParts[0]===normalizeFolderTerm(rootName);
  const segments=explicitRoot?pathParts.slice(1):pathParts;
+ // Interior empty segments cannot describe an ordered folder path.
+ // Do not reinterpret a malformed breadcrumb as unordered keywords.
+ const malformedPath=rawPathParts.length>1&&segments.some(part=>!part);
  const relativeQuery=explicitRoot?folderNavigationQuery(segments.join(" ")):query;
  const fullRelativeQuery=explicitRoot?normalizeFolderTerm(segments.join(" ")):normalizeFolderTerm(search);
  const queryTooLong=Array.from(fullRelativeQuery).length>120;
@@ -109,7 +112,7 @@ export function folderNavigationRows(
      const name=normalizeFolderTerm(ancestor.name);
      return index===segments.length-1?name.startsWith(segments[index]):name===segments[index];
     });
-   if(exact.size?!exact.has(folder.id):explicitRoot?!anchored:relativeMatches.size?!relativeMatches.has(folder.id):(queryTooLong||!terms.length||!terms.every(term=>searchablePath.includes(term))))continue;
+   if(malformedPath||(exact.size?!exact.has(folder.id):explicitRoot?!anchored:relativeMatches.size?!relativeMatches.has(folder.id):(queryTooLong||!terms.length||!terms.every(term=>searchablePath.includes(term)))))continue;
    show.add(folder.id);
    for(const ancestor of ancestors)show.add(ancestor.id);
   }

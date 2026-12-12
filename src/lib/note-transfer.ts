@@ -380,7 +380,7 @@ export function filterWaveBundleEntries(entries:readonly WaveBundleEntry[],notes
  const normalized=normalizeSearchText(query);
  // Never truncate a long query into a broader visible selection. This
  // filter also controls bulk archive operations, not just search display.
- if(Array.from(normalized).length>100)return [];
+ if(Array.from(normalized).length>100||(!normalized&&query.trim()))return [];
  const words=normalized.split(/\s+/).filter(Boolean);
  const lineageCounts=new Map<string,number>(),localCounts=new Map<string,number>();
  const lineageKey=(entry:WaveBundleEntry)=>entry.kind+":"+entry.originId;

@@ -248,3 +248,8 @@ import {invertWaveBundleSelection} from "../src/lib/note-transfer";
    checkpoint:()=>{if(cancelled)throw Error("cancel-final");}
   }),/cancel-final/);
  }
+
+// Combining-mark-only text normalizes to an empty string. This is not an
+// explicit empty search and cannot broaden a bulk archive selection.
+for(const query of ["\u0301","\u0301\u0300"," \u0301 "])assert.deepEqual(filterWaveBundleEntries(mediaRows,[],query,"all"),[]);
+assert.equal(filterWaveBundleEntries(mediaRows,[],"  ","all").length,mediaRows.length);

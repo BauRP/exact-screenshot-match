@@ -76,7 +76,7 @@ export function safeClipboardFont(value:string):string{
  return "";
 }
 export function safeClipboardFontSize(value:string):string{
- const match=/^(\d{1,3}(?:\.\d{1,2})?)(px|pt)$/i.exec(value.trim());
+ const match=/^(\d{1,3}(?:\.\d{1,6})?)(px|pt)$/i.exec(value.trim());
  if(!match)return "";
  const pixels=Number(match[1])*(match[2].toLowerCase()==="pt"?4/3:1);
  if(pixels<8||pixels>72)return "";
@@ -89,7 +89,7 @@ export function safeClipboardLegacyFontSize(value:string|null):string{
 }
 export function safeClipboardBold(value:string):boolean{
  const weight=value.trim().toLowerCase();
- return weight==="bold"||(/^\d{3,4}$/.test(weight)&&Number(weight)>=600&&Number(weight)<=1000);
+ return weight==="bold"||(/^\d{3,4}(?:\.\d{1,6})?$/.test(weight)&&Number(weight)>=600&&Number(weight)<=1000);
 }
 /** Match the content actually retained by the sanitizer. Removed scripts,
  * styles and other forbidden elements must not determine dir=auto. */

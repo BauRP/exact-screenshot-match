@@ -251,3 +251,8 @@ for(const [input,expected] of [["red","#ff0000"],["navy","#000080"],["rebeccapur
 for(const input of ["hsl(0 100% 50% / .5)","hsl(0 100% 25%)","currentColor","__proto__","rgba(1,2,3)"," ".repeat(101)+"#fff"])assert.equal(safeClipboardColor(input),"",input);
 
 for(const style of [{display:"none"},{visibility:"hidden"},{visibility:"collapse"}])assert.equal(clipboardVisibleText({tagName:"P",style,hasAttribute:()=>false,textContent:"שלום"} as unknown as HTMLElement),"");
+
+// Browser styles may retain fractional font weights and subpixel sizes.
+for(const [input,expected] of [["12.125px","12.13px"],["9.375pt","12.5px"],["8.000001px","8px"],["72.000001px",""],["7.999999px",""],["12.1234567px",""]])assert.equal(safeClipboardFontSize(input),expected,input);
+for(const weight of ["600.0","650.25","999.999","1000.000"])assert.equal(safeClipboardBold(weight),true,weight);
+for(const weight of ["599.999","1000.001","600.1234567","600.5px"])assert.equal(safeClipboardBold(weight),false,weight);

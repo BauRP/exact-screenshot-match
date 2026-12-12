@@ -273,6 +273,8 @@ export function insertUncheckedChecklistRowsBefore(editor:Editor,count:number):b
  * completion state, page break, or attachments from originals are altered. */
 export function continueSelectedChecklistRows(editor:Editor):number{
  if(!editor.isEditable||editor.isDestroyed||editor.view.composing||continuationInsideCollapsedFold(editor.state))return 0;
+ const selection=editor.state.selection;
+ if(selection instanceof TextSelection&&(!safeWaveMarkBoundary(selection.$from)||!safeWaveMarkBoundary(selection.$to)))return 0;
  const rows=selectedChecklistRows(editor,true);
  if(!rows.length||rows.length>100)return 0;
  let tr=closeHistory(editor.state.tr);
@@ -390,6 +392,7 @@ export function convertSelectedChecklistBlocks(
  // paragraph/task siblings inside a single explicitly supported container.
  // A selection crossing containers or pages is rejected in full.
  const {$from,$to}=selection;
+ if(selection instanceof TextSelection&&(!safeWaveMarkBoundary($from)||!safeWaveMarkBoundary($to)))return 0;
  const allowed=new Set(["doc","waveFold","waveCallout","blockquote"]);
  let parent:PMNode|undefined,first=-1,last=-1,from=0,to=0;
  for(let depth=Math.min($from.depth,$to.depth);depth>=0;depth--){
@@ -504,7 +507,7 @@ export function convertSelectedListItemsToTasks(editor:Editor,shape:CheckShape="
  if(!editor.isEditable||editor.isDestroyed||!["square","circle","diamond","check"].includes(shape))return 0;
  const {state}=editor,{selection}=state;
  if(editor.view.composing||continuationInsideCollapsedFold(state))return 0;
- if(!(selection instanceof TextSelection))return 0;
+ if(!(selection instanceof TextSelection)||!safeWaveMarkBoundary(selection.$from)||!safeWaveMarkBoundary(selection.$to))return 0;
  const {$from,$to}=selection,depth=$from.depth-2;
  if(depth<1||$to.depth!==$from.depth)return 0;
  const list=$from.node(depth),parent=$from.node(depth-1);
@@ -561,7 +564,8 @@ export function convertSelectedTasksToList(editor:Editor,kind:"bulletList"|"orde
  if(!editor.isEditable||editor.isDestroyed||!["bulletList","orderedList"].includes(kind))return 0;
  const {state}=editor,{selection}=state;
  if(editor.view.composing||continuationInsideCollapsedFold(state))return 0;
- if(!(selection instanceof TextSelection)||selection.$from.parent.type.name!=="waveChecklistItem")return 0;
+ if(!(selection instanceof TextSelection)||selection.$from.parent.type.name!=="waveChecklistItem"||
+    !safeWaveMarkBoundary(selection.$from)||!safeWaveMarkBoundary(selection.$to))return 0;
  // The first caret of a following ordinary paragraph is an exclusive
  // endpoint, not an additional selected block.
  if(selection.$to.parent.type.name!=="waveChecklistItem"&&
@@ -601,7 +605,7 @@ export function convertSelectedTasksToList(editor:Editor,kind:"bulletList"|"orde
 export function continueSelectedOrdinaryListRows(editor:Editor):number{
  if(!editor.isEditable||editor.isDestroyed||editor.view.composing||continuationInsideCollapsedFold(editor.state))return 0;
  const {state}=editor,{selection}=state;
- if(!(selection instanceof TextSelection)||selection.empty)return 0;
+ if(!(selection instanceof TextSelection)||selection.empty||!safeWaveMarkBoundary(selection.$from)||!safeWaveMarkBoundary(selection.$to))return 0;
  const {$from,$to}=selection,depth=$from.depth-2;
  if(depth<1||$to.depth!==$from.depth||$from.parent.type.name!=="paragraph"||$to.parent.type.name!=="paragraph")return 0;
  const list=$from.node(depth);

@@ -339,3 +339,13 @@ assert.deepEqual(folderParentPickerRows(folders,"a","b","missing").map(row=>row.
  assert.ok(folderNavigationRows(extra,collapsed,"Android Проекты").some(r=>r.folder.id==="reverse-child"));
  assert.deepEqual([...collapsed],["work","a","reverse-parent"]);
 }
+
+// A broken relative breadcrumb must not fall back to unrelated word matches.
+{
+ const collapsed=new Set(["work"]);
+ for(const query of ["Работа // Проекты","Проекты / / Android","Проекты ／／ Android"]){
+  assert.deepEqual(folderNavigationRows(folders,collapsed,query).map(r=>r.folder.id),["all"],query);
+ }
+ assert.deepEqual(folderNavigationRows(folders,collapsed,"/ Проекты / Android /").map(r=>r.folder.id),["all","work","a","b"]);
+ assert.deepEqual([...collapsed],["work"]);
+}
