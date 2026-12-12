@@ -308,3 +308,10 @@ for(let n=1;n<=6;n++){
  for(const [query,id] of [["3 checkboxes","checklist3"],["check box 5","checklist5"],["new pages 3","page3"],["5 новых страниц","page5"],["новая страница 1","page"]])assert.deepEqual(matchingSlashCommands(choices,query).map(c=>c.id),[id],query);
  for(const query of ["2 checkboxes","4 new pages","10 новых страниц"])assert.deepEqual(matchingSlashCommands(choices,query),[]);
 }
+
+// Natural number-first heading queries select the exact existing level.
+{
+ const choices=[{id:"heading1",label:"Заголовок 1"},{id:"heading",label:"Заголовок 2"},{id:"heading3",label:"Заголовок 3"},{id:"heading6",label:"Заголовок 6"}];
+ for(const [q,id] of [["2 заголовок","heading"],["3 headings","heading3"],["６ тақырып","heading6"],["١ heading","heading1"]])assert.deepEqual(matchingSlashCommands(choices,q).map(c=>c.id),[id],q);
+ for(const q of ["0 заголовок","7 headings","4 тақырып"])assert.deepEqual(matchingSlashCommands(choices,q),[]);
+}

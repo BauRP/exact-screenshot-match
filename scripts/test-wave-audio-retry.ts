@@ -176,3 +176,10 @@ assert.ok(audio.includes("audioFailurePosition(retryPosition.current,src,event.c
 assert.ok(audio.includes("if(end!==null){retryPosition.current=null;setProgress(end);}"));
 
 assert.ok(audio.includes("audioFailurePosition(retryPosition.current,src,audio,progress)"));
+
+// A real seek to the beginning wins over a stale displayed position;
+// an existing retry for the same attachment still survives a reload.
+assert.deepEqual(audioFailurePosition(null,"a",{currentTime:0,duration:60},18),{src:"a",position:0});
+assert.deepEqual(audioFailurePosition({src:"old",position:22},"a",{currentTime:0,duration:60},18),{src:"a",position:0});
+assert.deepEqual(audioFailurePosition({src:"a",position:22},"a",{currentTime:0,duration:60},18),{src:"a",position:22});
+assert.deepEqual(audioFailurePosition(null,"a",{currentTime:NaN,duration:60},18),{src:"a",position:18});

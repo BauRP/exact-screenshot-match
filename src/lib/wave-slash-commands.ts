@@ -55,9 +55,9 @@ export function matchingSlashCommands<T extends SlashCommand>(
  if(Array.from(phrase).length>40)return [];
  if(!phrase)return query.trim()?[]:[...commands];
  // A numbered heading shortcut resolves its exact existing command.
- const heading=/^(?:h|headings?|заголов(?:ок|ка|ки|ков)|тақырып(?:тар)?)\s*(\d+)$/u.exec(phrase);
+ const heading=/^(?:(?:h|headings?|заголов(?:ок|ка|ки|ков)|тақырып(?:тар)?)\s*(\d+)|(\d+)\s*(?:headings?|заголов(?:ок|ка|ки|ков)|тақырып(?:тар)?))$/u.exec(phrase);
  if(heading){
-  const level=Number(heading[1]);
+  const level=Number(heading[1]??heading[2]);
   if(!Number.isSafeInteger(level)||level<1||level>6)return [];
   const id=level===2?"heading":"heading"+level;
   return commands.filter(item=>item.id===id);

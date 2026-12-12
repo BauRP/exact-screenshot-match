@@ -291,3 +291,8 @@ import {folderPageForResize} from "../src/lib/folder-note-pages";
  assert.equal(folderPageForResize(visible,records.filter(n=>n.id!=="resize-24"),25,24),2);
  assert.equal(folderPageForResize([],[],0,48),1);
 }
+
+// Exact page entry must reject even final line terminators; $ alone matches
+// before a final newline in JavaScript.
+for(const raw of ["12\n","12\r","12\r\n","12\u2028","１２\u2029","١٢\n"])assert.equal(exactFolderPageNumber(raw,20),null);
+assert.equal(exactFolderPageNumber("１２",20),12);

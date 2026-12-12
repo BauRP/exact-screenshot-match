@@ -57,7 +57,13 @@ export function rememberAudioRetry(previous:{src:string;position:number}|null,sr
  * Preserve an already pending retry if the replacement media has reset to 0. */
 export function audioFailurePosition(previous:{src:string;position:number}|null,src:string,media:Pick<HTMLMediaElement,"currentTime"|"duration">,displayed:number):{src:string;position:number}{
  const actual=boundedAudioPosition(media.currentTime,media.duration);
- if(actual!==null&&actual>0)return {src,position:actual};
+ if(actual!==null){
+  if(actual>0)return {src,position:actual};
+  // An explicit seek to zero is authoritative, even if the React label
+  // still contains the previous position. Preserve only a real pending
+  // retry for this same attachment while replacement media initializes.
+  return rememberAudioRetry(previous,src,0);
+ }
  return rememberAudioRetry(previous,src,displayed);
 }
 
