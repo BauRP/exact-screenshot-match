@@ -292,7 +292,17 @@ import {folderPageForResize} from "../src/lib/folder-note-pages";
  assert.equal(folderPageForResize([],[],0,48),1);
 }
 
-// Exact page entry must reject even final line terminators; $ alone matches
-// before a final newline in JavaScript.
+// Exact page entry rejects final line terminators as well as other
+// non-digit characters. Keep the original non-multiline regex contract.
 for(const raw of ["12\n","12\r","12\r\n","12\u2028","１２\u2029","١٢\n"])assert.equal(exactFolderPageNumber(raw,20),null);
 assert.equal(exactFolderPageNumber("１２",20),12);
+
+// An ambiguous anchor in the original view must not acquire a new identity
+// just because a refresh removed one duplicate.
+{
+ const records=Array.from({length:60},(_,i)=>({id:"anchor-"+i}));
+ const visible=[records[24],{id:records[24].id},...records.slice(26,36)];
+ const moved=[...records.slice(0,24),...records.slice(25),records[24]];
+ assert.equal(folderPageForResize(visible,moved,25,24),2);
+ assert.equal(folderPageForResize(records.slice(24,36),moved,25,24),3);
+}

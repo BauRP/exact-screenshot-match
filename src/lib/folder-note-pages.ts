@@ -145,7 +145,10 @@ export function folderPageForAnchor(firstVisible:number,size:FolderNotePageSize,
  * if the previous card no longer has a unique identity. */
 export function folderPageForResize<T extends {id:string}>(visible:readonly T[],results:readonly T[],firstVisible:number,size:FolderNotePageSize):number{
  const first=visible[0];
- return (first?folderPageForNote(results,first.id,size):null)??folderPageForAnchor(firstVisible,size,results.length);
+ // The old view must also identify the anchor unambiguously. A refresh
+ // can remove a duplicate without proving which previous card was seen.
+ const unique=first&&visible.filter(note=>note.id===first.id).length===1;
+ return (unique?folderPageForNote(results,first.id,size):null)??folderPageForAnchor(firstVisible,size,results.length);
 }
 
 /** Bulk selection is limited to visible IDs; existing selection on other
@@ -199,7 +202,7 @@ export function folderPageForNote<T extends {id:string}>(notes:readonly T[],id:s
 /** Page entry accepts a literal positive decimal number, never scientific
  * notation or a fractional index. The current page stays unchanged on error. */
 export function exactFolderPageNumber(raw:string,pageCount:number):number|null{
- if(!Number.isSafeInteger(pageCount)||pageCount<1||!/^[0-9\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]{1,16}(?![\s\S])/u.test(raw))return null;
+ if(!Number.isSafeInteger(pageCount)||pageCount<1||!/^[0-9\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]{1,16}$/u.test(raw))return null;
  // Decimal digits from Arabic/Persian and full-width mobile keyboards
  // are accepted, without admitting fractions, spaces or scientific notation.
  const ascii=raw.replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/gu,digit=>String(digit.charCodeAt(0)%16));
