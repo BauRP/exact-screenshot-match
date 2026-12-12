@@ -337,3 +337,19 @@ for(const invalid of ["currentColor","inherit","constructor","__proto__","url(re
  assert.ok(Math.abs(sample-dense)<.00001);
  assert.equal(layeredPaperInkContrast("#000","#ff0000","#fff",[["#0000ff"]]),sample);
 }
+
+import {paperEditorAppearance} from "../src/lib/note-paper";
+for(const [mood,rule,attachment] of [["solid","plain",undefined],["mist","plain","scroll"],["solid","lined","local"],["mist","grid","local,local,scroll"],["lavender","marginRight","local,local,scroll"],["solid","dotsFine","local"]] as const){
+ const actual=paperEditorAppearance(mood,rule,"#fff");
+ assert.equal(actual.backgroundAttachment,attachment);
+ assert.equal(actual.backgroundImage,paperAppearance(mood,rule,"#fff").backgroundImage);
+ assert.equal(actual.backgroundSize,paperAppearance(mood,rule,"#fff").backgroundSize);
+}
+assert.ok(e.includes("...paperEditorAppearance(paperMood,paperRule,canvasBg,paperBackdrop)"));
+for(const [name,hex] of [["ivory","#FFFFF0"],["lavender","#E6E6FA"],["aliceblue","#F0F8FF"],["lightgrey","#D3D3D3"],["mintcream","#F5FFFA"],["lightyellow","#FFFFE0"]] as const){
+ assert.equal(validNotePaperColor(name),true);
+ assert.equal(opaquePaperHex(name),hex);
+ assert.equal(pickerDisplayHex(name),hex);
+ assert.equal(paperCaretColor("mist","grid",name,"#fff"),paperCaretColor("mist","grid",hex,"#fff"));
+ assert.deepEqual(paperAppearance("solid","margin",name),paperAppearance("solid","margin",hex));
+}

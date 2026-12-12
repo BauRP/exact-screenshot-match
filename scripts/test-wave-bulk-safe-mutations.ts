@@ -179,6 +179,18 @@ assert.equal(db.undoNoteCardChanges("folderId",db.reverseNoteCardChanges(moveEnt
 assert.equal(db.getNote(mb.id)?.folderId,parentB.id);
 assert.ok(home.includes("selectedNotes.length-pinnedSelectedCount"));
 assert.ok(home.includes("showCardHistory(\"Перенесено на уровень выше: \"+count,\"folderId\",parentMoves)"));
+// A legacy short HEX card keeps its exact value through color Undo/Redo.
+{
+ const legacy=db.createNote({title:"Legacy color",body:"unchanged",cardColor:"#aBc"});
+ const entries=db.noteCardUndoEntries([legacy],"cardColor","#123456");
+ assert.equal(db.setSelectedNotesCardColor([legacy.id],"#123456"),1);
+ assert.equal(db.undoNoteCardChanges("cardColor",entries),1);
+ assert.equal(db.getNote(legacy.id)?.cardColor,"#aBc");
+ assert.equal(db.undoNoteCardChanges("cardColor",db.reverseNoteCardChanges(entries)),1);
+ assert.equal(db.getNote(legacy.id)?.cardColor,"#123456");
+ assert.equal(db.getNote(legacy.id)?.body,"unchanged");
+ assert.equal(db.setSelectedNotesCardColor([legacy.id],"#abc"),0,"New writes still require six digits");
+}
 // A storage failure deliberately leaves the database write-locked. Run last.
 const beforeFailed=storage.get("sn.notes.v1");
 const failureUndo=db.noteCardUndoEntries([db.getNote(a.id)!],"cardColor","#303947");

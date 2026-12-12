@@ -89,6 +89,17 @@ export function paperAppearance(mood:PaperMood,rule:PaperRule,background?:string
    backgroundSize:sizes.length?sizes.join(","):undefined};
 }
 
+/** The notebook ruling belongs to the scrolling sheet, not to the
+ * viewport. Keep decorative gradients on their previous viewport anchor.
+ * Preview swatches use paperAppearance unchanged. */
+export function paperEditorAppearance(mood:PaperMood,rule:PaperRule,background?:string,backdrop?:string){
+ const appearance=paperAppearance(mood,rule,background,backdrop);
+ const count=rule==="plain"?0:rule==="grid"||rule==="gridFine"||rule==="gridWide"||rule==="margin"||rule==="marginRight"?2:validPaperRule(rule)?1:0;
+ const attachments=Array.from({length:count},()=>"local");
+ if(PAPER_MOODS.some(item=>item.id===mood&&item.gradient))attachments.push("scroll");
+ return {...appearance,backgroundAttachment:attachments.length?attachments.join(","):undefined};
+}
+
 /** Switching to a decorative mood must not forget a custom solid colour
  * chosen earlier during the same editor session. No storage-schema change. */
 export function paperMoodBackground(mood:PaperMood,solidBackground:string):string{

@@ -187,7 +187,7 @@ function normalizeNote(input: unknown): Note | null {
     reminderAt: validReminderTime(input.reminderAt),
     reminderRepeat: validReminderRepeat(input.reminderRepeat),
     folderId,
-    cardColor: typeof input.cardColor === "string" && /^#[0-9a-f]{6}$/i.test(input.cardColor) ? input.cardColor : undefined,
+    cardColor: typeof input.cardColor === "string" && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(input.cardColor) ? input.cardColor : undefined,
     manualOrder: typeof input.manualOrder === "number" && Number.isSafeInteger(input.manualOrder) && input.manualOrder>=0 ? input.manualOrder : undefined,
     originId: typeof input.originId === "string" && /^[\w-]{1,128}$/.test(input.originId) ? input.originId : undefined,
     kind: input.kind === "pdf" ? "pdf" : "note",
@@ -605,7 +605,9 @@ export function noteOrderNeighborIndex(notes:readonly Note[]):Map<string,{previo
 function validReorderSelection(notes:readonly Note[],ids:readonly string[]):boolean{
  if(!ids.length||new Set(ids).size!==ids.length)return false;
  const live=new Set(notes.map(note=>note.id));
- return live.size===notes.length&&ids.every(id=>live.has(id));
+ // Array.every skips holes: a sparse selection must not move only its
+ // surviving IDs. The snapshot has an explicit undefined for each hole.
+ return live.size===notes.length&&Array.from(ids).every(id=>live.has(id));
 }
 
 export function moveNoteBefore(sourceId:string,targetId:string):boolean{
@@ -1340,7 +1342,7 @@ export function undoNoteCardChanges(field:NoteCardField,entries:readonly NoteCar
  if(!["pinned","cardColor","folderId"].includes(field)||!entries.length)return 0;
  const valid=(value:CardValue)=>field==="pinned"?typeof value==="boolean":
   field==="folderId"?typeof value==="string"&&value.length<=128&&folderExists(value):
-  value===undefined||typeof value==="string"&&/^#[0-9a-f]{6}$/i.test(value);
+  value===undefined||typeof value==="string"&&/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(value);
  const changes=new Map<string,NoteCardChange>();
  for(const entry of entries){
   if(changes.has(entry.id)||entry.before===entry.after||!valid(entry.before)||!valid(entry.after))

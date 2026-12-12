@@ -846,7 +846,7 @@ export function splitWavePageByMeasuredHeight(editor:Editor,scope:"page"|"docume
   const element=view.nodeDOM(pos);
   if(!element||element.nodeType!==1){invalid=true;return;}
   const rect=(element as Element).getBoundingClientRect();
-  if(rect.width<=0||rect.height<=0){invalid=true;return;}
+  if(![rect.width,rect.height,rect.top,rect.bottom].every(Number.isFinite)||rect.width<=0||rect.height<=0||rect.bottom<=rect.top){invalid=true;return;}
   blocksByPage[cursor].push({pos,top:rect.top,bottom:rect.bottom});
  });
  if(invalid||view.state.doc!==doc)return null;

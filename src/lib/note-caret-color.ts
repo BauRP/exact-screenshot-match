@@ -33,7 +33,17 @@ const BASIC_PAPER_COLORS:Readonly<Record<string,string>>={
  maroon:"#800000",red:"#ff0000",purple:"#800080",fuchsia:"#ff00ff",magenta:"#ff00ff",
  green:"#008000",lime:"#00ff00",olive:"#808000",yellow:"#ffff00",
  navy:"#000080",blue:"#0000ff",teal:"#008080",aqua:"#00ffff",cyan:"#00ffff",
- orange:"#ffa500",rebeccapurple:"#663399"
+ orange:"#ffa500",rebeccapurple:"#663399",
+ // Common imported notebook and highlight names, all static sRGB values.
+ aliceblue:"#f0f8ff",antiquewhite:"#faebd7",beige:"#f5f5dc",bisque:"#ffe4c4",
+ blanchedalmond:"#ffebcd",cornsilk:"#fff8dc",floralwhite:"#fffaf0",ghostwhite:"#f8f8ff",
+ honeydew:"#f0fff0",ivory:"#fffff0",lavender:"#e6e6fa",lavenderblush:"#fff0f5",
+ lemonchiffon:"#fffacd",lightblue:"#add8e6",lightcyan:"#e0ffff",lightgoldenrodyellow:"#fafad2",
+ lightgray:"#d3d3d3",lightgrey:"#d3d3d3",lightgreen:"#90ee90",lightpink:"#ffb6c1",
+ lightsalmon:"#ffa07a",lightyellow:"#ffffe0",linen:"#faf0e6",mintcream:"#f5fffa",
+ mistyrose:"#ffe4e1",moccasin:"#ffe4b5",oldlace:"#fdf5e6",papayawhip:"#ffefd5",
+ peachpuff:"#ffdab9",pink:"#ffc0cb",powderblue:"#b0e0e6",seashell:"#fff5ee",
+ snow:"#fffafa",thistle:"#d8bfd8",wheat:"#f5deb3",whitesmoke:"#f5f5f5"
 };
 function parsePaperColor(value:string):RGBA|undefined{
  // Limit direct rendering calls as well as the persistence validator.

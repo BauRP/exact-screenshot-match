@@ -1339,3 +1339,14 @@ import {navigateWavePage} from "../src/lib/wave-page-actions";
  assert.equal(local.selection.from,topLevelPageRanges(doc)[1].bodyStart+1);
  assert.ok(local.doc.eq(doc));
 }
+
+// Unmeasurable geometry must never create page breaks or consume Undo.
+{
+ const doc=schema.nodes.doc.create(null,[p("one"),p("two")]);
+ let st=EditorState.create({schema,doc,selection:TextSelection.create(doc,1)});
+ let writes=0;
+ for(const bad of [{width:NaN,height:40,top:0,bottom:40},{width:210,height:Infinity,top:0,bottom:40},{width:210,height:40,top:0,bottom:0}]){
+  const fake={isEditable:true,isDestroyed:false,get state(){return st;},view:{get state(){return st;},composing:false,dom:{clientWidth:210},nodeDOM(pos:number){return {nodeType:1,getBoundingClientRect:()=>pos===0?bad:{width:210,height:400,top:50,bottom:450}};},dispatch(tr:any){writes++;st=st.apply(tr);}}} as any;
+  assert.equal(splitWavePageByMeasuredHeight(fake,"document"),null);assert.equal(writes,0);assert.equal(st.doc,doc);
+ }
+}

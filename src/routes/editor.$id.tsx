@@ -104,7 +104,7 @@ import {setAllChecklistItems,checklistCounts} from "@/lib/wave-checklist-batch";
 import {setSelectedChecklistShape,setSelectedTasksDone,continueSelectedListItem,insertEmptyListItems,insertUncheckedChecklistBefore,insertUncheckedChecklistAfter,insertUncheckedChecklistRowsAfter,insertUncheckedChecklistRowsBefore,continueSelectedChecklistRows,convertSelectedChecklistBlocks,convertSelectedListItemsToTasks,convertSelectedTasksToList,continueSelectedOrdinaryListRows,selectedSectionTaskCounts,setSelectedSectionTasksDone,currentPageTaskCounts,setCurrentPageTasksDone} from "@/lib/wave-checklist-actions";
 import {setAllFoldSections,setFoldSectionsToDepth,setCurrentPageFoldSections,setSelectedFoldSubsections,setSelectedFoldBranch,countFoldSections,canInsertWaveFold} from "@/lib/wave-section-batch";
 import {elapsedRecordingSeconds,formatAudioTime} from "@/lib/wave-audio-position";
-import { PAPER_MOODS,PAPER_RULES,paperAppearance,paperCaretColor,paperTextContrast,paperRuleDescription,paperMoodBackground,rememberedSolidPaperColor,solidPaperColorForSave,type PaperMood,type PaperRule } from "@/lib/note-paper";
+import { PAPER_MOODS,PAPER_RULES,paperAppearance,paperEditorAppearance,paperCaretColor,paperTextContrast,paperRuleDescription,paperMoodBackground,rememberedSolidPaperColor,solidPaperColorForSave,type PaperMood,type PaperRule } from "@/lib/note-paper";
 import { WaveCallout, WaveFold, WaveTape, closeRevealedTape, removeSelectedTape, hideSelectedTape, type CalloutKind } from "@/lib/wave-blocks";
 import {openExternalUrl,normalizedSafeNoteLink,captureNoteLinkSelection,editSelectedNoteLink,savedNoteLinkForOpen,type NoteLinkSelection} from "@/lib/external-links";
 import {hasMeaningfulNoteContent} from "@/lib/note-content";
@@ -2348,7 +2348,7 @@ function EditorPage() {
       <main className="mx-auto flex w-full min-h-0 max-w-xl flex-1 flex-col px-3 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-3">
         <div
           className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-border p-3 shadow-inner transition-colors [-webkit-overflow-scrolling:touch]"
-          style={{ backgroundColor: canvasBg, ...paperAppearance(paperMood,paperRule,canvasBg,paperBackdrop) }}
+          style={{ backgroundColor: canvasBg, ...paperEditorAppearance(paperMood,paperRule,canvasBg,paperBackdrop) }}
           onKeyDownCapture={event=>{
             if(slashText===null||event.nativeEvent.isComposing||event.keyCode===229||!editor||editor.isDestroyed||!editor.isEditable||editor.view.composing)return;
             if(slashAtSelection(editor.state.selection)?.query!==slashText){setSlashText(null);return;}
